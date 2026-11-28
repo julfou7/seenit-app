@@ -68,6 +68,16 @@ test('SEENIT-C411-004 serveur : pages de C411, détail des releases sans identit
   for (const [status, body, code] of [[401, {}, 'C411_AUTH_REJECTED'], [429, {}, 'C411_RATE_LIMITED'], [503, {}, 'C411_UNAVAILABLE'], [200, { error: 'x' }, 'C411_INVALID_RESPONSE']] as const) {
     await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'movie', page: 1, signal, fetcher: failing(status, body) }), (error: unknown) => error instanceof C411TopError && error.code === code, code);
   }
+  // #916 : un délai dépassé ou une limitation pendant le détail d'une release remonte à la route, jamais une page vide.
+  const detailFailing = (failure: () => unknown) => (async (url: string) => {
+    if (url.includes('/api/torrents/')) return failure();
+    return { ok: true, status: 200, headers: new Headers(), json: async () => ({ data: [release(1, 50)] }) };
+  }) as unknown as typeof fetch;
+  await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => { throw new DOMException('délai', 'TimeoutError'); }) }), (error: unknown) => error instanceof Error && error.name === 'TimeoutError');
+  await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => ({ ok: false, status: 429, headers: new Headers({ 'retry-after': '30' }), json: async () => ({}) })) }), (error: unknown) => error instanceof C411TopError && error.code === 'C411_RATE_LIMITED');
+  const missingDetail = await fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => ({ ok: false, status: 404, headers: new Headers(), json: async () => ({}) })) });
+  assert.deepEqual([missingDetail.entries.length, missingDetail.unresolved], [0, 1], 'un détail absent laisse seulement cette release sans fiche');
+
   const route = read('server.ts');
   assert.match(route, /app\.post\('\/api\/c411\/top', requireAuth, rateLimit\('c411-top', 20, 60_000\)/);
   assert.match(route, /configSnapshot\.get\('downloadsEnabled'\) !== true\) return res\.status\(403\)\.json\(\{ code: 'DOWNLOADS_DISABLED'/);
