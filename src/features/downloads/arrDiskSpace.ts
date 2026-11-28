@@ -14,8 +14,10 @@ export interface DiskRules { roots: Array<{ path: string; freeSpace: number }>; 
 type RawProfileItem = { allowed?: boolean; quality?: { id?: number }; items?: RawProfileItem[] };
 const MB = 1024 * 1024;
 
+// #1050 (revue Codex #1049) : Sonarr/Radarr ne lisent que l'autorisation du groupe ; un groupe désactivé exclut
+// toutes ses qualités, même celles cochées à l'intérieur.
 const allowedQualities = (items: RawProfileItem[] = []): number[] => items.flatMap(item => item.items?.length
-  ? item.allowed ? allowedQualities(item.items.map(child => ({ ...child, allowed: true }))) : allowedQualities(item.items)
+  ? item.allowed ? allowedQualities(item.items.map(child => ({ ...child, allowed: true }))) : []
   : item.allowed && Number(item.quality?.id) >= 0 ? [Number(item.quality!.id)] : []);
 
 /** Règles lues dans Sonarr ou Radarr ; `null` si une lecture manque (jamais de preuve partielle). */
