@@ -58,3 +58,16 @@ test('#443 décision du 06/11 : notification développée en image paysage, affi
   const cache = readFileSync('android/app/src/main/java/com/seenit/app/NotificationPosterCache.java', 'utf8');
   assert.match(cache, /\/t\/p\/\(w342\|w780\)\//);
 });
+
+test('issue #868 le cache d’affiches plein libère les affiches inutilisées depuis 60 jours, jamais les récentes', () => {
+  const cache = readFileSync('android/app/src/main/java/com/seenit/app/NotificationPosterCache.java', 'utf8');
+  const eviction = readFileSync('android/app/src/main/java/com/seenit/app/NotificationMediaEviction.java', 'utf8');
+  assert.match(cache, /if \(!NotificationMediaEviction\.makeRoom\(directory, target, bytes\.length, System\.currentTimeMillis\(\)\)\) return false;/);
+  assert.doesNotMatch(cache, /totalBytes \+ bytes\.length > 32L \* 1024 \* 1024/, 'plus de refus définitif quand le budget est atteint');
+  assert.match(cache, /cached\.setLastModified\(System\.currentTimeMillis\(\)\)/, 'une affiche réutilisée redevient récente');
+  assert.match(eviction, /static final long BUDGET_BYTES = 32L \* 1024 \* 1024;/);
+  assert.match(eviction, /static final long KEEP_RECENT_MS = 60L \* 24 \* 60 \* 60 \* 1000;/);
+  assert.match(eviction, /if \(now - file\.lastModified\(\) >= KEEP_RECENT_MS\) stale\.add\(file\);/, 'seules les affiches anciennes sont candidates');
+  assert.match(eviction, /stale\.sort\(\(left, right\) -> Long\.compare\(left\.lastModified\(\), right\.lastModified\(\)\)\);/, 'les plus anciennes d’abord');
+  assert.match(eviction, /if \(total \+ incomingBytes <= BUDGET_BYTES\) return true;\n\s+\}\n\s+return false;/, 'arrêt dès que la nouvelle affiche tient, refus si seules des récentes restent');
+});
