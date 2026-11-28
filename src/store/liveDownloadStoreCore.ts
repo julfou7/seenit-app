@@ -37,7 +37,7 @@ import {
   shouldResolveMissingDownloadFromHistory
 } from '../features/downloads/downloadHistory';
 import { preferSeenItImagePath } from '../features/downloads/downloadPosterStability';
-import { isDownloadCompleted, isDownloadInHistorySection } from '../features/downloads/downloadStatePolicy';
+import { isDownloadCompleted, isDownloadInHistorySection, removalCancelsRemoteTransfer } from '../features/downloads/downloadStatePolicy';
 import { buildLiveDownloadStorageKey, isDownloadRequestScopeCurrent } from '../features/downloads/downloadUserScope';
 import { normalizeUnresolvedQbitScope, shouldSuppressUnresolvedQbit } from '../features/downloads/downloadTransientVisibility';
 import { processTrackedSeasonPackFallbacks, removeTrackedSeasonPack } from '../features/downloads/episodeSeasonPackCleanup';
@@ -1236,7 +1236,7 @@ export const useLiveDownloadStore = create<LiveDownloadState>()(
           const current = get().downloads.find(download => download.id === item.id);
           if (current && (current.requestId !== item.requestId || current.status !== 'waiting')) return false;
         }
-        const shouldCancelRemote = !isTerminalDownload(item) && status !== 'error' && status !== 'waiting';
+        const shouldCancelRemote = removalCancelsRemoteTransfer(item);
 
         if (item.downloadId) {
           removeTrackedSeasonPack(item.downloadId, activeDownloadStorageUid);
