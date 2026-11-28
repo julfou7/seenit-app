@@ -250,5 +250,6 @@ test('SEENIT-PROVIDER-002 retour v1.4.303 : une seule dÃ©tection du diffuseur dâ
   assert.match(episode, /const originRow = originalBroadcasterRow\(providersPayload,/);
   assert.match(episode, /\(watchProviders\.length > 0 \|\| originRow\) && <WhereToWatchCard [^>]*origin=\{originRow\}/);
   assert.match(readFileSync('src/components/MovieActorProfile.tsx', 'utf8'), /resolvePassiveProviderState\(actorCreditKey\(credit\), extractOfficialStreamingProvider\(data\?\.results\), plex, true, \[\], data\?\.originalBroadcaster\)/);
-  assert.match(readFileSync('src/screens/DiscoverScreen.tsx', 'utf8'), /\.\.\.originalBroadcasterPlatformIds\(response\.value\)\]/);
+  assert.match(readFileSync('src/features/discover/explorerRemoteFilterPorts.ts', 'utf8'), /\.\.\.originalBroadcasterPlatformIds\(response\.value\)\]/);
+  assert.match(readFileSync('src/screens/DiscoverScreen.tsx', 'utf8'), /filterRemoteSearch\(items, pegi, selectedPlatforms, explorerRemoteFilterPorts, controller\.signal\)/);
 });

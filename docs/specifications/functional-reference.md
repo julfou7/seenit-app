@@ -456,7 +456,8 @@ Le contrat E-01..33 du [handoff Explorer](../design/explorer-refonte-2026-10-28.
 Explorer propose les catégories **Tout**, **Séries**, **Films**, **Top 100**, **Top C411** (sous le réglage
 Téléchargements avec une clé C411 : les titres les plus partagés sur C411, rang et seeders sur la carte,
 fiches rattachées par l'identifiant TMDB exact fourni par C411, chargées page par page au défilement depuis
-la v1.4.280, `SEENIT-C411-004`), **Pépites**,
+la v1.4.280, `SEENIT-C411-004` ; les filtres actifs d'âge, de plateformes, de genres et de note
+s'appliquent aussi à ces fiches, #915), **Pépites**,
 **Au cinéma**, **Documentaires** et **Personnes**.
 - Dans les résultats de recherche, les titres restent blancs et seule la partie qui correspond au texte saisi est en or (exception à la règle des titres en or).
 - Recherche multi-pages TMDB en listes : bibliothèque locale, films et séries, puis personnes. La page 1 des films et séries s'affiche sans attendre la page 2. Les en-têtes ne montrent ni source (« TMDB »), ni durée, ni « instantané » ; seul « recherche… » signale une attente.
