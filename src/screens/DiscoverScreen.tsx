@@ -71,7 +71,7 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
   const c411Available = useDownloadConfigStore(state => isDownloadFeatureEnabled(state) && Boolean(state.c411ApiKey?.trim()));
   const [popularPersons, setPopularPersons] = useState<TMDBMedia[]>([]);
   const [recommendations, setRecommendations] = useState<TMDBMedia[]>([]);
-  const [heroDetails, setHeroDetails] = useState<Record<number, any>>({});
+  const [heroDetails, setHeroDetails] = useState<Record<number, TMDBMedia & { videos?: { results?: TrailerVideo[] } }>>({});
   const [homeLoading, setHomeLoading] = useState(() => homeSeed.length === 0);
   const [searchLoading, setSearchLoading] = useState(false);
   const loading = debouncedQuery.trim() ? searchLoading : homeLoading;
