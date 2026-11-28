@@ -11,13 +11,30 @@ const NATIVE_IMAGE_READ_TIMEOUT_MS = 2_500;
 const MAX_NATIVE_IMAGE_FILE_BYTES = 512 * 1024;
 const NATIVE_IMAGE_DOWNLOAD_ATTEMPTS = 3;
 const NATIVE_IMAGE_RETRY_DELAYS_MS = [300, 1_000] as const;
+/**
+ * Issue #868 (revue Codex #1115) — le worker natif libère le cache en évinçant les fichiers dont
+ * `lastModified()` dépasse 60 jours. Une affiche réutilisée par un rappel local doit donc voir sa date
+ * rafraîchie, sinon elle serait évincée alors qu'un rappel imminent pointe encore vers elle. Le
+ * rafraîchissement n'a lieu qu'au-delà d'un jour pour éviter de réécrire le fichier à chaque rappel.
+ */
+const NATIVE_IMAGE_RECENCY_REFRESH_MS = 24 * 60 * 60 * 1000;
 const ALLOWED_NATIVE_IMAGE_HOSTS = new Set(['image.tmdb.org', 'seenit.app']);
 
+type NotificationMediaFileOptions = { path: string; directory: Directory };
+
 interface NotificationMediaFilesystem {
-  mkdir(options: any): Promise<any>;
-  stat(options: any): Promise<{ type?: string; size?: number }>;
-  deleteFile(options: any): Promise<any>;
-  downloadFile(options: any): Promise<any>;
+  mkdir(options: NotificationMediaFileOptions & { recursive?: boolean }): Promise<unknown>;
+  stat(options: NotificationMediaFileOptions): Promise<{ type?: string; size?: number; mtime?: number }>;
+  deleteFile(options: NotificationMediaFileOptions): Promise<unknown>;
+  downloadFile(options: NotificationMediaFileOptions & {
+    url: string;
+    recursive?: boolean;
+    progress?: boolean;
+    connectTimeout?: number;
+    readTimeout?: number;
+  }): Promise<unknown>;
+  /** Copie un fichier vers une destination absente : la copie porte une date de modification neuve. */
+  copy?(options: { from: string; to: string; directory: Directory; toDirectory?: Directory }): Promise<unknown>;
 }
 
 export interface NotificationMediaDependencies {
@@ -146,19 +163,70 @@ async function ensureNotificationMediaDirectory(dependencies: NotificationMediaD
   await ready;
 }
 
+type CachedImageState = { usable: false } | { usable: true; mtime?: number };
+
+async function readCachedImage(
+  path: string,
+  dependencies: NotificationMediaDependencies,
+): Promise<CachedImageState> {
+  try {
+    const stat = await dependencies.filesystem.stat({ path, directory: Directory.Data });
+    const usable = stat.type === 'file'
+      && typeof stat.size === 'number'
+      && stat.size > 0
+      && stat.size <= MAX_NATIVE_IMAGE_FILE_BYTES;
+    return usable ? { usable: true, mtime: stat.mtime } : { usable: false };
+  } catch {
+    return { usable: false };
+  }
+}
+
 async function hasUsableCachedImage(
   path: string,
   dependencies: NotificationMediaDependencies,
 ): Promise<boolean> {
+  return (await readCachedImage(path, dependencies)).usable;
+}
+
+/**
+ * Rafraîchit la date de modification d'une affiche réutilisée en la recopiant (copie vers un temporaire,
+ * suppression, recopie vers le chemin d'origine) : seules des copies vers une destination absente sont
+ * utilisées, sans dépendre de la sémantique d'écrasement de `rename`. Renvoie `false` si le fichier n'est
+ * plus utilisable à la fin, pour que l'appelant le re-télécharge.
+ */
+async function refreshCachedImageRecency(
+  path: string,
+  dependencies: NotificationMediaDependencies,
+): Promise<boolean> {
+  const { filesystem } = dependencies;
+  if (!filesystem.copy) return true;
+  const temporary = `${path}.touch`;
   try {
-    const stat = await dependencies.filesystem.stat({ path, directory: Directory.Data });
-    return stat.type === 'file'
-      && typeof stat.size === 'number'
-      && stat.size > 0
-      && stat.size <= MAX_NATIVE_IMAGE_FILE_BYTES;
-  } catch {
-    return false;
+    await filesystem.deleteFile({ path: temporary, directory: Directory.Data }).catch(() => undefined);
+    await filesystem.copy({ from: path, to: temporary, directory: Directory.Data });
+    await filesystem.deleteFile({ path, directory: Directory.Data });
+    await filesystem.copy({ from: temporary, to: path, directory: Directory.Data });
+  } catch (error) {
+    localConsole.warn('Notification media recency refresh failed:', error);
+  } finally {
+    await filesystem.deleteFile({ path: temporary, directory: Directory.Data }).catch(() => undefined);
   }
+  return hasUsableCachedImage(path, dependencies);
+}
+
+async function reuseOrDownloadNotificationImage(
+  url: string,
+  path: string,
+  dependencies: NotificationMediaDependencies,
+): Promise<string | undefined> {
+  const cached = await readCachedImage(path, dependencies);
+  if (cached.usable) {
+    const stale = typeof cached.mtime === 'number' && Date.now() - cached.mtime >= NATIVE_IMAGE_RECENCY_REFRESH_MS;
+    if (!stale || await refreshCachedImageRecency(path, dependencies)) {
+      return notificationMediaPrivateRef(url);
+    }
+  }
+  return downloadNotificationImageWithRetries(url, path, dependencies);
 }
 
 function getDownloadsInFlight(dependencies: NotificationMediaDependencies): Map<string, Promise<string | undefined>> {
@@ -219,17 +287,15 @@ async function cacheNativeNotificationImage(
   if (!isAllowedNativeNotificationImageUrl(url)) return undefined;
 
   const path = notificationMediaCachePath(url);
-  // Directory.Data est persistant : une image déjà matérialisée est réutilisée
-  // telle quelle, sans nouvel appel réseau ni refetch de métadonnées TMDB.
-  if (await hasUsableCachedImage(path, dependencies)) {
-    return notificationMediaPrivateRef(url);
-  }
-
   const inFlight = getDownloadsInFlight(dependencies);
   const existing = inFlight.get(path);
   if (existing) return existing;
 
-  const request = downloadNotificationImageWithRetries(url, path, dependencies);
+  // Directory.Data est persistant : une image déjà matérialisée est réutilisée
+  // sans nouvel appel réseau ni refetch de métadonnées TMDB (sa date est seulement
+  // rafraîchie si elle est ancienne, cf. #868). La réutilisation passe par la même
+  // coalescence que le téléchargement pour que deux rafraîchissements ne se croisent pas.
+  const request = reuseOrDownloadNotificationImage(url, path, dependencies);
   inFlight.set(path, request);
   try {
     return await request;
