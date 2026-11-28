@@ -36,7 +36,8 @@ test('SEENIT-DOWNLOAD-013 #879 la carte de saison annule épisode par épisode, 
   assert.equal((screen.match(/renderSection\('[^']+', \w+(?:, '\w+')?\)/g) || []).length, 4, 'les quatre autres sections restent en cartes complètes');
   assert.match(screen, /<SeasonDownloadCard key=\{entry\.key\} seasonNumber=\{entry\.seasonNumber\} items=\{entry\.items\} onShowClick=\{onShowClick\} onRemove=\{handleRemove\} importDiskNote=\{importDiskNote\('tv'\)\} \/>/, 'même confirmation que les cartes');
   assert.doesNotMatch(card, /SwipeableCard|onSwipe/, 'aucun geste qui annulerait toute la saison');
-  assert.match(card, /aria-label=\{kind === 'done' \|\| kind === 'attention' \? `Retirer \$\{code\} de la liste` : `Annuler le téléchargement de \$\{code\}`\}/);
+  // #863 : le libellé suit l'effet réel du ✕ — un épisode « à régler » encore en cours est annulé, pas seulement retiré.
+  assert.match(card, /aria-label=\{removalCancelsRemoteTransfer\(item\) \|\| kind === 'waiting' \? `Annuler le téléchargement de \$\{code\}` : `Retirer \$\{code\} de la liste`\}/);
 });
 
 test('SEENIT-DOWNLOAD-013 #879 « Ajouter E6 » : premier épisode sorti, ni vu, ni présent, ni déjà suivi', () => {

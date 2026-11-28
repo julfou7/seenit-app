@@ -252,6 +252,19 @@ test('Programmés : jour de diffusion de la chaîne, et disque plein prouvé par
 
 // Retour terrain du 15/11 sur la v1.4.314 : « La Guerre des mondes » et S02E03 disponibles, sans « Disque plein » ;
 // les vraies versions sont plus grosses que la taille minimale du profil.
+test('issue #1050 un groupe de qualités désactivé n’entre pas dans la preuve de disque plein, même avec des enfants cochés', async () => {
+  const { parseDiskRules, proveDiskFull } = await import('../src/features/downloads/arrDiskSpace.ts');
+  const roots = [{ path: '/data/tv', freeSpace: 900 * 1024 * 1024 }];
+  const definitions = [{ quality: { id: 7 }, minSize: 35 }, { quality: { id: 1 }, minSize: 0 }, { quality: { id: 2 }, minSize: 0 }];
+  const allowed = { allowed: true, quality: { id: 7 } };
+  const disabledGroup = { allowed: false, items: [{ allowed: true, quality: { id: 1 } }] };
+  const target = { path: '/data/tv/Show', runtime: 55, profileId: 4 };
+  assert.equal(proveDiskFull(parseDiskRules(roots, { minimumFreeSpaceWhenImporting: 100 }, definitions, [{ id: 4, items: [allowed] }]), target), true);
+  assert.equal(proveDiskFull(parseDiskRules(roots, { minimumFreeSpaceWhenImporting: 100 }, definitions, [{ id: 4, items: [allowed, disabledGroup] }]), target), true, 'le groupe désactivé est ignoré');
+  const enabledGroup = { allowed: true, items: [{ allowed: false, quality: { id: 2 } }] };
+  assert.equal(proveDiskFull(parseDiskRules(roots, { minimumFreeSpaceWhenImporting: 100 }, definitions, [{ id: 4, items: [allowed, enabledGroup] }]), target), false, 'un groupe autorisé compte toutes ses qualités');
+});
+
 test('Programmés : disque plein prouvé par les versions réellement proposées, avec lecture bornée', async () => {
   const sunday = new Date(2026, 10, 15, 16, 31).getTime();
   const reads: string[] = [];

@@ -7,6 +7,7 @@ import { coveredByRecentImport } from '../features/downloads/recentImports';
 import { undecidedOutsideQueue } from '../features/downloads/arrCoverage';
 import { groupSeasonDownloads } from '../features/downloads/downloadSeriesGroups';
 import { downloadGroup, isPreTransferRequest, isWatchedWaitingRequest } from '../features/downloads/downloadGroups';
+import { removalCancelsRemoteTransfer } from '../features/downloads/downloadStatePolicy';
 import { describeReleases, matchesVersionFilter, releaseAgeLabel, type VersionFilter } from '../features/downloads/releaseVersions';
 import { ReleaseVersionCard, VersionFilterChips } from '../components/ReleaseVersionCard';
 import './downloads.css';
@@ -290,7 +291,7 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
 
   const performRemove = async (item: LiveDownloadItem) => {
     const status = String(item.status || '').toLowerCase();
-    const wasActive = downloadGroup(item) === 'active';
+    const wasActive = removalCancelsRemoteTransfer(item);
 
     const success = await removeDownload(item);
     showToast({
@@ -303,8 +304,8 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
   };
 
   const handleRemove = (item: LiveDownloadItem) => {
-    const isActive = downloadGroup(item) === 'active';
-    if (isActive || item.status === 'waiting') {
+    // #863 : un transfert « À traiter » encore en cours (sans sources…) est réellement arrêté : il garde la confirmation.
+    if (removalCancelsRemoteTransfer(item) || item.status === 'waiting') {
       setPendingCancellation(item);
       return;
     }
@@ -565,7 +566,7 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
         // #879 — plusieurs épisodes d'une même saison : une seule carte, ✕ par épisode (pas de balayage global).
         if (entry.kind === 'season') return <SeasonDownloadCard key={entry.key} seasonNumber={entry.seasonNumber} items={entry.items} onShowClick={onShowClick} onRemove={handleRemove} importDiskNote={importDiskNote('tv')} />;
         const { item } = entry;
-        const isActive = downloadGroup(item) === 'active' || downloadGroup(item) === 'waiting';
+        const isActive = removalCancelsRemoteTransfer(item) || item.status === 'waiting';
 
         return (
           // Retour terrain du 09/11 : le geste de l'accueil (carte décalée, tuile, ✕) au lieu du fond rouge plein.

@@ -87,7 +87,10 @@ export async function fetchC411TopPage(options: { apiKey: string; scope: C411Top
         }
       } catch (error: unknown) {
         // Une clé refusée arrête tout ; une autre panne laisse seulement cette release sans fiche.
-        if (error instanceof C411TopError && error.code === 'C411_AUTH_REJECTED') throw error;
+        // #916 (revue Codex #914) : un délai dépassé, une annulation ou une limitation de C411 n'est pas propre à
+        // cette release ; la route doit pouvoir répondre 504/429 au lieu d'un classement vide ou incomplet.
+        if (error instanceof C411TopError && (error.code === 'C411_AUTH_REJECTED' || error.code === 'C411_RATE_LIMITED')) throw error;
+        if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) throw error;
       }
     }));
   }

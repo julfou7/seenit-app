@@ -35,6 +35,8 @@ import { consumeAppUpdateAvailablePush, handleAppUpdateAvailablePush, isAppUpdat
 import { useParentalRatingStore } from './store/parentalRatingStore';
 import { parentalRatingKey } from './features/shows/parentalRating';
 import { markEpisodeWatched } from './features/shows/markEpisodeWatched';
+import { markMediaNotificationListenerReady } from './features/notifications/mediaNotificationActionColdStart.ts';
+import { createLibraryReadyActionQueue } from './features/notifications/libraryReadyActionQueue.ts';
 import { cleanOldCache } from './db/dexie';
 import './store/showsStore';
 import {
@@ -201,12 +203,16 @@ export default function App() {
   );
 }
 
+type NotificationMessageData = { ownerUid?: string; providerId?: number; providerName?: string; notificationId?: number; notificationTitle?: string; notificationIcon?: string; notificationImage?: string; releasedSeason?: number; releasedEpisode?: number; releasedName?: string; releasedDate?: string; type?: string; showId?: string | number; tmdbId?: string | number; mediaType?: 'tv' | 'movie'; season?: string | number; episode?: string | number };
+
 function MainApp() {
   const { updateShow } = useShows();
   const shows = useShowsStore(state => state.shows);
   const parentalRatingOverrides = useParentalRatingStore(state => state.overrides);
   const showToast = useToastStore(state => state.showToast);
   const processedActionsRef = useRef<Set<string>>(new Set());
+  // Issue #1113 : actions rapides de notification reçues avant le chargement de la bibliothèque, rejouées ensuite.
+  const libraryActionQueueRef = useRef(createLibraryReadyActionQueue<NotificationMessageData>());
   const detailOpenRequestRef = useRef(0);
 
   useEffect(() => {
@@ -462,8 +468,11 @@ function MainApp() {
       handleNativeMediaUrl(sessionStorage.getItem('seenit_pending_media_url'));
     }
 
-    const handleNotificationMessage = (data: { ownerUid?: string; providerId?: number; providerName?: string; notificationId?: number; notificationTitle?: string; notificationIcon?: string; notificationImage?: string; releasedSeason?: number; releasedEpisode?: number; releasedName?: string; releasedDate?: string; type?: string; showId?: string | number; tmdbId?: string | number; mediaType?: 'tv' | 'movie'; season?: string | number; episode?: string | number }) => {
+    const handleNotificationMessage = (data: NotificationMessageData) => {
       if (!data || data.ownerUid && data.ownerUid !== auth.currentUser?.uid) return;
+      // Issue #1113 : une action rapide cherche sa série dans la bibliothèque ; tant qu'elle n'est pas chargée,
+      // l'action attend au lieu d'être abandonnée par un `shows.find(...)` vide.
+      if (libraryActionQueueRef.current.defer(data, useShowsStore.getState().initialized)) return;
 
       if (isAppUpdateAvailablePush(data)) {
         consumeAppUpdateAvailablePush();
@@ -592,6 +601,14 @@ function MainApp() {
     };
     window.addEventListener('capacitor-notification-action', handleCapacitorAction);
 
+    const replayLibraryActions = () => {
+      if (!useShowsStore.getState().initialized) return;
+      for (const payload of libraryActionQueueRef.current.drain()) handleNotificationMessage(payload);
+    };
+    const unsubscribeLibraryReady = useShowsStore.subscribe(replayLibraryActions);
+    replayLibraryActions();
+    markMediaNotificationListenerReady();
+
     const pendingAppUpdatePush = consumeAppUpdateAvailablePush();
     if (pendingAppUpdatePush) {
       handleNotificationMessage(pendingAppUpdatePush);
@@ -624,6 +641,7 @@ function MainApp() {
       if (appUrlListener) {
         appUrlListener.remove();
       }
+      unsubscribeLibraryReady();
       window.removeEventListener('capacitor-notification-action', handleCapacitorAction);
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);

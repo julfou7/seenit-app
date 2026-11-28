@@ -68,6 +68,16 @@ test('SEENIT-C411-004 serveur : pages de C411, détail des releases sans identit
   for (const [status, body, code] of [[401, {}, 'C411_AUTH_REJECTED'], [429, {}, 'C411_RATE_LIMITED'], [503, {}, 'C411_UNAVAILABLE'], [200, { error: 'x' }, 'C411_INVALID_RESPONSE']] as const) {
     await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'movie', page: 1, signal, fetcher: failing(status, body) }), (error: unknown) => error instanceof C411TopError && error.code === code, code);
   }
+  // #916 : un délai dépassé ou une limitation pendant le détail d'une release remonte à la route, jamais une page vide.
+  const detailFailing = (failure: () => unknown) => (async (url: string) => {
+    if (url.includes('/api/torrents/')) return failure();
+    return { ok: true, status: 200, headers: new Headers(), json: async () => ({ data: [release(1, 50)] }) };
+  }) as unknown as typeof fetch;
+  await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => { throw new DOMException('délai', 'TimeoutError'); }) }), (error: unknown) => error instanceof Error && error.name === 'TimeoutError');
+  await assert.rejects(fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => ({ ok: false, status: 429, headers: new Headers({ 'retry-after': '30' }), json: async () => ({}) })) }), (error: unknown) => error instanceof C411TopError && error.code === 'C411_RATE_LIMITED');
+  const missingDetail = await fetchC411TopPage({ apiKey: 'k', scope: 'videos', page: 1, signal, fetcher: detailFailing(() => ({ ok: false, status: 404, headers: new Headers(), json: async () => ({}) })) });
+  assert.deepEqual([missingDetail.entries.length, missingDetail.unresolved], [0, 1], 'un détail absent laisse seulement cette release sans fiche');
+
   const route = read('server.ts');
   assert.match(route, /app\.post\('\/api\/c411\/top', requireAuth, rateLimit\('c411-top', 20, 60_000\)/);
   assert.match(route, /configSnapshot\.get\('downloadsEnabled'\) !== true\) return res\.status\(403\)\.json\(\{ code: 'DOWNLOADS_DISABLED'/);
@@ -100,11 +110,29 @@ test('SEENIT-C411-004 Explorer : catégorie sous le réglage Téléchargements, 
   assert.match(screen, /const c411Available = useDownloadConfigStore\(state => isDownloadFeatureEnabled\(state\) && Boolean\(state\.c411ApiKey\?\.trim\(\)\)\);/);
   assert.match(screen, /if \(activeCategory === 'Top C411'\) return true;/, 'sans les seuils de popularité ni de date');
   assert.match(read('src/screens/DiscoverViewCore.tsx'), /CATEGORIES\.filter\(category => category\.id !== 'Top C411' \|\| model\.c411Available\)/);
-  assert.match(read('src/features/discover/explorerHomePages.ts'), /if \(activeCategory === 'Top C411'\) \{[\s\S]{0,300}loadC411TopMedia\(page, isCurrent\)[\s\S]{0,400}hasMore: top\.hasMore, notice: page === 1 \? top\.notice : null, pageError: page > 1 && top\.failed \? top\.notice : null/);
+  assert.match(read('src/features/discover/explorerHomePages.ts'), /if \(activeCategory === 'Top C411'\) \{[\s\S]{0,300}loadC411TopMedia\(page, isCurrent\)[\s\S]{0,900}hasMore: top\.hasMore, notice: page === 1 \? top\.notice : null, pageError: page > 1 && top\.failed \? top\.notice : null/);
   assert.match(screen, /const hasMore = !debouncedQuery\.trim\(\) && homeHasMore && !homePageError;/, 'pas de page suivante sautée tant que l’échec est affiché');
   assert.match(screen, /setHomePageError\(result\.pageError \?\? null\);/);
   assert.match(screen, /const retryHomePage = useCallback\(\(\) => \{\n\s+setHomePageError\(null\);\n\s+setIsLoadingMore\(true\);\n\s+setHomeRetry\(count => count \+ 1\);/, 'Réessayer relit la même page');
   assert.match(read('src/screens/DiscoverViewCore.tsx'), /model\.homePageError \? <p role="alert" className="explorer-page-error">\{model\.homePageError\}<button type="button" className="explorer-page-retry" onClick=\{model\.retryHomePage\}>Réessayer<\/button><\/p> : !hasMore/, 'jamais « Fin des résultats » après une page en échec');
   assert.match(screen, /if \(activeCategory === 'Top C411' && !qClean\) \{\n\s+list = list\.map\(\(item, index\) => item\.seenitC411 \? \{ \.\.\.item, seenitC411: \{ \.\.\.item\.seenitC411, rank: index \+ 1 \} \} : item\);/, 'rangs continus parmi les cartes affichées');
   assert.match(read('src/components/GridMediaCard.tsx'), /media\.seenitC411 \? \(/, 'rang et seeders sur la carte');
+});
+
+test('issue #915 les filtres actifs d’âge, de plateformes et de note s’appliquent au Top C411', async () => {
+  const { filterRemoteSearch } = await import('../src/features/discover/searchRemoteFilters.ts');
+  const top = [{ id: 1, media_type: 'movie', title: 'Adulte' }, { id: 2, media_type: 'movie', title: 'Famille' }, { id: 3, media_type: 'tv', name: 'Ailleurs' }];
+  const ports = {
+    ratings: async () => new Map<string, unknown>([['movie:1', { results: [{ iso_3166_1: 'FR', release_dates: [{ certification: '18' }] }] }], ['movie:2', { results: [{ iso_3166_1: 'FR', release_dates: [{ certification: 'U' }] }] }]]),
+    providerIds: async (item: { id: number | string }) => Number(item.id) === 3 ? [99999] : [8],
+  };
+  const kept = await filterRemoteSearch(top as never, 'Tous', ['netflix'], ports);
+  assert.deepEqual(kept.map(item => item.id), [1, 2], 'une plateforme non choisie est écartée');
+
+  const pages = read('src/features/discover/explorerHomePages.ts');
+  const branch = pages.slice(pages.indexOf("if (activeCategory === 'Top C411') {"), pages.indexOf("if (activeCategory === 'Personnes') {"));
+  assert.match(branch, /parseMaxAgeFilter\(pegi \|\| 'Tous'\) === null && selectedPlatforms\.length === 0 \? top\.media/);
+  assert.match(branch, /await filterRemoteSearch\(top\.media, pegi, selectedPlatforms, \(await import\('\.\/explorerRemoteFilterPorts'\)\)\.explorerRemoteFilterPorts\)/);
+  assert.match(branch, /return \{ popular: media, trending: page === 1 \? media\.slice\(0, 10\) : \[\]/, 'les cartes et le héros affichent la liste filtrée');
+  assert.match(read('src/screens/DiscoverScreen.tsx'), /if \(minRating !== 'Toutes' && \(qClean \|\| activeCategory === 'Top C411'\) && activeCategory !== 'Personnes'\)/, 'note minimale appliquée hors recherche pour le Top C411');
 });

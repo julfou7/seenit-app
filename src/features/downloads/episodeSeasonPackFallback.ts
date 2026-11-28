@@ -26,7 +26,7 @@ import {
   type TorrentFileLike
 } from './episodePackSelection';
 import { registerTrackedSeasonPack } from './episodeSeasonPackCleanup';
-import { confirmNoArrRelease, isCompatibleArrRelease, requireArrReleaseArray, type DownloadFailureCode } from './downloadNoRelease';
+import { confirmNoArrRelease, isCompatibleArrRelease, requireArrReleaseArray, type ArrRelease, type DownloadFailureCode } from './downloadNoRelease';
 import { enableArrAvailabilityWatch } from '../../services/arrAvailabilityWatch';
 import type { DownloadAvailability } from './downloadAvailability';
 
@@ -560,7 +560,7 @@ export async function downloadEpisodeWithSeasonPackFallback(
     try { await executePut(`${base}/api/v3/series`, { ...target.series, qualityProfileId: params.qualityProfileId }, sonarrHeaders); }
     catch { return { success: false, message: 'Impossible de confirmer le profil de qualité Sonarr.' }; }
   }
-  let episodeReleases: any[];
+  let episodeReleases: ArrRelease[];
   try {
     const response = await interactiveGet(`${base}/api/v3/release?episodeId=${target.episode.id}`, sonarrHeaders);
     episodeReleases = requireArrReleaseArray(response);
@@ -572,7 +572,9 @@ export async function downloadEpisodeWithSeasonPackFallback(
   }
 
   if (hasCompatibleIndividualEpisodeRelease(episodeReleases, params.qualityPreference)) {
-    const selected = episodeReleases.find(release => isCompatibleArrRelease(release, params.qualityPreference));
+    // #864 (revue Codex #862) : un pack de saison approuvé listé avant la release de l'épisode ne doit jamais être
+    // envoyé pour une demande d'un seul épisode ; le pack passe uniquement par le parcours dédié ci-dessous.
+    const selected = episodeReleases.find(release => release?.fullSeason !== true && isCompatibleArrRelease(release, params.qualityPreference));
     if (!selected) return { success: false, message: 'Aucune release individuelle approuvée.' };
     try {
       await executeArrInteractivePost(`${base}/api/v3/release`, { ...selected, episodeId: target.episode.id }, sonarrHeaders);

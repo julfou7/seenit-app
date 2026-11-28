@@ -5,7 +5,8 @@ import {
   hasExplicitDownloadError,
   isDownloadActiveOrAttention,
   isDownloadCompleted,
-  isDownloadInHistorySection
+  isDownloadInHistorySection,
+  removalCancelsRemoteTransfer
 } from '../src/features/downloads/downloadStatePolicy.ts';
 
 test('le badge ignore les éléments terminés et annulés', () => {
@@ -52,4 +53,23 @@ test('SEENIT-DOWNLOAD-007 la fiche média traite l’erreur avant le 100 % et ne
     /const hasCompletedDownload = !hasActiveDownload\s+&& !hasDownloadError\s+&& mediaDownloads\.some\(isDownloadCompleted\);/
   );
   assert.match(source, /if \(!hasCompletedDownload \|\| hasActiveDownload \|\| !effectiveTmdbId/);
+});
+
+test('issue #863 un transfert sans sources « À traiter » arrête réellement le client : la confirmation reste due', () => {
+  assert.equal(removalCancelsRemoteTransfer({ status: 'warning', progress: 30 }), true, 'stalledDL encore en cours');
+  assert.equal(removalCancelsRemoteTransfer({ status: 'downloading', progress: 30, errorMessage: 'Tracker injoignable' }), true);
+  assert.equal(removalCancelsRemoteTransfer({ status: 'downloading', progress: 30 }), true);
+  for (const item of [{ status: 'completed', progress: 100 }, { status: 'cancelled', progress: 10 }, { status: 'error', progress: 10 }, { status: 'waiting', progress: 0 }]) {
+    assert.equal(removalCancelsRemoteTransfer(item), false, item.status);
+  }
+});
+
+test('issue #863 l’écran et le store partagent le même critère d’annulation distante', () => {
+  const store = readFileSync('src/store/liveDownloadStoreCore.ts', 'utf8');
+  assert.match(store, /const shouldCancelRemote = removalCancelsRemoteTransfer\(item\);/);
+  const screen = readFileSync('src/screens/DownloadsScreenCore.tsx', 'utf8');
+  const handleRemove = screen.slice(screen.indexOf('const handleRemove = '), screen.indexOf('void performRemove(item);', screen.indexOf('const handleRemove = ')));
+  assert.match(handleRemove, /removalCancelsRemoteTransfer\(item\) \|\| item\.status === 'waiting'/);
+  assert.match(handleRemove, /setPendingCancellation\(item\)/);
+  assert.doesNotMatch(handleRemove, /downloadGroup\(item\) === 'active'/, 'le groupe affiché ne décide plus de la confirmation');
 });

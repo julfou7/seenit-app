@@ -68,11 +68,12 @@ test('SEENIT-DISCOVER-007 #853 le proxy TMDB laisse passer la fenêtre de diffus
 /** Module réel explorerHomePages avec sources TMDB simulées. */
 async function loadHomePages() {
   const bundle = await build({ entryPoints: ['src/features/discover/explorerHomePages.ts'], bundle: true, write: false, platform: 'node', format: 'cjs', plugins: [{ name: 'home-ports', setup(builder) {
-    builder.onResolve({ filter: /\/shows\/tmdb$|\/cinemaSearchEvidence$/ }, args => ({ path: args.path, namespace: 'ports' }));
+    builder.onResolve({ filter: /\/shows\/tmdb$|\/cinemaSearchEvidence$|\/explorerRemoteFilterPorts$/ }, args => ({ path: args.path, namespace: 'ports' }));
     builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: `
       const p=()=>globalThis.__ports;
       const page=(results,total=4)=>({ok:true,value:{results,total_pages:total}});
       export const isMovieAtCinema=()=>false;
+      export const explorerRemoteFilterPorts={};
       export const tmdb={
         getTrending:async(type,n)=>{p().calls.push('trending:'+type+':'+n);return page([{id:100+n,media_type:'movie',vote_count:30},{id:500,media_type:'person',name:'Personne'}]);},
         getPopular:async(type,n)=>{p().calls.push('popular:'+type+':'+n);if(p().failPopular)return {ok:false,error:new Error('TMDB indisponible')};return page([{id:(type==='tv'?200:300)+n,media_type:type,vote_count:40}]);},

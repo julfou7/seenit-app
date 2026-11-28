@@ -16,7 +16,14 @@ export function reconcileFirstSeen(
   const entries = Object.entries(stored).filter(([, value]) => isValidNoticeTime(value, now));
   const times = new Map(entries);
   for (const id of new Set(ids)) if (id && !times.has(id)) times.set(id, now);
-  const retained = [...times.entries()].slice(-Math.max(limit, ids.length));
+  // #941 (revue Codex #940) : la purge ne retire jamais l'horodatage d'une carte encore affichée ; seules les
+  // entrées absentes de la boîte, les plus anciennes d'abord, cèdent la place.
+  const active = new Set(ids);
+  const all = [...times.entries()];
+  const inactive = all.filter(([id]) => !active.has(id));
+  const inactiveBudget = Math.max(0, limit - all.length + inactive.length);
+  const keptInactive = new Set(inactive.slice(inactive.length - Math.min(inactiveBudget, inactive.length)).map(([id]) => id));
+  const retained = all.filter(([id]) => active.has(id) || keptInactive.has(id));
   const result = Object.fromEntries(retained);
   const original = Object.entries(stored);
   const changed = original.length !== retained.length || retained.some(([key, value], index) =>

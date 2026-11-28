@@ -23,11 +23,9 @@ import {
 } from './discoverPresentation';
 import { DiscoverView } from './DiscoverView';
 import { filterRemoteSearch } from '../features/discover/searchRemoteFilters';
-import { resolveParentalRatingBatch } from '../features/discover/progressiveAgeFilter';
-import { getParentalRatingOverride } from '../store/parentalRatingStore';
+import { explorerRemoteFilterPorts } from '../features/discover/explorerRemoteFilterPorts';
 import { useNavigationSearchShortcut } from '../features/navigation/useTabShortcut';
 import type { TrailerVideo } from '../features/trailers/trailerPolicy';
-import { originalBroadcasterPlatformIds } from '../features/providers/passiveProviderState';
 
 /** Prépare la page suivante quand le fil principal est libre, pour ne jamais gêner le défilement en cours. */
 const scheduleExplorerIdle = (task: () => void) => {
@@ -73,7 +71,7 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
   const c411Available = useDownloadConfigStore(state => isDownloadFeatureEnabled(state) && Boolean(state.c411ApiKey?.trim()));
   const [popularPersons, setPopularPersons] = useState<TMDBMedia[]>([]);
   const [recommendations, setRecommendations] = useState<TMDBMedia[]>([]);
-  const [heroDetails, setHeroDetails] = useState<Record<number, any>>({});
+  const [heroDetails, setHeroDetails] = useState<Record<number, TMDBMedia & { videos?: { results?: TrailerVideo[] } }>>({});
   const [homeLoading, setHomeLoading] = useState(() => homeSeed.length === 0);
   const [searchLoading, setSearchLoading] = useState(false);
   const loading = debouncedQuery.trim() ? searchLoading : homeLoading;
@@ -594,16 +592,7 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
       if (!isCurrentRequest()) return;
 
       if (res1?.ok) {
-        const filter = (items: TMDBMedia[]) => filterRemoteSearch(items, pegi, selectedPlatforms, {
-          ratings: resolveParentalRatingBatch,
-          ratingOverride: getParentalRatingOverride,
-          providerIds: async item => {
-            const response = await tmdb.getWatchProviders(Number(item.id), item.media_type === 'movie' ? 'movie' : 'tv');
-            if (!response.ok) return [];
-            const fr = response.value?.results?.FR;
-            return [...[...(fr?.flatrate || []), ...(fr?.free || []), ...(fr?.ads || [])].map(provider => Number(provider.provider_id)), ...originalBroadcasterPlatformIds(response.value)];
-          },
-        }, controller.signal);
+        const filter = (items: TMDBMedia[]) => filterRemoteSearch(items, pegi, selectedPlatforms, explorerRemoteFilterPorts, controller.signal);
         const isShortQuery = debouncedQuery.trim().length <= 3;
         const publish = (results: TMDBMedia[]) => {
           setSearchResults(results);
@@ -702,7 +691,8 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
       list = list.filter(item => matchesSelectedGenres(item, selectedGenres));
     }
 
-    if (minRating !== 'Toutes' && qClean && activeCategory !== 'Personnes') {
+    // #915 : le Top C411 ne passe pas par la découverte TMDB filtrée ; sa note minimale s'applique ici, comme en recherche.
+    if (minRating !== 'Toutes' && (qClean || activeCategory === 'Top C411') && activeCategory !== 'Personnes') {
       const minimum = parseMinimumRating(minRating);
       if (minimum !== null) {
         list = list.filter(item => (item.vote_average || 0) >= minimum);

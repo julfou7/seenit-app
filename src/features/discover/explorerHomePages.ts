@@ -3,6 +3,7 @@ import { parseMaxAgeFilter } from '../shows/parentalRating';
 import { hasMoreTmdbPages } from './discoverPagination';
 import { enrichCinemaEvidenceForExplorerLists } from './cinemaSearchEvidence';
 import { discoverTypeForCategory } from './filterPolicy';
+import { filterRemoteSearch } from './searchRemoteFilters';
 
 /**
  * #853 — Chargement d'une page d'Explorer (hors recherche), extrait de DiscoverScreen pour que la page suivante
@@ -83,8 +84,13 @@ export async function loadExplorerHomePage(
     const { loadC411TopMedia } = await import('./c411TopMedia');
     const top = await loadC411TopMedia(page, isCurrent);
     if (!isCurrent()) return null;
+    // #915 (revue Codex #914) : le classement C411 ne connaît ni l'âge ni les plateformes ; les filtres actifs
+    // s'appliquent aux fiches TMDB résolues, comme en recherche, au lieu d'afficher des puces actives sans effet.
+    const media = parseMaxAgeFilter(pegi || 'Tous') === null && selectedPlatforms.length === 0 ? top.media
+      : await filterRemoteSearch(top.media, pegi, selectedPlatforms, (await import('./explorerRemoteFilterPorts')).explorerRemoteFilterPorts);
+    if (!isCurrent()) return null;
     // Revue Codex (#917) : une page suivante en échec est signalée (Réessayer), jamais lue comme la fin du classement.
-    return { popular: top.media, trending: page === 1 ? top.media.slice(0, 10) : [], persons: null, hasMore: top.hasMore, notice: page === 1 ? top.notice : null, pageError: page > 1 && top.failed ? top.notice : null };
+    return { popular: media, trending: page === 1 ? media.slice(0, 10) : [], persons: null, hasMore: top.hasMore, notice: page === 1 ? top.notice : null, pageError: page > 1 && top.failed ? top.notice : null };
   }
   if (activeCategory === 'Personnes') {
     const personRes = await tmdb.getPopularPersons(page);

@@ -6,6 +6,7 @@ import { findMatchingShowForDownload } from '../features/downloads/downloadIdent
 import { preferSeenItImagePath, selectStableDownloadPosterPath } from '../features/downloads/downloadPosterStability';
 import { truncateDownloadProgressPercent } from '../features/downloads/downloadPresentation';
 import { downloadGroup } from '../features/downloads/downloadGroups';
+import { removalCancelsRemoteTransfer } from '../features/downloads/downloadStatePolicy';
 import { shownVariantLabel } from '../features/downloads/releaseQuality';
 import { addEpisodeToSeason, useNextEpisodeToAdd } from '../features/downloads/addNextEpisode';
 import { useToastStore } from '../store/toastStore';
@@ -106,7 +107,7 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
             {kind === 'active' && <span role="progressbar" aria-label={`Progression de ${code}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(item)} className="download-season__progress"><i style={{ width: `${percent(item)}%` }} /></span>}
           </span>
           <button type="button" className="download-season__remove" onClick={() => onRemove(item)}
-            aria-label={kind === 'done' || kind === 'attention' ? `Retirer ${code} de la liste` : `Annuler le téléchargement de ${code}`}><X size={18} /></button>
+            aria-label={removalCancelsRemoteTransfer(item) || kind === 'waiting' ? `Annuler le téléchargement de ${code}` : `Retirer ${code} de la liste`}><X size={18} /></button>
         </li>;
       })}
     </ul>
