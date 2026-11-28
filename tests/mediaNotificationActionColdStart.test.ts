@@ -75,3 +75,20 @@ test('issue #106 préserve aussi l’action rapide épisode pendant le démarrag
     replay: true,
   }]);
 });
+
+test('issue #1113 retient « Désarchiver » et toute action rapide pendant le démarrage', () => {
+  const replayed: MediaNotificationActionPayload[] = [];
+  const buffer = createMediaNotificationColdStartBuffer(payload => replayed.push(payload));
+  assert.equal(buffer.capture({ type: 'QUICK_ACTION_UNARCHIVE', showId: 'tv-7', ownerUid: 'u1' }), true);
+  buffer.flush();
+  assert.deepEqual(replayed.map(payload => payload.type), ['QUICK_ACTION_UNARCHIVE']);
+});
+
+test('issue #1113 rejoue les clics froids quand MainApp écoute, pas après un délai fixe', () => {
+  const source = readFileSync('src/features/notifications/mediaNotificationActionColdStart.ts', 'utf8');
+  assert.doesNotMatch(source, /setTimeout\(\(\) => buffer\.flush\(\), 300\)/);
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const listen = app.indexOf("window.addEventListener('capacitor-notification-action', handleCapacitorAction);");
+  const ready = app.indexOf('markMediaNotificationListenerReady();');
+  assert.ok(listen >= 0 && ready > listen, 'le rejeu suit l’enregistrement du listener React');
+});

@@ -14,7 +14,9 @@ const MAX_PENDING_MEDIA_ACTIONS = 8;
 const REPLAY_MARKER = '__seenitMediaActionReplay';
 
 function isMediaNotificationAction(payload: MediaNotificationActionPayload | null | undefined): boolean {
-  return payload?.type === 'DOWNLOAD_EVENT' || payload?.type === 'PLEX_AVAILABLE' || payload?.type === 'NAVIGATE_SHOW' || payload?.type === 'QUICK_ACTION_MARK_WATCHED' || payload?.type === 'QUICK_ACTION_REMIND_TONIGHT' || payload?.type === 'QUICK_ACTION_OPEN_PROVIDER';
+  // Issue #1113 : toute action rapide (`QUICK_ACTION_*`, dont « Désarchiver ») est retenue, pas seulement une liste figée.
+  return payload?.type === 'DOWNLOAD_EVENT' || payload?.type === 'PLEX_AVAILABLE' || payload?.type === 'NAVIGATE_SHOW'
+    || (typeof payload?.type === 'string' && payload.type.startsWith('QUICK_ACTION_'));
 }
 
 /**
@@ -64,24 +66,32 @@ export function installMediaNotificationColdStartReplay(): () => void {
     }
   };
 
-  let flushTimer: number | undefined;
-  const flushAfterAppMount = () => {
-    flushTimer = window.setTimeout(() => buffer.flush(), 300);
-  };
-
-  window.addEventListener('capacitor-notification-action', onAction);
-  if (document.readyState === 'complete') {
-    flushAfterAppMount();
-  } else {
-    window.addEventListener('load', flushAfterAppMount, { once: true });
-  }
-
-  return () => {
-    if (flushTimer !== undefined) window.clearTimeout(flushTimer);
-    window.removeEventListener('load', flushAfterAppMount);
+  // Issue #1113 : un délai fixe après `load` rejouait le clic avant le montage de MainApp lorsque la session
+  // Firebase mettait plus de 300 ms à se restaurer, et le clic était perdu. Le rejeu attend désormais que
+  // l'écran principal écoute réellement l'événement ; le délai long ne sert qu'à cesser de retenir les clics
+  // si l'utilisateur reste sur l'écran de connexion.
+  const flushTimer = window.setTimeout(() => releaseBuffer(), COLD_START_GIVE_UP_MS);
+  let released = false;
+  const releaseBuffer = () => {
+    if (released) return;
+    released = true;
+    window.clearTimeout(flushTimer);
     window.removeEventListener('capacitor-notification-action', onAction);
     buffer.flush();
   };
+  releaseColdStartBuffer = releaseBuffer;
+
+  window.addEventListener('capacitor-notification-action', onAction);
+
+  return releaseBuffer;
+}
+
+const COLD_START_GIVE_UP_MS = 30_000;
+let releaseColdStartBuffer: () => void = () => undefined;
+
+/** Appelé par MainApp juste après l'enregistrement de son listener : les clics retenus sont rejoués une fois. */
+export function markMediaNotificationListenerReady(): void {
+  releaseColdStartBuffer();
 }
 
 // L'installation au moment de l'évaluation du module est volontaire : main.tsx
