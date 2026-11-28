@@ -11,6 +11,8 @@ import { shownVariantLabel } from '../features/downloads/releaseQuality';
 import { addEpisodeToSeason, useNextEpisodeToAdd } from '../features/downloads/addNextEpisode';
 import { useToastStore } from '../store/toastStore';
 const PreciseVersionPage = lazy(() => import('../screens/mediaDetail/PreciseVersionPage'));
+const AlternativeReleaseModal = lazy(() => import('./AlternativeReleaseModal').then(module => ({ default: module.AlternativeReleaseModal })));
+const DownloadModal = lazy(() => import('./DownloadModal').then(module => ({ default: module.DownloadModal })));
 
 type RowKind = 'done' | 'active' | 'queued' | 'waiting' | 'attention';
 const rowKind = (item: LiveDownloadItem): RowKind => {
@@ -22,6 +24,8 @@ const rowKind = (item: LiveDownloadItem): RowKind => {
   if (importPending(item)) return 'active';
   return item.status === 'downloading' && Number(item.progress) > 0 ? 'active' : 'queued';
 };
+/** États où une carte individuelle propose aussi « Changer la qualité » (#888) : à régler ou pas encore disponible. */
+const needsFix = (kind: RowKind) => kind === 'attention' || kind === 'waiting';
 const importPending = (item: LiveDownloadItem) => item.importState === 'pending' && Number(item.progress) >= 100;
 const percent = (item: LiveDownloadItem) => truncateDownloadProgressPercent(Math.min(100, Math.max(0, Number(item.progress) || 0)));
 
@@ -74,6 +78,10 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
   const next = useNextEpisodeToAdd(target);
   const [picking, setPicking] = useState(false);
   const [precise, setPrecise] = useState<number | null>(null);
+  // #888 (revue Codex #887) : un épisode regroupé garde les actions de sa carte individuelle — « Autre version »
+  // dans tous les états (revue Codex #1070 : aussi pendant le transfert), « Changer la qualité » quand il est à régler.
+  const [choosingRelease, setChoosingRelease] = useState<LiveDownloadItem | null>(null);
+  const [choosingQuality, setChoosingQuality] = useState<LiveDownloadItem | null>(null);
   const sameQuality = qualities.length === 1 && /2160|4k/i.test(String(qualities[0])) ? '4k' : qualities.length === 1 && /1080/.test(String(qualities[0])) ? '1080p' : null;
   const add = (quality: '1080p' | '4k') => {
     if (!target || !next) return;
@@ -105,6 +113,10 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
             <span className="download-season__title">{item.episodeTitle || `Épisode ${item.episodeNumber}`}</span>
             <span className={`download-season__state is-${kind}`}>{[rowState(item, kind, importDiskNote), shownVariantLabel(item.releaseTitle)].filter(Boolean).join(' · ')}</span>
             {kind === 'active' && <span role="progressbar" aria-label={`Progression de ${code}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(item)} className="download-season__progress"><i style={{ width: `${percent(item)}%` }} /></span>}
+            {item.tmdbId && <span className="download-season__actions">
+              <button type="button" onClick={() => setChoosingRelease(item)} aria-label={`Autre version de ${code}`}>Autre version</button>
+              {needsFix(kind) && <button type="button" onClick={() => setChoosingQuality(item)} aria-label={`Changer la qualité de ${code}`}>Changer la qualité</button>}
+            </span>}
           </span>
           <button type="button" className="download-season__remove" onClick={() => onRemove(item)}
             aria-label={removalCancelsRemoteTransfer(item) || kind === 'waiting' ? `Annuler le téléchargement de ${code}` : `Retirer ${code} de la liste`}><X size={18} /></button>
@@ -121,6 +133,10 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
         <button type="button" onClick={() => { setPicking(false); setPrecise(next.episode); }}>Autres…</button>
       </div>
     </div>}
+    <Suspense fallback={<span role="status">Ouverture du sélecteur…</span>}>
+      {choosingRelease && <AlternativeReleaseModal item={choosingRelease} onClose={() => setChoosingRelease(null)} />}
+      {choosingQuality?.tmdbId && <DownloadModal isOpen onClose={() => setChoosingQuality(null)} title={title} mediaType="tv" tmdbId={choosingQuality.tmdbId} tvdbId={choosingQuality.tvdbId} imdbId={choosingQuality.imdbId} posterPath={poster.current} initialSeason={choosingQuality.seasonNumber} initialEpisode={choosingQuality.episodeNumber} />}
+    </Suspense>
     {precise !== null && target && <Suspense fallback={<span role="status">Ouverture de la version précise…</span>}><PreciseVersionPage target={{ title, tmdbId: target.tmdbId, tvdbId: target.tvdbId, posterPath: poster.current, season: seasonNumber, episode: precise }} onClose={() => setPrecise(null)} /></Suspense>}
   </article>;
 }

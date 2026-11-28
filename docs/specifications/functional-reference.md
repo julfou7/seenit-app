@@ -1002,6 +1002,7 @@ se rechargent quand un téléchargement change d'état ou que l'app revient au p
   barre (un segment par épisode suivi) avec sa légende, puis une ligne par épisode avec son état
   (« 64 % · ≈ 12 min » et barre, « En attente », « Téléchargé · prêt à regarder ») et ✕ pour l'annuler
   ou le retirer, avec la même confirmation ; la carte n'a pas de balayage qui annulerait toute la saison.
+  Chaque ligne garde « Autre version », et « Changer la qualité » quand l'épisode est à régler (#888).
   « Ajouter E6 » propose le premier épisode sorti de la saison, ni vu, ni présent, ni déjà dans la carte :
   « Ajouter E6 en quelle qualité ? » 1080p (« · comme les autres » si c'est la qualité de la carte), 4K,
   Plus tard ou Autres… (Version précise). L'ajout suit la voie et les gardes du mode téléchargement.
