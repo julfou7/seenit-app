@@ -2355,6 +2355,10 @@
           "contains": "SEENIT-NOTIFICATION-002 et #443 conservent l’affiche complète sans doublon visuel Android"
         },
         {
+          "file": "tests/notificationPosterContain.test.ts",
+          "contains": "issue #868 le cache d’affiches plein libère les affiches inutilisées depuis 60 jours, jamais les récentes"
+        },
+        {
           "file": "tests/tvReminderCopy.test.ts",
           "contains": "SEENIT-NOTIFICATION-002 et #623 alignent le rappel en retard sur le prochain épisode à voir et son propre compteur de reprise"
         }
