@@ -35,3 +35,17 @@ test('SEENIT-NOTIFICATION-010 purge les timestamps invalides, borne les ancienne
   assert.match(inbox, /const original = previous\.find\(entry => entry\.id === id\)/);
   assert.match(inbox, /isValidNoticeTime\(original\?\.receivedAt\)/);
 });
+
+test('issue #941 la purge à 500 entrées garde l’horodatage des cartes encore affichées', () => {
+  const now = Date.UTC(2026, 10, 28, 12);
+  const plex = Date.UTC(2026, 9, 1);
+  const previous: Record<string, number> = { 'plex-persistante': plex };
+  for (let index = 0; index < 499; index++) previous[`ancien-${index}`] = Date.UTC(2026, 9, 2) + index;
+  const { times, changed } = reconcileFirstSeen(previous, ['plex-persistante', 'nouvelle'], now);
+  assert.equal(changed, true);
+  assert.equal(Object.keys(times).length, 500);
+  assert.equal(times['plex-persistante'], plex, 'la carte affichée garde sa première apparition');
+  assert.equal(times.nouvelle, now);
+  assert.equal(times['ancien-0'], undefined, 'le plus ancien rappel absent cède la place');
+  assert.equal(times['ancien-498'], Date.UTC(2026, 9, 2) + 498);
+});
