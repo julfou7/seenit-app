@@ -136,6 +136,17 @@ test('SEENIT-DOWNLOAD-013 le parcours épisode réutilise sa première réponse 
   assert.equal(state.posts[0].body.episodeId, 2);
 });
 
+test('issue #864 un pack de saison approuvé listé avant l’épisode n’est jamais envoyé pour un seul épisode', async () => {
+  const state = fixture(path => path.startsWith('release?episodeId=') ? [
+    { approved: true, guid: 'pack', fullSeason: true, episodeNumbers: [], quality: { quality: { resolution: 1080 } } },
+    { approved: true, guid: 'episode', episodeNumbers: [1], quality: { quality: { resolution: 1080 } } },
+  ] : undefined);
+  const result = await runtime.downloadEpisodeWithSeasonPackFallback({ ...params, season: 1, episode: 1 });
+  assert.equal(result.success, true);
+  assert.equal(state.posts.length, 1);
+  assert.equal(state.posts[0].body.guid, 'episode', 'la release individuelle est envoyée, pas le pack');
+});
+
 test('le fallback réel attend le pack et refuse les réponses invalides ou les pannes', async () => {
   const empty = fixture();
   const result = await runtime.downloadEpisodeWithSeasonPackFallback({ ...params, season: 1, episode: 1 });

@@ -572,7 +572,9 @@ export async function downloadEpisodeWithSeasonPackFallback(
   }
 
   if (hasCompatibleIndividualEpisodeRelease(episodeReleases, params.qualityPreference)) {
-    const selected = episodeReleases.find(release => isCompatibleArrRelease(release, params.qualityPreference));
+    // #864 (revue Codex #862) : un pack de saison approuvé listé avant la release de l'épisode ne doit jamais être
+    // envoyé pour une demande d'un seul épisode ; le pack passe uniquement par le parcours dédié ci-dessous.
+    const selected = episodeReleases.find(release => release?.fullSeason !== true && isCompatibleArrRelease(release, params.qualityPreference));
     if (!selected) return { success: false, message: 'Aucune release individuelle approuvée.' };
     try {
       await executeArrInteractivePost(`${base}/api/v3/release`, { ...selected, episodeId: target.episode.id }, sonarrHeaders);
