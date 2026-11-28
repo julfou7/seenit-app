@@ -24,6 +24,7 @@ test('SEENIT-UX-018 Continuer suit le dernier visionnage et un Vu annulé rend l
   for (const requirement of ['undo-after-transfer','last-watched-first']) assert.ok(harness.includes(requirement),requirement);
   const section = readFileSync('src/screens/WatchNextSection.tsx','utf8');
   // Depuis le 08/11 (SEENIT-UX-021) : dernière activité en tête — visionnage, ou sortie d'un nouvel épisode depuis celui-ci.
-  assert.match(section,/continueWatchingKey\(show, watchTime\(show\), today, now\)/,'Continuer est trié par dernière activité : visionnage, ou nouvel épisode sorti depuis');
+  // #912 : la clé complète est figée pendant le Vu (activityKey), sinon recalculée avec la même règle.
+  assert.match(section,/frozenKeys\.current\.get\(show\.id\) \?\? continueWatchingKey\(show, getShowLastWatchedTime\(show\), today, now\)/,'Continuer est trié par dernière activité : visionnage, ou nouvel épisode sorti depuis');
   assert.match(section,/hasSeenEpisodeKey\(/,'une arrivée dont l’épisode n’est plus vu quitte Continuer');
 });
