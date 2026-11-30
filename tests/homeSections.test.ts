@@ -64,3 +64,20 @@ test('SEENIT-UX-021 l’accueil classe avec ces règles, et la section garde le 
   const section = readFileSync('src/screens/WatchNextSection.tsx', 'utf8');
   assert.match(section, /keys \? compareContinueWatching\(keys\.get\(a\.id\)!, keys\.get\(b\.id\)!\)/);
 });
+
+test('issue #912 pendant le Vu, la carte garde toute sa clé d’activité, pas seulement sa date de visionnage', () => {
+  // Série vue il y a 6 jours, E5 sorti hier : le Vu optimiste de E5 la rend « à jour », la sortie ne compte plus.
+  const before = series({ id: 'mobland', seenEpisodes: ['1x1', '1x2', '1x3', '1x4'], nextEpisodeToWatch: { season_number: 1, episode_number: 5, air_date: iso(1) } as Show['nextEpisodeToWatch'] });
+  const after = { ...before, seenEpisodes: [...before.seenEpisodes, '1x5'], nextEpisodeToWatch: undefined } as Show;
+  const frozen = continueWatchingKey(before, watchedAt(6), today, now);
+  const recomputed = continueWatchingKey(after, watchedAt(6), today, now);
+  const other = continueWatchingKey(series({ id: 'other' }), watchedAt(3), today, now);
+  assert.ok(compareContinueWatching(frozen, other) < 0, 'avant le Vu, la carte est devant');
+  assert.ok(compareContinueWatching(recomputed, other) > 0, 'recalculée depuis la série modifiée, elle reculerait');
+  const section = readFileSync('src/screens/WatchNextSection.tsx', 'utf8');
+  assert.match(section, /frozenKeys\.current\.set\(show\.id, continueWatchingKey\(show, getShowLastWatchedTime\(show\), getTodayStr\(\), now\)\);/, 'clé complète figée au début du Vu');
+  assert.match(section, /const activityKey = \(show: Show, today: string\) => frozenKeys\.current\.get\(show\.id\) \?\? continueWatchingKey\(/);
+  assert.match(section, /keys = index === 0 \? new Map\(members\.map\(show => \[show\.id, activityKey\(show, today\)\]\)\)/);
+  const finish = section.slice(section.indexOf('const finishSeriesFeedback'), section.indexOf('const finishSeriesFeedback') + 400);
+  assert.match(finish, /frozenKeys\.current\.delete\(show\.id\);/, 'libérée à la fin du retour visuel');
+});

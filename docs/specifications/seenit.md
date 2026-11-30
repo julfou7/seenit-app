@@ -1462,7 +1462,10 @@ pour le cache des sagas et univers.
   un canevas BigPicture neutre en masquant le `largeIcon` du style développé. Un cache privé valide
   gagne toujours sur le réseau et ne déclenche aucun nouveau téléchargement. Le sous-répertoire privé `notification-media` est persistant et sa préparation est
   idempotente : son existence après un redémarrage ou une mise à jour est un état valide et ne doit jamais
-  empêcher un nouveau cache miss de télécharger son image. Pour un rappel Android planifié, aucun bitmap
+  empêcher un nouveau cache miss de télécharger son image. Budget du répertoire : 32 Mio ; une fois atteint, les
+  affiches inutilisées depuis 60 jours sont supprimées, les plus anciennes d'abord, et une affiche réutilisée redevient
+  récente ; une affiche récente n'est jamais supprimée pour une autre et le téléchargement est alors refusé (#868).
+  Pour un rappel Android planifié, aucun bitmap
   n'est embarqué dans le `PendingIntent`
   d'AlarmManager : l'image est relue, validée et décodée seulement par le receiver au moment de la
   livraison. Une image absente, invalide ou trop grande conserve le rappel texte et ne bloque jamais les

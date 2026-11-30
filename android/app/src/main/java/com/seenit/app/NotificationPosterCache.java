@@ -60,7 +60,12 @@ final class NotificationPosterCache {
     // Les appels froids sont coalescés ; la lecture du cache dans FCM ne prend jamais ce verrou réseau.
     static synchronized boolean warm(Context context, String url) {
         Bitmap existing = read(context, url);
-        if (existing != null) { existing.recycle(); return true; }
+        if (existing != null) {
+            existing.recycle();
+            // #868 : une affiche réutilisée est récente pour l'éviction ; elle ne sera pas supprimée avant son rappel.
+            try { File cached = file(context, url); if (cached != null) cached.setLastModified(System.currentTimeMillis()); } catch (Exception ignored) {}
+            return true;
+        }
         HttpURLConnection connection = null;
         try {
             File target = file(context, url);
@@ -88,11 +93,9 @@ final class NotificationPosterCache {
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 8192 || bounds.outHeight > 8192) return false;
             File directory = target.getParentFile();
             if (!directory.isDirectory() && !directory.mkdirs()) return false;
-            long totalBytes = 0;
-            File[] files = directory.listFiles();
-            if (files != null) for (File file : files) totalBytes += file.length();
-            // Ne pas purger les affiches des rappels déjà programmés pour remplir ce cache.
-            if (totalBytes + bytes.length > 32L * 1024 * 1024) return false;
+            // #868 : budget plein → seules les affiches inutilisées depuis 60 jours cèdent la place ; les affiches
+            // récentes (rappels déjà programmés) restent, et le téléchargement est alors refusé comme avant.
+            if (!NotificationMediaEviction.makeRoom(directory, target, bytes.length, System.currentTimeMillis())) return false;
             AtomicFile atomic = new AtomicFile(target);
             FileOutputStream output = null;
             try {

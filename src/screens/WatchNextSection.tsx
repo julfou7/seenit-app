@@ -14,7 +14,7 @@ import { readWatchProviderCache } from '../features/providers/watchProviderCache
 import { getPlexMediaKey, usePlexAvailabilityStore } from '../features/plex/plexAvailability';
 import { auth } from '../lib/firebase';
 import { readUserScopedJson } from '../lib/userIsolation';
-import { compareContinueWatching, continueWatchingKey } from '../features/watchlist/homeSections';
+import { compareContinueWatching, continueWatchingKey, type ContinueWatchingKey } from '../features/watchlist/homeSections';
 import { tmdb } from '../features/shows/tmdb';
 import { selectTicketActor, type TicketActor } from '../features/people/movieActors';
 import { useCardLayoutAnchor } from '../hooks/useCardLayoutAnchor';
@@ -114,8 +114,10 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
   // Une carte garde son rang seulement pendant son Vu ; une arrivée dans Continuer est liée à l'épisode marqué.
   const animating = useRef(new Set<string>());
   // Pendant un Vu, la carte garde sa date d'avant : elle ne saute pas en tête avant la fin de son animation.
-  const frozenWatchTimes = useRef(new Map<string, number>());
-  const watchTime = (show: Show) => frozenWatchTimes.current.get(show.id) ?? getShowLastWatchedTime(show);
+  // #912 (revue Codex #911) : pendant un Vu, la carte garde toute sa clé d'activité d'avant (dernier visionnage ET
+  // sortie du nouvel épisode) ; figer seulement le visionnage la faisait reculer dès l'écriture optimiste.
+  const frozenKeys = useRef(new Map<string, ContinueWatchingKey>());
+  const activityKey = (show: Show, today: string) => frozenKeys.current.get(show.id) ?? continueWatchingKey(show, getShowLastWatchedTime(show), today, now);
   const markedEpisodes = useRef(new Map<string, string>());
   const memberships = useRef(new Map<string, number>());
   groups.forEach((group, index) => group.forEach(show => { if (!originLocks.current.has(show.id) && !arrivals.has(show.id)) memberships.current.set(show.id, index); }));
@@ -245,21 +247,21 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
     });
     setRetained(previous => ({ ...previous, [show.id]: { episode: resume.episode! } }));
     animating.current.add(show.id);
-    frozenWatchTimes.current.set(show.id, getShowLastWatchedTime(show));
+    frozenKeys.current.set(show.id, continueWatchingKey(show, getShowLastWatchedTime(show), getTodayStr(), now));
     markedEpisodes.current.set(show.id, `${resume.episode.season_number}x${resume.episode.episode_number}`);
     try {
       const result = await onMarkSeries(show);
-      if (result === false) { animating.current.delete(show.id); frozenWatchTimes.current.delete(show.id); originLocks.current.delete(show.id); restoreReceipt(); return result; }
+      if (result === false) { animating.current.delete(show.id); frozenKeys.current.delete(show.id); originLocks.current.delete(show.id); restoreReceipt(); return result; }
       if (origin === 0) originLocks.current.delete(show.id);
       return result;
     }
-    catch (error) { animating.current.delete(show.id); frozenWatchTimes.current.delete(show.id); originLocks.current.delete(show.id); restoreReceipt(); throw error; }
+    catch (error) { animating.current.delete(show.id); frozenKeys.current.delete(show.id); originLocks.current.delete(show.id); restoreReceipt(); throw error; }
   };
   const finishSeriesFeedback = (show: Show, completed: boolean) => {
     const origin = originLocks.current.get(show.id);
     originLocks.current.delete(show.id);
     animating.current.delete(show.id);
-    frozenWatchTimes.current.delete(show.id);
+    frozenKeys.current.delete(show.id);
     // Fin du Vu : la carte reprend sa place dans l'ordre de visionnage (en tête, puisque vue à l'instant).
     if (mounted.current) setSeriesOrder(previous => [show.id, ...previous.filter(id => id !== show.id)]);
     if (!completed || origin === undefined || origin === 0 || !mounted.current || !activeRef.current) return;
@@ -326,10 +328,10 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
   const renderSeriesGroup = (index: number) => {
       const label = ['Continuer à regarder', 'Nouveautés', 'Pas vu depuis un moment'][index];
       // Continuer : activité la plus récente en tête — dernier visionnage, ou sortie d'un nouvel épisode depuis
-      // celui-ci (SEENIT-UX-021) ; pendant un Vu, la carte garde sa date d'avant (watchTime).
+      // celui-ci (SEENIT-UX-021) ; pendant un Vu, la carte garde sa clé d'avant (activityKey).
       const members = series.filter(show => memberships.current.get(show.id) === index);
       const today = getTodayStr();
-      const keys = index === 0 ? new Map(members.map(show => [show.id, continueWatchingKey(show, watchTime(show), today, now)])) : null;
+      const keys = index === 0 ? new Map(members.map(show => [show.id, activityKey(show, today)])) : null;
       const items = members.sort((a, b) => keys ? compareContinueWatching(keys.get(a.id)!, keys.get(b.id)!) : index === 2 ? Number(Boolean(b.seenEpisodes?.length)) - Number(Boolean(a.seenEpisodes?.length)) : 0);
       if (!items.length) return null;
       const expanded = Boolean(expandedGroups[index]);

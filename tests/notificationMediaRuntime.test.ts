@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  notificationMediaCachePath,
   notificationMediaPrivateRef,
   normalizeNativeNotificationImageUrl,
   resolveNotificationMediaVisual,
@@ -11,8 +12,12 @@ function createFakeDependencies(options: {
   failuresBeforeSuccess?: number;
   directoryExists?: boolean;
   directoryAppearsDuringMkdir?: boolean;
+  withCopy?: boolean;
+  failCopy?: boolean;
 } = {}) {
   const files = new Map<string, number>();
+  const mtimes = new Map<string, number>();
+  let copies = 0;
   let directoryExists = options.directoryExists ?? false;
   let downloads = 0;
   let mkdirs = 0;
@@ -36,10 +41,11 @@ function createFakeDependencies(options: {
       }
       const size = files.get(path);
       if (!size) throw new Error('ENOENT');
-      return { type: 'file', size };
+      return { type: 'file', size, mtime: mtimes.get(path) };
     },
     async deleteFile({ path }: any) {
       files.delete(path);
+      mtimes.delete(path);
     },
     async downloadFile({ path, url }: any) {
       downloads += 1;
@@ -49,7 +55,19 @@ function createFakeDependencies(options: {
         throw new Error('TRANSIENT_NETWORK');
       }
       files.set(path, 64 * 1024);
+      mtimes.set(path, Date.now());
     },
+    ...(options.withCopy ? {
+      async copy({ from, to }: { from: string; to: string }) {
+        copies += 1;
+        if (options.failCopy) throw new Error('COPY_FAILED');
+        const size = files.get(from);
+        if (!size) throw new Error('ENOENT');
+        if (files.has(to)) throw new Error('DESTINATION_EXISTS');
+        files.set(to, size);
+        mtimes.set(to, Date.now());
+      },
+    } : {}),
   };
 
   const dependencies: Partial<NotificationMediaDependencies> = {
@@ -63,6 +81,10 @@ function createFakeDependencies(options: {
     getDownloads: () => downloads,
     getMkdirs: () => mkdirs,
     getDownloadedUrls: () => [...downloadedUrls],
+    getCopies: () => copies,
+    files,
+    age: (path: string, ms: number) => mtimes.set(path, Date.now() - ms),
+    mtimeOf: (path: string) => mtimes.get(path),
   };
 }
 
@@ -173,4 +195,48 @@ test('issue #106 accepte une course mkdir AlreadyExists seulement si le dossier 
   });
   assert.equal(fake.getMkdirs(), 1);
   assert.equal(fake.getDownloads(), 1, 'AlreadyExists confirmé par stat ne doit pas bloquer le téléchargement');
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+test('issue #868 une affiche réutilisée par un rappel local voit sa date rafraîchie avant l\'éviction native', async () => {
+  const poster = 'https://image.tmdb.org/t/p/w342/reused-reminder.jpg';
+  const path = notificationMediaCachePath(poster);
+  const fake = createFakeDependencies({ withCopy: true });
+
+  await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+  fake.age(path, 59 * DAY_MS);
+
+  const reused = await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+
+  assert.deepEqual(reused, { icon: notificationMediaPrivateRef(poster), image: notificationMediaPrivateRef(poster) });
+  assert.equal(fake.getDownloads(), 1, 'le rafraîchissement ne doit pas re-télécharger TMDB');
+  assert.ok(Date.now() - (fake.mtimeOf(path) ?? 0) < DAY_MS, 'lastModified() doit refléter la dernière réutilisation');
+  assert.ok(!fake.files.has(`${path}.touch`), 'le fichier temporaire ne doit pas rester dans le cache');
+});
+
+test('issue #868 une affiche récente n\'est pas recopiée à chaque rappel', async () => {
+  const poster = 'https://image.tmdb.org/t/p/w342/fresh.jpg';
+  const fake = createFakeDependencies({ withCopy: true });
+
+  await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+  await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+
+  assert.equal(fake.getCopies(), 0);
+  assert.equal(fake.getDownloads(), 1);
+});
+
+test('issue #868 un rafraîchissement raté qui perd le fichier retombe sur un nouveau téléchargement', async () => {
+  const poster = 'https://image.tmdb.org/t/p/w342/refresh-failed.jpg';
+  const path = notificationMediaCachePath(poster);
+  const fake = createFakeDependencies({ withCopy: true, failCopy: true });
+
+  await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+  fake.age(path, 30 * DAY_MS);
+
+  const reused = await resolveNotificationMediaVisual(poster, undefined, fake.dependencies);
+
+  assert.deepEqual(reused, { icon: notificationMediaPrivateRef(poster), image: notificationMediaPrivateRef(poster) });
+  assert.equal(fake.getDownloads(), 1, 'la copie a échoué avant toute suppression : le fichier reste utilisable');
+  assert.ok(fake.files.has(path));
 });

@@ -40,6 +40,18 @@ test('SEENIT-DOWNLOAD-013 #879 la carte de saison annule épisode par épisode, 
   assert.match(card, /aria-label=\{removalCancelsRemoteTransfer\(item\) \|\| kind === 'waiting' \? `Annuler le téléchargement de \$\{code\}` : `Retirer \$\{code\} de la liste`\}/);
 });
 
+test('issue #888 un épisode regroupé garde « Autre version » et, à régler, « Changer la qualité »', () => {
+  const card = readFileSync('src/components/SeasonDownloadCard.tsx', 'utf8');
+  const single = readFileSync('src/components/DownloadItemCard.tsx', 'utf8');
+  // Même parcours que la carte individuelle : mêmes sélecteurs, ouverts pour l'épisode de la ligne.
+  assert.match(single, /\{item\.tmdbId && \(terminal \|\| group === 'active'\) && <button type="button" onClick=\{\(\) => setChoosingRelease\(true\)\}>/);
+  assert.match(card, /\{item\.tmdbId && <span className="download-season__actions">\s*<button type="button" onClick=\{\(\) => setChoosingRelease\(item\)\} aria-label=\{`Autre version de \$\{code\}`\}>Autre version<\/button>/);
+  assert.match(card, /\{needsFix\(kind\) && <button type="button" onClick=\{\(\) => setChoosingQuality\(item\)\}/);
+  assert.match(card, /<AlternativeReleaseModal item=\{choosingRelease\} onClose=\{\(\) => setChoosingRelease\(null\)\} \/>/);
+  assert.match(card, /<DownloadModal isOpen onClose=\{\(\) => setChoosingQuality\(null\)\}[^>]*initialSeason=\{choosingQuality\.seasonNumber\} initialEpisode=\{choosingQuality\.episodeNumber\}/);
+  assert.match(readFileSync('src/screens/downloads.css', 'utf8'), /\.download-season__actions button \{ min-height:44px;/, 'cibles tactiles de 44 px');
+});
+
 test('SEENIT-DOWNLOAD-013 #879 « Ajouter E6 » : premier épisode sorti, ni vu, ni présent, ni déjà suivi', () => {
   const season = [7, 3, 6, 5, 4, 8, 1, 2].map(episode_number => ({ episode_number, name: `É${episode_number}`, air_date: episode_number <= 7 ? `2026-11-0${episode_number}` : '2026-12-01' }));
   const options = { today: '2026-11-07', seen: (episode: number) => episode <= 2, hasFile: (episode: number) => episode === 3, tracked: new Set([4, 5]) };

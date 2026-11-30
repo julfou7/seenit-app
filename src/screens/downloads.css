@@ -47,6 +47,9 @@
 .download-season__state.is-attention { color:#fb7185; }
 .download-season__progress { display:block; height:4px; margin-top:5px; border-radius:3px; background:#3f3f46; overflow:hidden; }
 .download-season__progress i { display:block; height:100%; background:#f4f4f5; transition:width 180ms ease; }
+/* #888 : actions de récupération d'un épisode regroupé, cibles de 44 px, passent à la ligne sur mobile. */
+.download-season__actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.download-season__actions button { min-height:44px; padding:0 12px; border-radius:12px; background:#ffffff14; box-shadow:inset 0 0 0 1px #ffffff26; color:#f4f4f5; font-size:13px; font-weight:800; }
 .download-season__remove { flex:none; width:44px; height:44px; display:grid; place-items:center; border-radius:50%; color:#a1a1aa; }
 @media(prefers-reduced-motion:reduce) { .download-season__progress i { transition:none; } }
 /* #879 — section « Programmés » : état bleu, bouton Annuler de 44 px. */
