@@ -342,7 +342,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         const identityItem = isEpisode ? buildPlexParentShowIdentityItem(item) : item;
         const mediaType: 'tv' | 'movie' = isEpisode ? 'tv' : 'movie';
         const directTmdbId = extractTmdbIdFromPlex(identityItem);
-        if (findShowInLocalLibrary(showsList, directTmdbId, mediaType)) continue;
+        if (findShowInLocalLibrary(showsList, directTmdbId, mediaType) || (item?.datingOnly === true && directTmdbId)) continue; // #977 : datation seule sans Vu local, rien à préchauffer.
         const cacheKey = buildPlexResolutionCacheKey(mediaType, identityItem);
         if (cacheKey && !resolutionCache[cacheKey]) {
           resolutionCandidates.set(cacheKey, { cacheKey, item });

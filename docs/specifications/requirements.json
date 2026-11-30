@@ -1358,6 +1358,18 @@
       ],
       "tests": [
         {
+          "file": "tests/plexActivityFullSyncPath.test.ts",
+          "contains": "SEENIT-PLEX-005 #977 de bout en bout : le fil Activité date le Vu SeenIt existant et la synchro complète valide le curseur"
+        },
+        {
+          "file": "tests/plexActivityFullSyncPath.test.ts",
+          "contains": "SEENIT-PLEX-005 #977 de bout en bout : une datation seule sans Vu SeenIt ne crée rien et ne bloque pas le curseur"
+        },
+        {
+          "file": "tests/plexActivityFullSyncPath.test.ts",
+          "contains": "SEENIT-PLEX-005 #977 backend : le fil Activité seul traverse la réconciliation et la normalisation sans aucun appel provider"
+        },
+        {
           "file": "tests/plexHistoryDating.test.ts",
           "contains": "SEENIT-PLEX-005 retour v1.4.307 : une ligne d’historique serveur sans aucune identité n’est jamais une erreur"
         },

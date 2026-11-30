@@ -1046,6 +1046,11 @@ pour le cache des sagas et univers.
   de bibliothèque de même GUID, sans appel provider ni date ou état de lecture de bibliothèque ; sans identité, elle est
   écartée. Une datation seule non résolue, ou dont le TMDB ne correspond à aucun Vu SeenIt, est ignorée : elle n'est
   jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre.
+  Revue Codex #976 (#977) : une datation seule dont le TMDB du GUID ne correspond à aucun Vu SeenIt n'est jamais résolue
+  auprès de TMDB, préchauffage des identités compris : une panne TMDB ne peut donc pas faire échouer une synchro complète à
+  cause d'une entrée qui n'a rien à dater. La chaîne de la route (fil Activité → réconciliation avec les bibliothèques →
+  enrichissement → normalisation) vit hors de `startServer` et un TNR la traverse jusqu'à `performPlexSync` avec des
+  fournisseurs simulés : datation du Vu existant, aucun appel provider pour le fil seul, curseur validé.
   Retour v1.4.306 (27 non résolus de l'historique PC-JULIAN, dont Harry Potter 7.2 le 03/12/2024 21:32:05) : une ligne
   d'historique serveur d'un média supprimé ne garde que type, titre et date. Elle reprend le GUID de l'événement du fil
   Activité du compte de **même type** et de **même horodatage à 1 s près**, seulement si un seul GUID correspond : c'est la
