@@ -5,6 +5,8 @@ import { datePlexWatchedRecord, describePlexDatingSkip, readPlexAccountProgress,
 import { attachPlexAccountEventIdentity, buildPlexActivityDatingItems, isIdentitylessPlexHistoryRaw, buildPlexLibraryIdentity, collectPlexActivityDates, hydratePlexActivityEntry, isExcludedAccountHistoryEntry, isOwnerPmsHistoryEntry, normalizePlexAccountHistoryNode, pickPlexProvenViewedAt, reconcileAccountHistoryWithLibraries, readPlexAccountHistoryDate, readPlexActivityDates, PLEX_ACCOUNT_HISTORY_DATED_QUERY, PLEX_ACTIVITY_FEED_MAX_PAGES, PLEX_ACTIVITY_FEED_QUERY, type PlexActivityDate } from '../src/features/plex/plexAccountHistory.ts';
 
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+// #977 : la chaîne de la synchro complète vit hors de `startServer`, dans le module appelé par la route.
+const backend = () => read('server.ts') + read('src/features/runtime/plexHistoryPipeline.ts');
 const VIEWED = Date.UTC(2026, 9, 28, 20, 15);
 
 test('SEENIT-PLEX-005 #954 : le Watch History du compte apporte la date de lecture, même d’un film supprimé du serveur', () => {
@@ -15,9 +17,9 @@ test('SEENIT-PLEX-005 #954 : le Watch History du compte apporte la date de lectu
   const node = normalizePlexAccountHistoryNode({ id: 'h1', date: '2026-10-28T20:15:00.000Z', metadataItem: { type: 'movie', guid: 'plex://movie/abc', title: 'Spider-Man: Brand New Day' } });
   assert.equal(node.viewedAt, VIEWED);
   assert.equal('viewedAt' in normalizePlexAccountHistoryNode({ id: 'h2', metadataItem: { type: 'movie', guid: 'plex://movie/def' } }), false, 'sans date, aucune date inventée');
-  const server = read('server.ts');
+  const server = backend();
   // Décision du 12/11/2026 : seul un état courant explicitement non vu écarte l'événement (hors datation seule, v1.4.304).
-  assert.match(server, /if \(isExcludedAccountHistoryEntry\(entry\)\) continue;/);
+  assert.match(server, /if \(isExcludedAccountHistoryEntry\(entry\)\) return null;/);
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: false }), true);
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: null }), false);
   assert.doesNotMatch(server, /entry\?\.sourceKind === 'account-history' && entry\?\.accountCurrentWatched !== true\) continue;/);
@@ -57,7 +59,7 @@ test('SEENIT-PLEX-005 #954 : un Vu déjà connu sans date prouvée reçoit la da
 
 test('SEENIT-PLEX-005 retour v1.4.296 : la complète lit aussi l’historique de ses serveurs, filtré sur le titulaire', () => {
   // 29 lectures en rapide contre 14 médias en complète : l'historique PMS garde les films supprimés après lecture.
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /if \(delta \|\| usePmsHistoryInFull \|\| owned\) \{/);
   assert.match(server, /const ownItems = items\.filter\(item => isOwnerPmsHistoryEntry\(item, owned\)\);/);
   // L'historique d'un serveur dont on est titulaire contient les lectures de ses amis : seul le compte local 1 est le sien.
@@ -78,7 +80,7 @@ test('SEENIT-PLEX-005 retour v1.4.296 : la complète lit aussi l’historique de
 });
 
 test('SEENIT-PLEX-012 retour v1.4.297 : % de serveur stable (tailles de section connues d’emblée) et diagnostic de l’historique du compte', () => {
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /X-Plex-Container-Start=0&X-Plex-Container-Size=0/);
   assert.match(server, /if \(totalsKnown\) syncProgress\.serverItems\(serverId, 0, sizes\.flat\(\)\.reduce/);
   assert.match(server, /syncProgress\.serverItems\(serverId, count, ctx\.totalsKnown \? undefined : totalSize\)/);
@@ -98,7 +100,7 @@ test('SEENIT-PLEX-005 retour v1.4.298 : les dates du fil Activité de Plex daten
   ] } } };
   assert.deepEqual(readPlexActivityDates(payload), [{ guid: 'plex://movie/spider', viewedAt: VIEWED, type: '' }]);
   assert.deepEqual(readPlexActivityDates(null), []);
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /if \(!item\.viewedAt && dated\) item\.viewedAt = dated\.viewedAt;/);
   // Revue Codex #963 : une page suivante en échec garde les dates déjà lues (retour { dates, error }).
   assert.match(server, /return \{ dates, events, error: activityCaught instanceof Error \? activityCaught\.message : String\(activityCaught\) \};/);
@@ -161,14 +163,14 @@ test('SEENIT-PLEX-005 retour v1.4.304 : le fil Activité complet date un Vu conn
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: false }), true);
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'library-watched', accountCurrentWatched: false }), false);
 
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /const activityTask = fetchPlexActivityFeedDates\(\);/, 'le fil est lu à chaque full, pas seulement sans date');
   assert.match(server, /for \(let page = 0; page < PLEX_ACTIVITY_FEED_MAX_PAGES; page\+\+\)/);
   assert.match(server, /throw new Error\(`Fil Activité Plex plafonné/);
   assert.equal(PLEX_ACTIVITY_FEED_MAX_PAGES >= 100, true);
   assert.match(server, /if \(entry\?\.accountActivityOnly === true\) continue;/, 'jamais d’état courant depuis le seul fil');
-  assert.match(server, /if \(isExcludedAccountHistoryEntry\(entry\)\) continue;/);
-  assert.match(server, /if \(!delta\) \{\n\s+const reconciled = reconcileAccountHistoryWithLibraries\(allRawItems, currentLibraryGuids\);/);
+  assert.match(server, /if \(isExcludedAccountHistoryEntry\(entry\)\) return null;/);
+  assert.match(server, /if \(!delta\) \{\n\s+const reconciled = reconcilePlexFullSyncSources\(allRawItems, \{ libraryGuids: currentLibraryGuids, libraryIdentityByGuid, activityEvents: accountActivityEvents \}\);/);
   assert.equal(readPlexAccountProgress({ plexAccountHistoryItems: 80, plexAccountActivityItems: 1945, plexAccountHistoryMode: 'dated' })?.activity, 1945);
   assert.match(read('src/features/plex/plexSyncEngine.ts'), /lu\(s\) dans le seul fil Activité/);
 });
@@ -188,11 +190,11 @@ test('SEENIT-PLEX-005 retour v1.4.307 : une ligne d’historique serveur sans au
   assert.equal(isIdentitylessPlexHistoryRaw({ ...deleted, type: 'episode', grandparentArt: '/library/metadata/12/art/1' }), false, 'grandparentArt');
   assert.equal(isIdentitylessPlexHistoryRaw({ ...deleted, type: 'episode', grandparentGuids: [{ id: 'tmdb://1411' }] }), false, 'grandparentGuids');
   assert.equal(isIdentitylessPlexHistoryRaw({ ...deleted, Guid: [{ id: 'imdb://tt2380307' }] }), false, 'Guid externe');
-  const server = read('server.ts');
+  const server = backend();
   // Écartée après l'identification par la lecture du compte et avant l'enrichissement, en full comme en delta.
   const drop = server.indexOf("if (entry.sourceKind === 'pms-history' && isIdentitylessPlexHistoryRaw(entry.raw)) {");
-  assert.ok(drop > server.indexOf('const correlated = attachPlexAccountEventIdentity(allRawItems, accountActivityEvents);'));
-  assert.ok(drop < server.indexOf('const enrichEntry = async'));
+  assert.ok(drop > server.indexOf('const reconciled = reconcilePlexFullSyncSources(allRawItems'));
+  assert.ok(drop < server.indexOf('const enrichEntry = createPlexHistoryEnricher('));
   assert.match(server, /allRawItems\.splice\(index, 1\);\n\s+sourceStats\.pmsHistoryWithoutIdentity\+\+;/);
 });
 
@@ -225,8 +227,8 @@ test('SEENIT-PLEX-005 retour v1.4.306 : une ligne d’historique serveur sans id
   assert.equal(entries[5].raw.guid, undefined, 'seul l’historique serveur est concerné');
   assert.deepEqual(result, { matched: 1, unmatched: 3 });
 
-  const server = read('server.ts');
-  assert.match(server, /const correlated = attachPlexAccountEventIdentity\(allRawItems, accountActivityEvents\);/);
+  const server = backend();
+  assert.match(server, /const correlated = attachPlexAccountEventIdentity\(out, context\.activityEvents\);/);
   assert.match(server, /entry\.sourceKind === 'pms-history' && originalRaw\.identityFromAccountEvent === true/);
   assert.match(server, /lastViewedAt: undefined, viewCount: undefined, viewedAt: originalRaw\.viewedAt/, 'ni date ni état du provider');
   assert.match(server, /collectPlexActivityEvents\(events, payload\);/);
@@ -263,9 +265,9 @@ test('SEENIT-PLEX-005 retour v1.4.305 : une entrée du fil Activité reprend l�
   assert.equal(pickPlexProvenViewedAt(hydrated, hydrated!.raw, hydrated!.raw), COCO);
   assert.equal(hydratePlexActivityEntry(entry, undefined), null, 'sans identité de bibliothèque, écartée');
 
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /if \(entry\.sourceKind === 'account-history' && entry\.accountActivityOnly !== true && typeof meta\?\.guid === 'string'\)/, 'aucun appel provider pour le fil seul');
-  assert.match(server, /hydratePlexActivityEntry\(entry, libraryIdentityByGuid\.get\(guid\)\)/);
+  assert.match(server, /hydratePlexActivityEntry\(entry, context\.libraryIdentityByGuid\.get\(guid\)\)/);
   assert.equal((server.match(/libraryIdentityByGuid\.set\(/g) || []).length, 2, 'films et épisodes de bibliothèque');
   // Client : une datation seule non résolue n'est jamais une identité à retenter, et sans Vu local pas de TMDB.
   const engine = read('src/features/plex/plexSyncEngine.ts');
@@ -286,7 +288,7 @@ test('SEENIT-PLEX-005 retour v1.4.304 : la date de l’historique du compte prim
   assert.equal(pickPlexProvenViewedAt({ sourceKind: 'library-watched', accountViewedAt: COCO }, { lastViewedAt: 1 }, {}), 1);
   assert.equal(pickPlexProvenViewedAt({ sourceKind: 'pms-history' }, {}, { viewedAt: 2 }), 2);
   assert.equal(pickPlexProvenViewedAt({ sourceKind: 'pms-history' }, {}, { createdAt: 3 }), undefined, 'createdAt ne prouve jamais une lecture');
-  const server = read('server.ts');
+  const server = backend();
   assert.match(server, /entry = \{ \.\.\.entry, raw, accountCurrentWatched, accountViewedAt: originalRaw\.viewedAt \};/);
   assert.match(server, /const provenViewed = pickPlexProvenViewedAt\(entry, meta, raw\);/);
 });
@@ -320,8 +322,8 @@ test('SEENIT-PLEX-005 retour v1.4.300 : un film présent mais non vu chez un ami
   assert.deepEqual([...engine.matchAll(guard)].map(match => match[1]), ['matchedShow', 'matchedMovie']);
   assert.ok(engine.indexOf('if (item.datingOnly === true) continue;') > engine.indexOf('tmdbData = await resolveAndCachePlexItem(cacheKey, item);'));
   assert.doesNotMatch(engine, /provenViewedAt\) \|\| item\.datingOnly/);
-  const server = read('server.ts');
-  assert.match(server, /reconcileAccountHistoryWithLibraries\(allRawItems, currentLibraryGuids\)/);
+  const server = backend();
+  assert.match(server, /reconcileAccountHistoryWithLibraries\(entries, context\.libraryGuids\)/);
   assert.match(server, /\.\.\.\(entry\.datingOnly === true \? \{ datingOnly: true \} : \{\}\)/);
   assert.doesNotMatch(server, /if \(guid && currentLibraryGuids\.has\(guid\)\) \{\n\s+allRawItems\.splice/);
   assert.equal(readPlexAccountProgress({ plexAccountHistoryItems: 75, plexAccountHistoryDatingOnly: 40, plexAccountHistoryMode: 'dated' })?.datingOnly, 40);

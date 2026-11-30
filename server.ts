@@ -13,12 +13,9 @@ import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurr
 const PLEX_FULL_COLLECT_DEADLINE_MS = 10 * 60_000;
 /** Pages de 100 lues au plus dans l'historique PMS d'un serveur (delta et repli de la complète). */
 const PMS_HISTORY_MAX_PAGES = 50;
-/** Élément Plex brut : forme ouverte, lue champ par champ. */
-type PlexRawItem = Record<string, unknown>;
 interface PlexConnectionResource { uri?: string; local?: boolean; relay?: boolean }
 interface PlexServerResource { name?: string; clientIdentifier?: string; accessToken?: string; owned?: unknown; connections?: PlexConnectionResource[] }
 interface PlexSectionResource { key?: string; type?: string; title?: string }
-interface PlexSyncEntry { raw: PlexRawItem; source: string; sourceKind: string; availableOnServer?: boolean; datingOnly?: boolean; accountActivityOnly?: boolean; serverName?: string; serverId?: string; serverUri?: string; serverToken?: string }
 const plexGuidValues = (value: unknown): string[] => Array.isArray(value) ? value.map((entry: unknown) => typeof entry === 'string' ? entry : String((entry as { id?: unknown } | null)?.id || '')).filter(Boolean) : [];
 const isPlexOwned = (owned: unknown) => owned === true || owned === 1 || owned === '1';
 const PLEX_DELTA_COLLECT_DEADLINE_MS = 40_000;
@@ -76,16 +73,11 @@ import {
   PLEX_ACTIVITY_FEED_QUERY,
   buildPlexActivityDatingItems,
   buildPlexLibraryIdentity,
-  attachPlexAccountEventIdentity,
   collectPlexActivityDates,
   collectPlexActivityEvents,
-  hydratePlexActivityEntry,
   isIdentitylessPlexHistoryRaw,
   type PlexActivityEvent,
-  isExcludedAccountHistoryEntry,
-  pickPlexProvenViewedAt,
   type PlexActivityDate,
-  reconcileAccountHistoryWithLibraries,
   isOwnerPmsHistoryEntry,
   PLEX_ACCOUNT_HISTORY_MINIMAL_QUERY,
   PLEX_ACCOUNT_HISTORY_QUERY
@@ -96,7 +88,15 @@ import {
   isAuthoritativePlexWatchlistEndpoint,
   isRecognizedPlexWatchlistPayload
 } from "./src/features/plex/plexWatchlistTracking.ts";
-import { readExplicitPlexCurrentWatchState } from "./src/features/runtime/plexAccountCurrentState.ts";
+import {
+  buildPlexAccountActivityEntries,
+  createPlexHistoryEnricher,
+  normalizePlexHistoryEntry,
+  reconcilePlexFullSyncSources,
+  type PlexNormalizedHistoryItem,
+  type PlexRawItem,
+  type PlexSyncEntry
+} from "./src/features/runtime/plexHistoryPipeline.ts";
 
 export interface AuthRequest extends Request {
   user?: DecodedIdToken;
@@ -1491,9 +1491,7 @@ async function startServer() {
           console.log(`[Plex Sync] Plex Account Watch History: ${accountHistory.items.length} identité(s) globale(s) récupérée(s) (${accountHistory.queryMode}).`);
         }
         // Retour v1.4.304 : visionnages connus du seul fil Activité, en datation seule (filtrés par bibliothèque plus bas).
-        for (const item of accountHistory.activityItems) {
-          allRawItems.push({ raw: item, source: 'Plex Account Activity', sourceKind: 'account-history', datingOnly: true, accountActivityOnly: true });
-        }
+        allRawItems.push(...buildPlexAccountActivityEntries(accountHistory.activityItems));
         sourceStats.plexAccountActivityItems = accountHistory.activityItems.length;
         accountActivityEvents = accountHistory.activityEvents || [];
       }
@@ -1820,26 +1818,16 @@ async function startServer() {
         incompleteSources.add(delta ? 'historique récent Plex' : 'historique complet Plex');
       }
 
-      // #954 : un événement Account History en double d'un média VU dans une bibliothèque actuelle est retiré ; présent
-      // mais non vu (serveur d'un ami), il reste la seule date de la lecture et ne sert qu'à dater un Vu connu.
-      // Retour v1.4.304 : appelée même sans bibliothèque lue, pour écarter les entrées du seul fil Activité.
+      // #954, retours v1.4.304 à v1.4.306 : réconciliation du compte et du fil Activité avec les bibliothèques (#977).
       let removedAccountDuplicates = 0;
       if (!delta) {
-        const reconciled = reconcileAccountHistoryWithLibraries(allRawItems, currentLibraryGuids);
+        const reconciled = reconcilePlexFullSyncSources(allRawItems, { libraryGuids: currentLibraryGuids, libraryIdentityByGuid, activityEvents: accountActivityEvents });
         allRawItems.length = 0;
-        for (const entry of reconciled.entries) {
-          if (entry.accountActivityOnly !== true) { allRawItems.push(entry); continue; }
-          const guid = typeof entry.raw?.guid === 'string' ? entry.raw.guid : '';
-          const hydrated = hydratePlexActivityEntry(entry, libraryIdentityByGuid.get(guid));
-          if (hydrated) allRawItems.push(hydrated);
-          else sourceStats.plexAccountActivityDropped++;
-        }
+        allRawItems.push(...reconciled.entries);
         removedAccountDuplicates = reconciled.removed;
         sourceStats.plexAccountHistoryDatingOnly = reconciled.datingOnly;
         sourceStats.plexAccountActivityDropped += reconciled.activityDropped;
-        // Retour v1.4.306 : une ligne d'historique serveur sans identité reprend le GUID de la même lecture du compte.
-        const correlated = attachPlexAccountEventIdentity(allRawItems, accountActivityEvents);
-        sourceStats.pmsHistoryIdentifiedByAccountEvent = correlated.matched;
+        sourceStats.pmsHistoryIdentifiedByAccountEvent = reconciled.identifiedByAccountEvent;
       }
       // Retour v1.4.307 : une ligne d'historique serveur restée sans aucune identité ne peut jamais être résolue sans
       // titre ; écartée et comptée, elle n'est jamais un « non résolu » (full comme delta).
@@ -1940,161 +1928,7 @@ async function startServer() {
         }
       };
 
-      const enrichEntry = async (entry: any): Promise<any> => {
-        const originalRaw = entry.raw || {};
-        let raw = originalRaw;
-        let meta = unwrapPlexMediaItem(raw);
-
-        // Le Watch History compte fournit un GUID global. On l'utilise immédiatement
-        // pour charger l'objet Metadata documenté par Plex : ratingKey/key/guid et,
-        // pour les épisodes, parentIndex/index/grandparentGuid deviennent disponibles.
-        // Retour v1.4.305 : une entrée du seul fil Activité porte déjà l'identité de bibliothèque ; aucun appel provider.
-        if (entry.sourceKind === 'account-history' && entry.accountActivityOnly !== true && typeof meta?.guid === 'string') {
-          let accountCurrentWatched: boolean | null = null;
-          const providerMetadata = await fetchProviderMetadata(meta.guid);
-          if (providerMetadata) {
-            accountCurrentWatched = readExplicitPlexCurrentWatchState(providerMetadata);
-            raw = {
-              ...originalRaw,
-              ...providerMetadata,
-              historyKey: originalRaw.historyKey,
-              accountHistoryId: originalRaw.accountHistoryId,
-              accountMetadataId: originalRaw.accountMetadataId,
-              parentAccountMetadataId: originalRaw.parentAccountMetadataId,
-              grandparentAccountMetadataId: originalRaw.grandparentAccountMetadataId
-            };
-            meta = unwrapPlexMediaItem(raw);
-          }
-
-          // includeUserState=1 évite normalement un second appel. Si Plex ne renvoie
-          // pas viewCount avec Metadata, interroger explicitement le userState courant.
-          if (accountCurrentWatched === null) {
-            accountCurrentWatched = readExplicitPlexCurrentWatchState(
-              await fetchProviderUserState(meta.guid || originalRaw.guid)
-            );
-          }
-
-          // Pour un épisode hors bibliothèque PMS, enrichir aussi la série parente
-          // afin de conserver l'identité canonique TMDB du show.
-          const accountType = String(meta?.type || '').toLowerCase();
-          if (accountType === 'episode') {
-            const parentIdentity = buildPlexParentShowIdentityItem(meta);
-            const parentIds = extractPlexExternalIds(parentIdentity);
-            if (!parentIds.tmdbId && typeof meta?.grandparentGuid === 'string') {
-              const parentMetadata = await fetchProviderMetadata(meta.grandparentGuid);
-              if (parentMetadata) {
-                raw = {
-                  ...raw,
-                  grandparentGuid: meta.grandparentGuid || parentMetadata.guid,
-                  grandparentGuids: parentMetadata.Guid || parentMetadata.guids || meta.grandparentGuids
-                };
-                meta = unwrapPlexMediaItem(raw);
-              }
-            }
-          }
-
-          // Retour v1.4.304 : la date de l'événement du compte, avant que le `lastViewedAt` du provider ne la recouvre.
-          entry = { ...entry, raw, accountCurrentWatched, accountViewedAt: originalRaw.viewedAt };
-        }
-
-        // Retour v1.4.306 : ligne d'historique serveur identifiée par la même lecture du compte. Le provider donne
-        // les identifiants externes et S/E ; la date et l'état de lecture restent ceux de la ligne d'historique.
-        if (entry.sourceKind === 'pms-history' && originalRaw.identityFromAccountEvent === true && typeof meta?.guid === 'string') {
-          const providerMetadata = await fetchProviderMetadata(meta.guid);
-          if (providerMetadata) {
-            raw = { ...originalRaw, ...providerMetadata, lastViewedAt: undefined, viewCount: undefined, viewedAt: originalRaw.viewedAt, historyKey: originalRaw.historyKey, accountID: originalRaw.accountID };
-            meta = unwrapPlexMediaItem(raw);
-            if (String(meta?.type || '').toLowerCase() === 'episode' && typeof meta?.grandparentGuid === 'string' && !extractPlexExternalIds(buildPlexParentShowIdentityItem(meta)).tmdbId) {
-              const parentMetadata = await fetchProviderMetadata(meta.grandparentGuid);
-              if (parentMetadata) raw = { ...raw, grandparentGuids: parentMetadata.Guid || parentMetadata.guids || meta.grandparentGuids };
-              meta = unwrapPlexMediaItem(raw);
-            }
-            entry = { ...entry, raw };
-          }
-        }
-
-        const rawType = String(meta.type || raw.type || '').toLowerCase();
-        const isEpisode = rawType === 'episode' || !!meta.grandparentTitle ||
-          (meta.parentIndex !== undefined && meta.index !== undefined);
-        const currentIds = extractPlexExternalIds(meta);
-        const parentIds = extractPlexExternalIds(buildPlexParentShowIdentityItem(meta));
-        const hasExternalIdentity = !!(currentIds.tmdbId || currentIds.imdbId || currentIds.tvdbId);
-        const hasParentIdentity = !!(parentIds.tmdbId || parentIds.imdbId || parentIds.tvdbId || parentIds.plexGuid);
-
-        if (!entry.serverUri || !entry.serverToken) return entry;
-        if (!isEpisode && hasExternalIdentity) return entry;
-        if (isEpisode && hasParentIdentity) return entry;
-
-        // Un épisode d'historique peut perdre son propre ratingKey tout en conservant
-        // grandparentKey/grandparentThumb. On résout alors DIRECTEMENT le show parent
-        // sur le PMS, sans jamais utiliser le titre de la série.
-        let parentMetadata: any | null = null;
-        if (isEpisode) {
-          const parentLookupKey =
-            getPlexParentShowMetadataLookupKey(meta) ||
-            getPlexParentShowMetadataLookupKey(raw);
-
-          if (parentLookupKey) {
-            parentMetadata = await fetchServerMetadata(entry, parentLookupKey);
-            if (parentMetadata) {
-              const resolvedParentIds = extractPlexExternalIds(parentMetadata);
-              if (resolvedParentIds.tmdbId || resolvedParentIds.imdbId || resolvedParentIds.tvdbId || resolvedParentIds.plexGuid) {
-                return {
-                  ...entry,
-                  raw: {
-                    ...raw,
-                    grandparentGuid: meta.grandparentGuid || raw.grandparentGuid || parentMetadata.guid,
-                    grandparentGuids: meta.grandparentGuids || raw.grandparentGuids || parentMetadata.Guid || parentMetadata.guids,
-                    grandparentRatingKey: meta.grandparentRatingKey || raw.grandparentRatingKey || parentMetadata.ratingKey || parentLookupKey,
-                    grandparentKey: meta.grandparentKey || raw.grandparentKey || parentMetadata.key,
-                    grandparentThumb: meta.grandparentThumb || raw.grandparentThumb || parentMetadata.thumb,
-                    grandparentArt: meta.grandparentArt || raw.grandparentArt || parentMetadata.art
-                  }
-                };
-              }
-            }
-          }
-        }
-
-        // Sinon, tenter de retrouver l'objet lui-même. getPlexMetadataLookupKey sait
-        // désormais extraire le ratingKey depuis metadataItemID, thumb ou art.
-        const ratingKey = getPlexMetadataLookupKey(meta) || getPlexMetadataLookupKey(raw);
-        if (!ratingKey) return entry;
-
-        const enriched = await fetchServerMetadata(entry, ratingKey);
-        if (!enriched) return entry;
-        if (!isEpisode) return { ...entry, raw: { ...raw, ...enriched } };
-
-        const parentLookupKey =
-          enriched.grandparentRatingKey ||
-          getPlexParentShowMetadataLookupKey(enriched) ||
-          getPlexParentShowMetadataLookupKey(meta) ||
-          getPlexParentShowMetadataLookupKey(raw);
-
-        if (!parentMetadata && parentLookupKey) {
-          parentMetadata = await fetchServerMetadata(entry, parentLookupKey);
-        }
-
-        return {
-          ...entry,
-          raw: {
-            ...raw,
-            ...enriched,
-            // Toujours préserver l'identité structurelle de l'épisode d'historique.
-            type: meta.type || raw.type || enriched.type,
-            title: meta.title || raw.title || enriched.title,
-            grandparentTitle: meta.grandparentTitle || raw.grandparentTitle || enriched.grandparentTitle || parentMetadata?.title,
-            parentIndex: meta.parentIndex ?? raw.parentIndex ?? enriched.parentIndex,
-            index: meta.index ?? raw.index ?? enriched.index,
-            grandparentGuid: enriched.grandparentGuid || meta.grandparentGuid || raw.grandparentGuid || parentMetadata?.guid,
-            grandparentGuids: enriched.grandparentGuids || meta.grandparentGuids || raw.grandparentGuids || parentMetadata?.Guid || parentMetadata?.guids,
-            grandparentRatingKey: enriched.grandparentRatingKey || meta.grandparentRatingKey || raw.grandparentRatingKey || parentMetadata?.ratingKey || parentLookupKey,
-            grandparentKey: enriched.grandparentKey || meta.grandparentKey || raw.grandparentKey || parentMetadata?.key,
-            grandparentThumb: enriched.grandparentThumb || meta.grandparentThumb || raw.grandparentThumb || parentMetadata?.thumb,
-            grandparentArt: enriched.grandparentArt || meta.grandparentArt || raw.grandparentArt || parentMetadata?.art
-          }
-        };
-      };
+      const enrichEntry = createPlexHistoryEnricher({ fetchProviderMetadata, fetchProviderUserState, fetchServerMetadata });
 
       // File continue de 8 enrichissements, résultats dans l'ordre d'origine (SEENIT-PLEX-012).
       let enrichedCount = 0;
@@ -2165,87 +1999,10 @@ async function startServer() {
         `watched=${accountCurrentWatched}, unwatched=${accountCurrentUnwatched}, unknown=${accountCurrentStateUnknown}.`
       );
 
-      const normalizedHistory: any[] = [];
-      const normalizedSince = Number.isFinite(Number(since)) ? Number(since) : undefined;
-
+      const normalizedHistory: PlexNormalizedHistoryItem[] = [];
       for (const entry of enrichedEntries) {
-        // SEENIT-PLEX-005 (décision du 12/11/2026, #954) : un événement du Watch History du compte prouve un
-        // visionnage, même si le média a été supprimé du serveur. Seul un état courant explicitement non vu l'écarte.
-        if (isExcludedAccountHistoryEntry(entry)) continue;
-
-        const raw = entry.raw || {};
-        const meta = unwrapPlexMediaItem(raw);
-        const source = entry.source;
-
-        const rawType = (meta.type || raw.type || raw.activityType || '').toLowerCase();
-        const isEpisode = rawType === 'episode' || !!meta.grandparentTitle || (meta.parentIndex !== undefined && meta.index !== undefined);
-        const isMovie = rawType === 'movie' || (!isEpisode && (rawType === 'video' || rawType === 'film' || rawType === 'watch' || rawType === 'watched'));
-        const type = isEpisode ? 'episode' : (isMovie ? 'movie' : (rawType || 'movie'));
-
-        const title = meta.title || raw.title || meta.name || raw.name || '';
-        const grandparentTitle = meta.grandparentTitle || raw.grandparentTitle || (isEpisode ? (meta.showTitle || raw.showTitle) : undefined);
-        const parentIndex = meta.parentIndex ?? raw.parentIndex ?? meta.seasonNumber ?? raw.seasonNumber;
-        const index = meta.index ?? raw.index ?? meta.episodeNumber ?? raw.episodeNumber;
-
-        // #954 : seule une date de lecture prouve l'heure ; createdAt/updatedAt/addedAt ou « maintenant » ne sont qu'un repli.
-        const provenViewed = pickPlexProvenViewedAt(entry, meta, raw);
-        const rawViewed = provenViewed || raw.createdAt || raw.updatedAt || meta.updatedAt || meta.addedAt || Date.now();
-        const viewedTimestamp = rawViewed ? (Number(rawViewed) < 10000000000 ? Number(rawViewed) * 1000 : Number(rawViewed)) : Date.now();
-        const sourceIdentity = getStrongPlexSourceIdentity({ ...meta, serverId: entry.serverId });
-
-        if (!title && !grandparentTitle && !sourceIdentity) continue;
-
-        // Extract item year (also check originallyAvailableAt or title string like 'Cinderella (2015)' if year property missing)
-        let itemYear = meta.year || raw.year || meta.parentYear || meta.grandparentYear ? Number(meta.year || raw.year || meta.parentYear || meta.grandparentYear) : undefined;
-        if (!itemYear && (meta.originallyAvailableAt || raw.originallyAvailableAt || meta.premiered || raw.premiered)) {
-          const dateStr = String(meta.originallyAvailableAt || raw.originallyAvailableAt || meta.premiered || raw.premiered);
-          const m = dateStr.match(/^(\d{4})/);
-          if (m) itemYear = Number(m[1]);
-        }
-        if (!itemYear) {
-          const matchYear = (title || '').match(/\((\d{4})\)/);
-          if (matchYear) itemYear = Number(matchYear[1]);
-        }
-
-        if (delta && normalizedSince && viewedTimestamp <= normalizedSince) continue;
-
-        normalizedHistory.push({
-          type,
-          title,
-          grandparentTitle,
-          parentTitle: meta.parentTitle || raw.parentTitle,
-          parentIndex: parentIndex !== undefined ? Number(parentIndex) : undefined,
-          index: index !== undefined ? Number(index) : undefined,
-          viewedAt: viewedTimestamp,
-          viewedAtKnown: Boolean(provenViewed),
-          year: itemYear,
-          guid: meta.guid || raw.guid,
-          grandparentGuid: meta.grandparentGuid || raw.grandparentGuid,
-          grandparentGuids: meta.grandparentGuids || raw.grandparentGuids,
-          parentGuid: meta.parentGuid || raw.parentGuid,
-          grandparentKey: meta.grandparentKey || raw.grandparentKey,
-          parentKey: meta.parentKey || raw.parentKey,
-          grandparentRatingKey: meta.grandparentRatingKey || raw.grandparentRatingKey,
-          Guid: meta.Guid || raw.Guid,
-          guids: meta.guids || raw.guids,
-          ratingKey: meta.ratingKey || raw.ratingKey,
-          key: meta.key || raw.key,
-          metadataKey: meta.metadataKey || meta.metadata_key || raw.metadataKey || raw.metadata_key,
-          metadataItemID: meta.metadataItemID || meta.metadataItemId || raw.metadataItemID || raw.metadataItemId,
-          historyKey: meta.historyKey || raw.historyKey,
-          librarySectionID: meta.librarySectionID || raw.librarySectionID,
-          thumb: meta.thumb || raw.thumb,
-          art: meta.art || raw.art,
-          grandparentThumb: meta.grandparentThumb || raw.grandparentThumb,
-          grandparentArt: meta.grandparentArt || raw.grandparentArt,
-          serverId: entry.serverId,
-          serverName: entry.serverName || source,
-          sourceKind: entry.sourceKind || 'unknown',
-          ...(entry.datingOnly === true ? { datingOnly: true } : {}),
-          availableOnServer: entry.availableOnServer === true,
-          sourceIdentity,
-          source
-        });
+        const normalized = normalizePlexHistoryEntry(entry, { delta, since });
+        if (normalized) normalizedHistory.push(normalized);
       }
 
       normalizedHistory.sort((a, b) => b.viewedAt - a.viewedAt);

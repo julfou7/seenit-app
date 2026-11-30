@@ -77,13 +77,15 @@ test('SEENIT-PLEX-005 le Watch History du compte lit l’état courant explicite
 });
 
 test('SEENIT-PLEX-005 le backend écarte un historique compte seulement s’il est explicitement non vu', () => {
-  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  // #977 : l'enrichissement et la normalisation vivent dans le module appelé par la route.
+  const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8')
+    + readFileSync(new URL('../src/features/runtime/plexHistoryPipeline.ts', import.meta.url), 'utf8');
   assert.ok(serverSource.includes('metadata.provider.plex.tv/library/metadata/'));
   assert.ok(serverSource.includes('/userState'));
   assert.ok(serverSource.includes("sourceKind === 'account-history'"));
   // Décision du 12/11/2026 (#954) : seul un état courant explicitement non vu écarte un événement du Watch History,
   // sauf en datation seule (retour v1.4.304 : elle ne crée ni ne retire aucun Vu).
-  assert.ok(serverSource.includes('if (isExcludedAccountHistoryEntry(entry)) continue;'));
+  assert.ok(serverSource.includes('if (isExcludedAccountHistoryEntry(entry)) return null;'));
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: false }), true);
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: true }), false);
   assert.equal(isExcludedAccountHistoryEntry({ sourceKind: 'account-history', accountCurrentWatched: false, datingOnly: true }), false);
