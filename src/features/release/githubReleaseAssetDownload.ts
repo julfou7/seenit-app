@@ -110,3 +110,35 @@ export async function resolveLatestApkDownloadLocation(
   }
   return location;
 }
+
+const OFFICIAL_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+/**
+ * Réponse publique de `/api/update/releases` : la liste est lue avec le jeton du dépôt privé, donc
+ * seules les releases officielles publiées (ni brouillon, ni pré-release, tag `vX.Y.Z`) sortent, et
+ * seulement les champs lus par l'application.
+ */
+export function toPublicReleaseList(payload: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(payload)) return [];
+  return payload.flatMap(item => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const release = item as Record<string, unknown>;
+    if (release.draft !== false || release.prerelease !== false) return [];
+    if (typeof release.tag_name !== 'string' || !OFFICIAL_TAG_RE.test(release.tag_name)) return [];
+    const assets = Array.isArray(release.assets) ? release.assets : [];
+    return [{
+      tag_name: release.tag_name,
+      name: release.name,
+      body: release.body,
+      published_at: release.published_at,
+      html_url: release.html_url,
+      draft: false,
+      prerelease: false,
+      assets: assets.flatMap(asset => {
+        if (!asset || typeof asset !== 'object') return [];
+        const { name, browser_download_url, digest } = asset as Record<string, unknown>;
+        return [{ name, browser_download_url, digest }];
+      })
+    }];
+  });
+}

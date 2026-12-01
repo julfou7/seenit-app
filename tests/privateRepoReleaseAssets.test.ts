@@ -4,7 +4,8 @@ import {
   GithubReleaseAssetError,
   isGithubSignedAssetLocation,
   officialReleaseAssetApiUrl,
-  resolveLatestApkDownloadLocation
+  resolveLatestApkDownloadLocation,
+  toPublicReleaseList
 } from '../src/features/release/githubReleaseAssetDownload.ts';
 import { verifyOfficialReleaseNotification } from '../src/features/release/releaseUpdatePushCore.ts';
 
@@ -102,4 +103,19 @@ test('SEENIT-UPDATE-008 seules les URL d’asset du dépôt officiel et les redi
   assert.equal(isGithubSignedAssetLocation('https://evil.example/apk'), false);
   assert.equal(isGithubSignedAssetLocation('http://objects.githubusercontent.com/apk'), false);
   assert.equal(isGithubSignedAssetLocation('https://githubusercontent.com.evil.example/apk'), false);
+});
+
+test('SEENIT-UPDATE-005 l’historique public du backend ne laisse sortir ni brouillon, ni pré-release, ni champ interne', () => {
+  const list = toPublicReleaseList([
+    { ...release, author: { login: 'julfou7' }, assets: [{ ...release.assets[0], uploader: { login: 'x' } }] },
+    { ...release, tag_name: 'v1.4.360', draft: true, body: 'notes non publiées' },
+    { ...release, tag_name: 'v1.4.361', prerelease: true },
+    { ...release, tag_name: 'nightly' },
+    null
+  ]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].tag_name, TAG);
+  assert.equal('author' in list[0], false);
+  assert.deepEqual(list[0].assets, [{ name: APK_NAME, browser_download_url: `${BROWSER_BASE}/${APK_NAME}`, digest: `sha256:${APK_SHA}` }]);
+  assert.deepEqual(toPublicReleaseList({ message: 'Bad credentials' }), []);
 });

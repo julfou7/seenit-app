@@ -24,7 +24,7 @@ const isPlexOwned = (owned: unknown) => owned === true || owned === 1 || owned =
 const PLEX_DELTA_COLLECT_DEADLINE_MS = 40_000;
 import { processReleaseUpdateNotificationRequest } from "./src/features/release/releaseUpdatePushBackend.ts";
 import { isReleaseUpdatePushFailure } from "./src/features/release/releaseUpdatePushCore.ts";
-import { GithubReleaseAssetError, resolveLatestApkDownloadLocation } from "./src/features/release/githubReleaseAssetDownload.ts";
+import { GithubReleaseAssetError, resolveLatestApkDownloadLocation, toPublicReleaseList } from "./src/features/release/githubReleaseAssetDownload.ts";
 import { DecodedIdToken } from "firebase-admin/auth";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -2677,7 +2677,7 @@ async function startServer() {
       });
       if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
       res.setHeader('Cache-Control', 'public, max-age=300');
-      return res.json(await response.json());
+      return res.json(toPublicReleaseList(await response.json()));
     } catch (error: unknown) {
       emitOperationalEvent({
         code: 'UPDATE_CHECK_BACKEND_FAILED',

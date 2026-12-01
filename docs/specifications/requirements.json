@@ -2612,6 +2612,10 @@
           "contains": "SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert l’historique des releases"
         },
         {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-005 l’historique public du backend ne laisse sortir ni brouillon, ni pré-release, ni champ interne"
+        },
+        {
           "file": "tests/updateReleasePolicy.test.ts",
           "contains": "SEENIT-UPDATE-005 #312 l’historique lit les notes des releases dont l’APK a été purgé"
         },
