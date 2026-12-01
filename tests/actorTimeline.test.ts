@@ -43,5 +43,8 @@ test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par ann�
   assert.match(profile, /aria-pressed=\{showSecondary\}/);
   assert.match(profile, /<h3>Incontournables<\/h3>/);
   assert.match(profile, /className="actor-timeline"/);
-  assert.match(profile, /partitionActorCredits\(candidates\.filter\(credit => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)\)/);
+  assert.match(profile, /const counted = \(credit: ActorCredit\) => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)/);
+  // Revue #1118 : une émission à venir reste accessible dans « Bientôt » quand « Docs et émissions » est actif.
+  assert.match(profile, /partitionActorCredits\(candidates\.filter\(credit => counted\(credit\) \|\| \(showSecondary && upcoming\(credit\)\)\)/);
+  assert.match(profile, /const secondaryCount = candidates\.filter\(isSecondaryActorCredit\)\.length/);
 });

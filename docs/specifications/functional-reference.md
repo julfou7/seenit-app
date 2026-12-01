@@ -609,7 +609,7 @@ carrière (premier rôle ou série suivie sur de nombreux épisodes, beaucoup de
 le rail « Incontournables » (six au plus) et gardent une étoile or dans la frise. Documentaires, talk-shows,
 téléréalité, actualités et apparitions « Lui-même » sont masqués par défaut derrière la pastille
 « Docs et émissions · N » ; ils ne comptent plus dans le total de l'anneau ni dans « À voir avec… », sauf s'ils ont
-été vus. Tout se décide sur les genres, l'ordre au casting, les épisodes et les votes TMDB, jamais sur le titre.
+été vus ; à venir, ils rejoignent « Bientôt » quand la pastille est active. Tout se décide sur les genres, l'ordre au casting, les épisodes et les votes TMDB, jamais sur le titre.
 Depuis les retours de la v1.4.251 (#857) :
 - la note TMDB, l'âge et le bouton entier **Bande-annonce** sont en tête de fiche, au-dessus de
   **Marquer vu** (film) ou de la carte de progression (série) ;

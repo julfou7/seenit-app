@@ -99,8 +99,12 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     return [...result.values()];
   }, [credits, origin, actor]);
   const today = getTodayStr();
-  // #958 : un documentaire ou une émission ne compte ni dans le total ni dans « À voir avec… », sauf s'il a été vu.
-  const sections = partitionActorCredits(candidates.filter(credit => !isSecondaryActorCredit(credit) || seenKeys.has(actorCreditKey(credit))), seenKeys, shows, today);
+  // #958 : un documentaire ou une émission ne compte ni dans le total ni dans « À voir avec… », sauf s'il a été vu ;
+  // à venir, il rejoint « Bientôt » quand « Docs et émissions » est actif (revue #1118 : jamais inaccessible).
+  const counted = (credit: ActorCredit) => !isSecondaryActorCredit(credit) || seenKeys.has(actorCreditKey(credit));
+  const upcoming = (credit: ActorCredit) => (credit.release_date || credit.first_air_date || '') > today;
+  const sections = partitionActorCredits(candidates.filter(credit => counted(credit) || (showSecondary && upcoming(credit))), seenKeys, shows, today);
+  const total = candidates.filter(counted).length;
   const seenStats = sections.seen.map(credit => {
     const known = actor.seen.find(title => title.tmdbId === credit.id && title.mediaType === credit.media_type);
     const show = inList.get(actorCreditKey(credit));
@@ -113,13 +117,13 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
   const knownMinutes = seenStats.length && seenStats.every(title => title.minutes !== null) ? seenStats.reduce((sum, title) => sum + (title.minutes || 0), 0) : null;
   const latest = [...seenStats].sort((a, b) => b.at - a.at)[0];
   const backdrop = sections.seen[0]?.backdrop_path || origin?.backdropPath;
-  const percent = sections.seen.length ? Math.max(4, Math.round(sections.seen.length / sections.total * 100)) : 0;
+  const percent = sections.seen.length ? Math.max(4, Math.round(sections.seen.length / Math.max(1, total) * 100)) : 0;
   const displayName = person?.name || actor.name; // depuis Explorer, seul l'identifiant est connu au départ
   const firstName = displayName.split(' ')[0];
   const age = actorAge(person);
   // #958 : la frise couvre toute la carrière déjà sortie (les projets à venir restent dans « Bientôt »).
-  const released = candidates.filter(credit => !((credit.release_date || credit.first_air_date || '') > today));
-  const secondaryCount = released.filter(isSecondaryActorCredit).length;
+  const released = candidates.filter(credit => !upcoming(credit));
+  const secondaryCount = candidates.filter(isSecondaryActorCredit).length;
   const notable = selectNotableActorCredits(released, today, NOTABLE_MAX);
   const notableKeys = new Set(notable.map(actorCreditKey));
   const pool = released.filter(credit => showSecondary || !isSecondaryActorCredit(credit));
@@ -216,7 +220,7 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
         <div><h2>{person?.name || actor.name}</h2><p>{[person?.known_for_department === 'Acting' ? 'Acteur' : person?.known_for_department, age !== null ? `${age} ans` : '', person?.place_of_birth].filter(Boolean).join(' · ')}</p></div></div>
       </header>
       <div className="actor-profile__content">
-        <section className="actor-profile__link"><div className="actor-profile__ring" style={{ '--actor-progress': `${percent}%` } as React.CSSProperties}><span><b>{sections.seen.length}</b><small>sur {sections.total}</small></span></div><div><h3>Ton lien avec {firstName}</h3><strong>{sections.seen.length ? `${sections.seen.length} titre${sections.seen.length > 1 ? 's' : ''} vu${sections.seen.length > 1 ? 's' : ''}${knownMinutes !== null ? ` · ${Math.round(knownMinutes / 60)} h ensemble` : ''}` : 'Pas encore croisé'}</strong><p>{sections.seen.length ? latest?.at ? `Dernière rencontre : ${latest.credit.title || latest.credit.name} · ${new Date(latest.at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : 'Retrouve tes titres vus ensemble ci-dessous.' : 'Commence par ce qui est dans ta liste.'}</p>{favorite && <p>En favori : ses projets nourrissent tes recommandations et tes alertes.</p>}</div></section>
+        <section className="actor-profile__link"><div className="actor-profile__ring" style={{ '--actor-progress': `${percent}%` } as React.CSSProperties}><span><b>{sections.seen.length}</b><small>sur {total}</small></span></div><div><h3>Ton lien avec {firstName}</h3><strong>{sections.seen.length ? `${sections.seen.length} titre${sections.seen.length > 1 ? 's' : ''} vu${sections.seen.length > 1 ? 's' : ''}${knownMinutes !== null ? ` · ${Math.round(knownMinutes / 60)} h ensemble` : ''}` : 'Pas encore croisé'}</strong><p>{sections.seen.length ? latest?.at ? `Dernière rencontre : ${latest.credit.title || latest.credit.name} · ${new Date(latest.at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : 'Retrouve tes titres vus ensemble ci-dessous.' : 'Commence par ce qui est dans ta liste.'}</p>{favorite && <p>En favori : ses projets nourrissent tes recommandations et tes alertes.</p>}</div></section>
         {sections.future.length > 0 && <section><h3>Bientôt</h3><div className="actor-profile__upcoming">{sections.future.map(credit => {
           const tracked = inList.get(actorCreditKey(credit));
           const date = credit.release_date || credit.first_air_date || '';
