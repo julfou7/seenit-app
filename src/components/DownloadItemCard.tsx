@@ -12,7 +12,7 @@ import { shownVariantLabel } from '../features/downloads/releaseQuality';
 const AlternativeReleaseModal = lazy(() => import('./AlternativeReleaseModal').then(module => ({ default: module.AlternativeReleaseModal })));
 const DownloadModal = lazy(() => import('./DownloadModal').then(module => ({ default: module.DownloadModal })));
 
-export function DownloadItemCard({ item, onShowClick, onRemove, onRetry, onTestIndexers, testingIndexers = false, importDiskNote, onRetryImport, retryingImport = false }: { item: LiveDownloadItem; onShowClick?: (id: string | number, mediaType?: 'tv' | 'movie') => void; onRemove: () => void; onRetry?: () => void; onTestIndexers?: () => void; testingIndexers?: boolean; importDiskNote?: string; onRetryImport?: () => void; retryingImport?: boolean }) {
+export function DownloadItemCard({ item, onShowClick, onRemove, onRetry, onTestIndexers, testingIndexers = false, importDiskNote, onRetryImport, retryingImport = false, qbittorrentUnreachable = false }: { item: LiveDownloadItem; onShowClick?: (id: string | number, mediaType?: 'tv' | 'movie') => void; onRemove: () => void; onRetry?: () => void; onTestIndexers?: () => void; testingIndexers?: boolean; importDiskNote?: string; onRetryImport?: () => void; retryingImport?: boolean; qbittorrentUnreachable?: boolean }) {
   const [choosingRelease, setChoosingRelease] = useState(false);
   const [choosingQuality, setChoosingQuality] = useState(false);
   const [details, setDetails] = useState(false);
@@ -28,7 +28,7 @@ export function DownloadItemCard({ item, onShowClick, onRemove, onRetry, onTestI
   // « Programmés » (ProgrammedSection) ; une attente affichée ici est donc un problème à régler, nommé.
   const toFix = attention || waiting;
   const progress = truncateDownloadProgressPercent(Math.min(100, Math.max(0, Number(item.progress) || 0)));
-  const problem = downloadProblem(item.errorMessage || item.statusText);
+  const problem = downloadProblem(item.errorMessage || item.statusText, { qbittorrentUnreachable });
   const id = item.tmdbId || library?.tmdbId;
   const audio = getReleaseAudio(item.releaseTitle).label;
   // #293 : la variante choisie (HD Light ou Standard) reste visible dans la file, d'après la release envoyée.
