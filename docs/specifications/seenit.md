@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.356**
+Version applicative : **1.4.357**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -733,6 +733,12 @@ n'est rouverte que par une nouvelle décision produit explicite.
     les filtres Tout · Films · Séries · Non vus reprennent les pastilles de l'accueil (or quand elles sont actives) ;
     retour v1.4.297 : la couche porte `data-media-layer` (sans lui, la barre est masquée par toute couche de dialogue)
     et seuls les titres de section sont grands, le titre des cartes garde la taille d'Explorer ;
+    depuis #958 (`USR-2026-12-01-001`), la filmographie est une frise par année (récent d'abord, dates inconnues
+    à la fin, lots de douze) précédée du rail « Incontournables » : six titres sortis au plus, choisis par la place
+    du rôle (ordre au casting, épisodes) et la notoriété/note TMDB, marqués d'une étoile or dans la frise ;
+    documentaires, talk-shows, téléréalité, actualités et apparitions « Lui-même » sont masqués par défaut
+    derrière la pastille « Docs et émissions · N » et ne comptent ni dans l'anneau ni dans « À voir avec… »
+    s'ils n'ont pas été vus ; la décision lit les genres et champs TMDB, jamais le titre ;
   - le squelette de chargement reprend le gabarit des nouvelles fiches (même hero, mêmes cartes).
   Retours terrain v1.4.251 (04/11/2026, #857) :
   - la rangée note TMDB, âge et **Bande-annonce** passe au-dessus du bouton principal, au-dessus de
