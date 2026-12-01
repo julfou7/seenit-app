@@ -20,7 +20,7 @@ test('SEENIT-UX-019 fiche acteur : barre de navigation visible, cartes et filtre
   assert.match(profile, /window\.addEventListener\('app-close-modals', close\)/);
   // Plus l'ancien glyphe Vu : la carte habituelle porte l'état Vu actuel.
   assert.doesNotMatch(profile, /SeenGlyph/);
-  // #958 : une seule fabrique de carte sert « Vus ensemble », les incontournables et la frise.
+  // #958 : une seule fabrique de carte sert les incontournables et la frise.
   assert.equal((profile.match(/<GridMediaCard media=\{toMedia\(credit\)\}/g) || []).length, 1);
   // #1102 : aucun footer d'acteur n'est présenté sans action.
   assert.equal((profile.match(/onAddClick=\{\(\) => \{ void add\(credit\); \}\}/g) || []).length, 1);

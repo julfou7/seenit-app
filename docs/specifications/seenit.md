@@ -737,8 +737,10 @@ n'est rouverte que par une nouvelle décision produit explicite.
     à la fin, lots de douze) précédée du rail « Incontournables » : six titres sortis au plus, choisis par la place
     du rôle (ordre au casting, épisodes) et la notoriété/note TMDB, marqués d'une étoile or dans la frise ;
     documentaires, talk-shows, téléréalité, actualités et apparitions « Lui-même » sont masqués par défaut
-    derrière la pastille « Docs et émissions · N » et ne comptent ni dans l'anneau ni dans « À voir avec… »
-    s'ils n'ont pas été vus ; la décision lit les genres et champs TMDB, jamais le titre ;
+    derrière la pastille « Docs et émissions · N » et ne comptent pas dans « N vus sur M »
+    s'ils n'ont pas été vus ; la décision lit les genres et champs TMDB, jamais le titre ; depuis le retour
+    v1.4.357 (`USR-2026-12-01-002`), plus rien au-dessus de la frise que l'en-tête (« N vus sur M » sous le nom),
+    « Bientôt » et « Incontournables » : l'anneau, « À voir avec… » et « Vus ensemble » sont retirés ;
   - le squelette de chargement reprend le gabarit des nouvelles fiches (même hero, mêmes cartes).
   Retours terrain v1.4.251 (04/11/2026, #857) :
   - la rangée note TMDB, âge et **Bande-annonce** passe au-dessus du bouton principal, au-dessus de

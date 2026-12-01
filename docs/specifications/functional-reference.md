@@ -608,8 +608,11 @@ récent au plus ancien, dates inconnues à la fin, dépliée par lots de douze. 
 carrière (premier rôle ou série suivie sur de nombreux épisodes, beaucoup de votes et une bonne note TMDB) forment
 le rail « Incontournables » (six au plus) et gardent une étoile or dans la frise. Documentaires, talk-shows,
 téléréalité, actualités et apparitions « Lui-même » sont masqués par défaut derrière la pastille
-« Docs et émissions · N » ; ils ne comptent plus dans le total de l'anneau ni dans « À voir avec… », sauf s'ils ont
+« Docs et émissions · N » ; ils ne comptent plus dans le total « N vus sur M », sauf s'ils ont
 été vus ; à venir, ils rejoignent « Bientôt » quand la pastille est active. Tout se décide sur les genres, l'ordre au casting, les épisodes et les votes TMDB, jamais sur le titre.
+Depuis le retour terrain de la v1.4.357 (`USR-2026-12-01-002`), la fiche se limite à l'en-tête (avec « N vus sur M »
+sous le nom), « Bientôt », « Incontournables » puis la frise : plus d'anneau « Ton lien avec… », ni « À voir avec… », ni
+« Vus ensemble » ; les titres vus se lisent dans la frise (état Vu des cartes, filtre Non vus).
 Depuis les retours de la v1.4.251 (#857) :
 - la note TMDB, l'âge et le bouton entier **Bande-annonce** sont en tête de fiche, au-dessus de
   **Marquer vu** (film) ou de la carte de progression (série) ;

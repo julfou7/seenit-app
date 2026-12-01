@@ -115,7 +115,7 @@ async function testWatchNextHarness(client, root) {
     await evaluate(client, 'localStorage.removeItem("seenit_user:fixture-a:home_actor_credits_v4_fr_501")');
     await click(client, '[data-movie-ticket="movie-0"] .movie-actor-line');
     await check(client, 'document.querySelector(".actor-profile") && document.querySelector(".actor-profile h2").textContent==="Sean Astin" && window.__watch18c.telemetry.opens.length===window.__actorOpenBefore', 'acteur ouvre sa fiche complète sans ouvrir le film');
-    await check(client, 'window.__watch18c.telemetry.actorRequests===1 && document.querySelectorAll(".actor-profile__seen > .actor-profile__card").length===8 && document.querySelectorAll(".actor-profile__seen .seenit-media-title").length===8', 'filmographie à la demande et vrais titres vus');
+    await check(client, 'window.__watch18c.telemetry.actorRequests===1 && document.querySelector(".actor-profile__stat")?.textContent==="8 vus sur 32" && !document.querySelector(".actor-profile__ring,.actor-profile__todo,.actor-profile__seen")', 'filmographie à la demande, vrais titres vus résumés sous le nom (#958 v2)');
     await check(client, 'document.querySelector(".actor-profile__header").getBoundingClientRect().height===290 && document.querySelector(".actor-profile__portrait").getBoundingClientRect().width===96 && document.querySelectorAll(".actor-profile__upcoming .actor-upcoming").length===2 && document.querySelectorAll(".actor-timeline .actor-profile__card").length===12 && document.querySelector(".actor-timeline__year > h4")?.textContent.startsWith("2020") && document.querySelectorAll(".actor-profile__tabs > button").length>=3', 'fiche V4 complète : bandeau, portrait, Bientôt, frise par année (#958) et filtres conditionnels');
     await check(client, 'getComputedStyle(document.querySelector(".actor-profile__tabs > button[aria-pressed=true]")).backgroundColor==="rgb(229, 169, 61)"', 'filtres de filmographie au style des filtres de l’accueil (retour v1.4.295)');
     await check(client, 'Number(getComputedStyle(document.querySelector(".actor-profile-overlay")).zIndex)<160', 'barre de navigation au-dessus de la fiche acteur (retour v1.4.295)');
@@ -139,7 +139,7 @@ async function testWatchNextHarness(client, root) {
     await evaluate(client, '(()=>{const button=document.querySelector(\'[data-actor-credit="movie:281957"] button[aria-label="Ajouter The Revenant"]\');button.click();button.click()})()');
     await check(client, 'window.__watch18c.snapshot().filter(show=>show.tmdbId===281957 && show.mediaType==="movie").length===1', 'double clic Ajouter : une seule fiche exacte The Revenant suivie');
     await evaluate(client, 'window.__watch18c.releaseAddWrite()');
-    await check(client, 'document.querySelector(\'[data-actor-credit="movie:281957"].actor-profile__todo-row .actor-profile__bookmark\')', 'The Revenant rejoint À voir dans la même fiche après ajout');
+    await check(client, '!document.querySelector(\'[data-actor-credit="movie:281957"] button[aria-label="Ajouter The Revenant"]\')', 'The Revenant suivi : sa carte de frise quitte « Ajouter » dans la même fiche');
     // #1102 revue P1 : l'état « À jour » annule une remise à zéro de série via le vrai toast.
     await evaluate(client, 'window.__watch18c.completeActorSeries()');
     await check(client, 'document.querySelector(\'[data-actor-credit="tv:10"] button[aria-label^="À jour"]\')', 'une série à jour expose son action');
@@ -149,8 +149,8 @@ async function testWatchNextHarness(client, root) {
     await check(client, 'window.__watch18c.snapshot().find(show=>show.tmdbId===10)?.seenEpisodes.length===3 && window.__watch18c.snapshot().find(show=>show.tmdbId===10)?.status==="completed"', 'Annuler restaure exactement les trois épisodes et le statut');
     await click(client, '.actor-profile__heart');
     await check(client, 'document.querySelector(".actor-profile__heart").getAttribute("aria-pressed")==="true"', 'favori écrit dans le vrai store partagé');
-    await click(client, '.actor-profile__add');
-    await check(client, 'window.__watch18c.snapshot().some(show=>show.tmdbId===999 && show.status==="plan_to_watch")', 'ajout À voir par le handler de production');
+    await click(client, '[data-actor-credit="movie:1000"] button[aria-label="Ajouter Filmographie 0"]');
+    await check(client, 'window.__watch18c.snapshot().some(show=>show.tmdbId===1000 && show.status==="plan_to_watch")', 'ajout À voir par le handler de production');
     await client.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await client.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await check(client, '!document.querySelector(".actor-profile") && document.activeElement.getAttribute("aria-label")==="Acteur : Sean Astin"', 'Échap ferme et restaure le focus acteur');

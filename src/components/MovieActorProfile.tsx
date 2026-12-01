@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Bookmark, Heart, Plus } from 'lucide-react';
+import { ArrowLeft, Heart } from 'lucide-react';
 import { DialogLayer } from './ui/DialogLayer';
 import { UpcomingShowCard } from './cards/UpcomingShowCard';
 import { LoadMore, useRevealFocus } from './cards/HomeLoadMore';
@@ -10,19 +10,13 @@ import { useShowsStore } from '../store/showsStore';
 import { markMovieWatched, markWatchRecordUnseen } from '../features/watchlist/watchProgressActions';
 import { auth } from '../lib/firebase';
 import { getTodayStr } from '../lib/utils';
-import { tmdb, type TMDBMedia } from '../features/shows/tmdb';
+import type { TMDBMedia } from '../features/shows/tmdb';
 import { GridMediaCard } from './GridMediaCard';
 import { cachedActorPerson, loadActorCredits, loadActorPerson, type ActorCredit } from '../features/people/actorCredits';
 import { actorAge, actorCreditKey, actorRole, partitionActorCredits } from '../features/people/actorProfile';
 import { groupActorTimeline, isSecondaryActorCredit, selectNotableActorCredits, sortActorTimeline } from '../features/people/actorTimeline';
 import type { TicketActor } from '../features/people/movieActors';
-import { historyLastWatchedAt } from '../features/history/historyRecords';
-import { movieEndTime, movieRuntime } from '../features/watchlist/watchNext18c';
 import { imageUrl } from '../features/watchlist/seriesCardPresentation';
-import { getPlexMediaKey, usePlexAvailabilityStore } from '../features/plex/plexAvailability';
-import { readWatchProviderCache } from '../features/providers/watchProviderCache';
-import { resolvePassiveProviderState } from '../features/providers/passiveProviderState';
-import { extractOfficialStreamingProvider, getFormattedProviderLogo } from '../utils/providerLogos';
 import type { Show } from '../types';
 import './movieActorProfile.css';
 
@@ -62,7 +56,6 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
   const [person, setPerson] = useState(() => cachedActorPerson(uid, actor.id));
   const [credits, setCredits] = useState<ActorCredit[]>([]);
   const [error, setError] = useState(false), [attempt, setAttempt] = useState(0);
-  const [adding, setAdding] = useState<string | null>(null);
   const pendingCardAction = useRef<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'movie' | 'tv'>('all');
   const [onlyUnseen, setOnlyUnseen] = useState(false), [limit, setLimit] = useState(TIMELINE_STEP);
@@ -75,15 +68,15 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     return () => window.removeEventListener('app-close-modals', close);
   }, [onClose]);
   const filmographyReveal = useRevealFocus<HTMLElement>('.actor-timeline .actor-profile__card');
-  const scroll = useRef<HTMLDivElement>(null), live = useRef(true), leaving = useRef(false);
+  const scroll = useRef<HTMLDivElement>(null), leaving = useRef(false);
   useEffect(() => {
-    let current = true; live.current = true;
+    let current = true;
     if (uid) {
       const allowed = () => current && auth.currentUser?.uid === uid;
       void loadActorPerson(uid, actor.id).then(value => { if (allowed()) setPerson(value); }).catch(() => { if (allowed()) setError(true); });
       void loadActorCredits(uid, actor.id).then(value => { if (allowed()) { setCredits(value); setError(false); } }).catch(() => { if (allowed()) setError(true); });
     }
-    return () => { current = false; live.current = false; };
+    return () => { current = false; };
   }, [actor.id, uid, attempt]);
   const inList = new Map(shows.map(show => [`${show.mediaType}:${show.tmdbId}`, show]));
   const seenKeys = new Set(actor.seen.map(title => `${title.mediaType}:${title.tmdbId}`));
@@ -99,27 +92,14 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     return [...result.values()];
   }, [credits, origin, actor]);
   const today = getTodayStr();
-  // #958 : un documentaire ou une émission ne compte ni dans le total ni dans « À voir avec… », sauf s'il a été vu ;
+  // #958 : un documentaire ou une émission ne compte pas dans le total « N vus sur M », sauf s'il a été vu ;
   // à venir, il rejoint « Bientôt » quand « Docs et émissions » est actif (revue #1118 : jamais inaccessible).
   const counted = (credit: ActorCredit) => !isSecondaryActorCredit(credit) || seenKeys.has(actorCreditKey(credit));
   const upcoming = (credit: ActorCredit) => (credit.release_date || credit.first_air_date || '') > today;
   const sections = partitionActorCredits(candidates.filter(credit => counted(credit) || (showSecondary && upcoming(credit))), seenKeys, shows, today);
   const total = candidates.filter(counted).length;
-  const seenStats = sections.seen.map(credit => {
-    const known = actor.seen.find(title => title.tmdbId === credit.id && title.mediaType === credit.media_type);
-    const show = inList.get(actorCreditKey(credit));
-    const details = tmdb.peekRenderableMediaDetails(credit.id, credit.media_type);
-    const runtime = credit.media_type === 'movie' ? details?.runtime : details?.episode_run_time?.[0];
-    const episodes = credit.media_type === 'movie' ? 1 : show?.seenEpisodes.length || known?.episodes || 0;
-    const minutes = known?.minutes ?? (Number(runtime) > 0 ? Number(runtime) * episodes : null);
-    return { credit, minutes, at: show ? historyLastWatchedAt(show.episodeRecords, show.seenEpisodes) || show.lastWatchedAt || 0 : 0 };
-  });
-  const knownMinutes = seenStats.length && seenStats.every(title => title.minutes !== null) ? seenStats.reduce((sum, title) => sum + (title.minutes || 0), 0) : null;
-  const latest = [...seenStats].sort((a, b) => b.at - a.at)[0];
   const backdrop = sections.seen[0]?.backdrop_path || origin?.backdropPath;
-  const percent = sections.seen.length ? Math.max(4, Math.round(sections.seen.length / Math.max(1, total) * 100)) : 0;
   const displayName = person?.name || actor.name; // depuis Explorer, seul l'identifiant est connu au départ
-  const firstName = displayName.split(' ')[0];
   const age = actorAge(person);
   // #958 : la frise couvre toute la carrière déjà sortie (les projets à venir restent dans « Bientôt »).
   const released = candidates.filter(credit => !upcoming(credit));
@@ -159,12 +139,11 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     if (!id || auth.currentUser?.uid !== uid) throw new Error('Ajout non confirmé');
     return { ...data, id, userId: uid };
   };
-  // Les lignes « À voir avec… » et les footers des cartes partagent la même action.
+  // Les footers des cartes (incontournables, frise) partagent la même action.
   // Un verrou synchrone empêche deux intentions pendant l'attente de la confirmation.
   const runCardAction = async (credit: ActorCredit, operation: () => Promise<unknown>, message: string | null = null, original?: Show, onUndo?: () => Promise<void>) => {
     if (pendingCardAction.current || !uid || auth.currentUser?.uid !== uid) return;
     pendingCardAction.current = actorCreditKey(credit);
-    setAdding(pendingCardAction.current);
     try {
       await operation();
       if (message && auth.currentUser?.uid === uid) useToastStore.getState().showToast(message, 'info', original, onUndo);
@@ -172,7 +151,6 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
       if (auth.currentUser?.uid === uid) useToastStore.getState().showToast('Action impossible. Réessaie.', 'error');
     } finally {
       pendingCardAction.current = null;
-      if (live.current) setAdding(null);
     }
   };
   const add = (credit: ActorCredit) => runCardAction(credit, () => track(credit), 'Ajouté à ta liste');
@@ -200,16 +178,9 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     }
     return runCardAction(credit, () => markMovieWatched(current, updateShow));
   };
-  // Une seule carte pour « Vus ensemble », les incontournables et la frise : mêmes actions Ajouter/Vu (#1102).
+  // Une seule carte pour les incontournables et la frise : mêmes actions Ajouter/Vu (#1102).
   const card = (credit: ActorCredit, caption: React.ReactNode) => <div className={`actor-profile__card${notableKeys.has(actorCreditKey(credit)) ? ' is-notable' : ''}`} data-actor-credit={actorCreditKey(credit)} key={actorCreditKey(credit)}><GridMediaCard media={toMedia(credit)} show={inList.get(actorCreditKey(credit))} onShowClick={() => navigate(credit)} onAddClick={() => { void add(credit); }} onToggleWatched={() => { void toggleWatched(credit); }} /><small>{caption}</small></div>;
   const resetLimit = () => setLimit(TIMELINE_STEP);
-  const provider = (credit: ActorCredit) => {
-    const data = tmdb.peekWatchProviders(credit.id, credit.media_type) || readWatchProviderCache(credit.id, credit.media_type, { allowStale: true })?.data;
-    const plex = usePlexAvailabilityStore.getState().cache[getPlexMediaKey(credit.id, credit.media_type, uid)];
-    const result = resolvePassiveProviderState(actorCreditKey(credit), extractOfficialStreamingProvider(data?.results), plex, true, [], data?.originalBroadcaster);
-    const logo = getFormattedProviderLogo(result.logo, result.name);
-    return logo ? <img className="actor-profile__provider" src={logo} alt={result.name || 'Diffuseur'} /> : null;
-  };
   return <DialogLayer label={`Acteur : ${person?.name || actor.name}`} onDismiss={onClose} historyMode={historyMode} blocking={false} data-media-layer="" className="actor-profile-overlay">
     <div className="actor-profile" ref={scroll} data-actor-profile>
       <header className="actor-profile__header">
@@ -217,22 +188,15 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
         <button type="button" className="actor-profile__back" aria-label="Fermer la fiche acteur" data-dialog-initial-focus onClick={onClose}><ArrowLeft size={22} /></button>
         <button type="button" className={`actor-profile__heart${favorite ? ' is-favorite' : ''}`} aria-label={favorite ? 'Retirer des favoris' : 'Ajouter aux favoris'} aria-pressed={favorite} onClick={toggleFavorite}><Heart size={22} fill={favorite ? 'currentColor' : 'none'} /></button>
         <div className="actor-profile__identity"><div className={`actor-profile__portrait${favorite ? ' is-favorite' : ''}`}>{displayName[0]}{(person?.profile_path || actor.profile_path) && <img src={imageUrl(person?.profile_path || actor.profile_path, 'w300')!} alt="" />}</div>
-        <div><h2>{person?.name || actor.name}</h2><p>{[person?.known_for_department === 'Acting' ? 'Acteur' : person?.known_for_department, age !== null ? `${age} ans` : '', person?.place_of_birth].filter(Boolean).join(' · ')}</p></div></div>
+        <div><h2>{person?.name || actor.name}</h2><p>{[person?.known_for_department === 'Acting' ? 'Acteur' : person?.known_for_department, age !== null ? `${age} ans` : '', person?.place_of_birth].filter(Boolean).join(' · ')}</p><p className="actor-profile__stat">{sections.seen.length ? `${sections.seen.length} vu${sections.seen.length > 1 ? 's' : ''} sur ${total}` : `${total} titre${total > 1 ? 's' : ''}`}</p></div></div>
       </header>
       <div className="actor-profile__content">
-        <section className="actor-profile__link"><div className="actor-profile__ring" style={{ '--actor-progress': `${percent}%` } as React.CSSProperties}><span><b>{sections.seen.length}</b><small>sur {total}</small></span></div><div><h3>Ton lien avec {firstName}</h3><strong>{sections.seen.length ? `${sections.seen.length} titre${sections.seen.length > 1 ? 's' : ''} vu${sections.seen.length > 1 ? 's' : ''}${knownMinutes !== null ? ` · ${Math.round(knownMinutes / 60)} h ensemble` : ''}` : 'Pas encore croisé'}</strong><p>{sections.seen.length ? latest?.at ? `Dernière rencontre : ${latest.credit.title || latest.credit.name} · ${new Date(latest.at).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}` : 'Retrouve tes titres vus ensemble ci-dessous.' : 'Commence par ce qui est dans ta liste.'}</p>{favorite && <p>En favori : ses projets nourrissent tes recommandations et tes alertes.</p>}</div></section>
         {sections.future.length > 0 && <section><h3>Bientôt</h3><div className="actor-profile__upcoming">{sections.future.map(credit => {
           const tracked = inList.get(actorCreditKey(credit));
           const date = credit.release_date || credit.first_air_date || '';
           const show: Show = tracked ? { ...tracked, firstAirDate: date, ...(credit.media_type === 'tv' ? { nextEpisodeToAir: { season_number: 1, episode_number: 1, air_date: date } } : {}) } : { ...(origin || BLANK_ORIGIN), id: '', tmdbId: credit.id, mediaType: credit.media_type, title: credit.title || credit.name || '', posterPath: credit.poster_path || null, backdropPath: credit.backdrop_path || null, firstAirDate: date, seenEpisodes: [], episodeRecords: {}, status: 'plan_to_watch', isArchived: false, notificationsEnabled: false, nextEpisodeToWatch: undefined, nextEpisodeToAir: credit.media_type === 'tv' ? { season_number: 1, episode_number: 1, air_date: date } : undefined };
           return <div key={actorCreditKey(credit)} data-actor-credit={actorCreditKey(credit)}><UpcomingShowCard compact show={show} ensureTracked={tracked ? undefined : () => track(credit)} onShowClick={() => navigate(credit)} onEpisodeClick={() => navigate(credit)} /></div>;
         })}</div></section>}
-        {sections.todo.length > 0 && <section><h3>À voir avec {firstName}</h3><div className="actor-profile__todo">{sections.todo.map(credit => {
-          const show = inList.get(actorCreditKey(credit)), details = tmdb.peekRenderableMediaDetails(credit.id, credit.media_type);
-          const end = credit.media_type === 'movie' ? movieEndTime(Date.now(), movieRuntime(show || {} as Show, details)) : null;
-          return <div className="actor-profile__todo-row" data-actor-credit={actorCreditKey(credit)} key={actorCreditKey(credit)}><button type="button" className="actor-profile__todo-media" onClick={() => navigate(credit)}>{credit.poster_path && <img src={imageUrl(credit.poster_path)!} alt="" loading="lazy" />}<span><strong>{credit.title || credit.name}</strong><small>{provider(credit)}<span>{[actorRole(credit.character, person?.gender), credit.media_type === 'movie' ? end?.label ? end.label.replace(/^fin /, 'fin à ') : '' : details?.number_of_seasons ? `${details.number_of_seasons} saison${details.number_of_seasons > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}</span></small></span></button>{show ? <span className="actor-profile__bookmark" aria-label="Dans ta liste"><Bookmark size={20} fill="currentColor" /></span> : <button type="button" className="actor-profile__add" disabled={adding !== null} onClick={() => void add(credit)}><Plus size={15} />{adding === actorCreditKey(credit) ? 'Ajout…' : 'À voir'}</button>}</div>;
-        })}</div></section>}
-        {sections.seen.length > 0 && <section><h3>Vus ensemble</h3><div className="actor-profile__seen">{sections.seen.map(credit => card(credit, actorRole(credit.character, person?.gender)))}</div></section>}
         {notable.length >= 2 && released.length > notable.length && <section className="actor-profile__notable"><h3>Incontournables</h3><div className="actor-profile__rail">{notable.map(credit => card(credit, actorRole(credit.character, person?.gender)))}</div></section>}
         {(pool.length > 0 || secondaryCount > 0) && <section ref={filmographyReveal.containerRef} className="actor-profile__filmography"><h3>Sa filmographie</h3>
           <div className="actor-profile__tabs" role="group" aria-label="Filtrer la filmographie">

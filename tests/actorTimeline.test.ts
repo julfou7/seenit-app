@@ -42,6 +42,9 @@ test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par ann�
   assert.match(profile, /const \[showSecondary, setShowSecondary\] = useState\(false\)/);
   assert.match(profile, /aria-pressed=\{showSecondary\}/);
   assert.match(profile, /<h3>Incontournables<\/h3>/);
+  // Retour terrain v1.4.357 : plus rien d'ancien au-dessus de la frise, seulement « N vus sur M » sous le nom.
+  assert.doesNotMatch(profile, /Vus ensemble<\/h3>|À voir avec \{|actor-profile__ring|actor-profile__todo/);
+  assert.match(profile, /className="actor-profile__stat"/);
   assert.match(profile, /className="actor-timeline"/);
   assert.match(profile, /const counted = \(credit: ActorCredit\) => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)/);
   // Revue #1118 : une émission à venir reste accessible dans « Bientôt » quand « Docs et émissions » est actif.
