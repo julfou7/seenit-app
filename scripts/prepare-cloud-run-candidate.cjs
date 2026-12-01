@@ -14,6 +14,10 @@ const OBSOLETE_RUNTIME_ENV_NAMES = Object.freeze([
   'PGPASSWORD',
 ]);
 
+// Secrets injectés par référence Secret Manager (`latest`). GITHUB_PAT : dépôt privé depuis le
+// 01/12/2026, le backend en a besoin pour /api/update, l'APK et la vérification des releases.
+const RUNTIME_SECRET_ENV_NAMES = Object.freeze(['TMDB_API_KEY', 'TVDB_API_KEY', 'GITHUB_PAT']);
+
 function isSensitiveRuntimeEnvName(name) {
   return name === 'GITHUB_PAT' || SENSITIVE_RUNTIME_ENV_NAME_PATTERN.test(String(name || ''));
 }
@@ -467,7 +471,7 @@ function prepareCandidateService(source, { image, service, previousRevision, can
   if (currentImageIndex < 0) throw new Error('Ligne image perdue avant assainissement du PAT GitHub.');
   removePlaintextSingleContainerEnv(lines, currentImageIndex, 'GITHUB_PAT');
 
-  for (const secretName of ['TMDB_API_KEY', 'TVDB_API_KEY']) {
+  for (const secretName of RUNTIME_SECRET_ENV_NAMES) {
     const secretImageIndex = lines.findIndex(line => /^\s*(?:-\s*)?image:\s*\S+\s*$/.test(line));
     if (secretImageIndex < 0) throw new Error('Ligne image perdue avant injection Secret Manager.');
     forceSingleContainerSecretEnv(lines, secretImageIndex, secretName, secretName, 'latest');
@@ -490,7 +494,7 @@ function prepareCandidateService(source, { image, service, previousRevision, can
   if (!prepared.includes(image)) throw new Error('Le digest d’image candidate n’a pas été injecté.');
   if (!/name:\s*NODE_ENV\s*\n\s*value:\s*production/.test(prepared)) throw new Error('NODE_ENV=production n’a pas été forcé sur le runtime candidat.');
   if (/name:\s*OMDB_API_KEY\b/.test(prepared)) throw new Error('La variable OMDB_API_KEY obsolète subsiste dans la candidate.');
-  for (const secretName of ['TMDB_API_KEY', 'TVDB_API_KEY']) {
+  for (const secretName of RUNTIME_SECRET_ENV_NAMES) {
     const marker = '- name: ' + secretName + '\n          valueFrom:\n            secretKeyRef:\n              key: latest\n              name: ' + secretName;
     if (!prepared.includes(marker)) throw new Error('Référence Secret Manager absente pour ' + secretName + '.');
   }

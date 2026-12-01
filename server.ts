@@ -21,6 +21,7 @@ const isPlexOwned = (owned: unknown) => owned === true || owned === 1 || owned =
 const PLEX_DELTA_COLLECT_DEADLINE_MS = 40_000;
 import { processReleaseUpdateNotificationRequest } from "./src/features/release/releaseUpdatePushBackend.ts";
 import { isReleaseUpdatePushFailure } from "./src/features/release/releaseUpdatePushCore.ts";
+import { GithubReleaseAssetError, resolveLatestApkDownloadLocation, toPublicReleaseList } from "./src/features/release/githubReleaseAssetDownload.ts";
 import { DecodedIdToken } from "firebase-admin/auth";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -706,7 +707,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.357',
+        'X-Plex-Version': '1.4.359',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -1178,7 +1179,7 @@ async function startServer() {
           pageOptions.onPage?.(items.length, page === 0 && Number.isFinite(pageTotal) ? pageTotal : undefined);
 
           if (stopAtTimestamp) {
-            const reachedCursor = items.some((item: any) => {
+            const reachedCursor = items.some((item: Partial<Record<'lastViewedAt' | 'viewedAt' | 'date' | 'createdAt' | 'updatedAt', unknown>>) => {
               const rawTimestamp = item.lastViewedAt || item.viewedAt || item.date || item.createdAt || item.updatedAt;
               if (!rawTimestamp) return false;
               const timestamp = Number(rawTimestamp) < 10000000000
@@ -2390,6 +2391,63 @@ async function startServer() {
       });
     }
     return res.status(result.status).json(body);
+  });
+
+  // Dépôt privé (01/12/2026) : l'APK ne se télécharge plus sans jeton depuis GitHub. Le backend
+  // résout, avec son GITHUB_PAT, l'URL signée éphémère de l'APK de la dernière release et y redirige.
+  app.get('/api/update/apk/:version', rateLimit('update-apk', 20, 60_000), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const location = await resolveLatestApkDownloadLocation(String(req.params.version || ''), {
+        githubToken: process.env.GITHUB_PAT || ''
+      });
+      return res.redirect(302, location);
+    } catch (error: unknown) {
+      const status = error instanceof GithubReleaseAssetError ? error.status : 502;
+      const code = error instanceof GithubReleaseAssetError ? error.code : 'apk_download_failed';
+      if (status >= 500) {
+        emitOperationalEvent({
+          code: 'UPDATE_CHECK_BACKEND_FAILED',
+          context: { errorCode: `apk_${code}` },
+          domain: 'release',
+          level: 'warn'
+        });
+      }
+      return res.status(status).json({ error: code });
+    }
+  });
+
+  // Dépôt privé (01/12/2026) : l'historique des releases (Nouveautés) n'est plus lisible sans jeton.
+  app.get('/api/update/releases', rateLimit('update-releases', 60, 60_000), async (req, res) => {
+    const page = Number(req.query.page || 1);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 10) {
+      return res.status(400).json({ error: 'invalid_page' });
+    }
+    try {
+      const token = process.env.GITHUB_PAT || '';
+      const response = await fetch(`https://api.github.com/repos/julfou7/seenit-app/releases?per_page=100&page=${page}`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'SeenIt-Backend',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      const releases = await response.json();
+      // Le filtrage peut raccourcir la page : l'APK sait ainsi s'il reste une page suivante.
+      res.setHeader('Access-Control-Expose-Headers', 'X-SeenIt-Releases-Page-Full');
+      res.setHeader('X-SeenIt-Releases-Page-Full', Array.isArray(releases) && releases.length >= 100 ? '1' : '0');
+      return res.json(toPublicReleaseList(releases));
+    } catch (error: unknown) {
+      emitOperationalEvent({
+        code: 'UPDATE_CHECK_BACKEND_FAILED',
+        context: { errorCode: operationalErrorCode(error, 'RELEASE_HISTORY_FAILED') },
+        domain: 'release',
+        level: 'warn'
+      });
+      return res.status(502).json({ error: 'release_history_unavailable' });
+    }
   });
 
   app.get('/api/update', async (req, res) => {

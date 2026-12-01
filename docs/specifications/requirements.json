@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.357",
+  "applicationVersion": "1.4.359",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -2555,6 +2555,10 @@
           "contains": "SEENIT-UPDATE-003 valide la release officielle avant toute diffusion Android"
         },
         {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-003 dépôt privé : l’empreinte SHA-256 officielle est lue par l’API d’asset avec le jeton"
+        },
+        {
           "file": "tests/releaseUpdatePushBackend.test.ts",
           "contains": "SEENIT-UPDATE-003 rend la diffusion Android idempotente face aux replays et à la concurrence"
         },
@@ -2602,6 +2606,7 @@
       "id": "SEENIT-UPDATE-005",
       "title": "Historique complet des releases officielles dans les réglages",
       "targets": [
+        "backend",
         "pwa",
         "apk"
       ],
@@ -2613,6 +2618,18 @@
         {
           "file": "tests/updateReleasePolicy.test.ts",
           "contains": "SEENIT-UPDATE-005 conserve les pages d'historique valides en cas de panne tardive"
+        },
+        {
+          "file": "tests/updateReleasePolicy.test.ts",
+          "contains": "SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert l’historique des releases"
+        },
+        {
+          "file": "tests/updateReleasePolicy.test.ts",
+          "contains": "SEENIT-UPDATE-005 une page filtrée par le backend mais pleine côté GitHub n’arrête pas la pagination"
+        },
+        {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-005 l’historique public du backend ne laisse sortir ni brouillon, ni pré-release, ni champ interne"
         },
         {
           "file": "tests/updateReleasePolicy.test.ts",
@@ -2628,6 +2645,7 @@
       "id": "SEENIT-UPDATE-008",
       "title": "Téléchargement de mise à jour résistant aux pannes GitHub, vérifié par SHA-256",
       "targets": [
+        "backend",
         "apk"
       ],
       "tests": [
@@ -2642,6 +2660,18 @@
         {
           "file": "tests/updateDownloadFallback.test.ts",
           "contains": "SEENIT-UPDATE-008 un fichier de secours qui ne correspond pas au SHA-256 officiel n’est jamais installé"
+        },
+        {
+          "file": "tests/updateDownloadFallback.test.ts",
+          "contains": "SEENIT-UPDATE-008 dépôt privé : l’APK arrive d’abord par le backend SeenIt, vérifié puis installé"
+        },
+        {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-008 dépôt privé : le backend redirige vers l’URL signée de l’APK de la dernière release"
+        },
+        {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-008 le backend ne sert ni une autre version, ni une version invalide, ni sans jeton valide"
         }
       ]
     },

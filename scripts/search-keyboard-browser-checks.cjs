@@ -190,7 +190,7 @@ async function testCharacterJourney(client,root,width,shot) {
  await click(q('[aria-label="Joué par Bob Odenkirk"]'));
  await check(client,'[...document.querySelectorAll("[data-dialog-layer]")].some(n=>/^Acteur : /.test(n.getAttribute("aria-label")||"") && n.textContent.includes("Bob Odenkirk"))','P-04 ouvre la fiche acteur réelle');
  // SEENIT-UX-019 : la fiche acteur unique (celle des billets) remplace l'ancienne fiche personne.
- await check(client,'[...document.querySelectorAll("[data-dialog-layer]")].some(n=>/^Acteur : /.test(n.getAttribute("aria-label")||"") && n.textContent.includes("Game of Thrones") && n.textContent.includes("Ton lien avec"))','filmographie acteur chargée dans la fiche unique');
+ await check(client,'[...document.querySelectorAll("[data-dialog-layer]")].some(n=>/^Acteur : /.test(n.getAttribute("aria-label")||"") && n.textContent.includes("Game of Thrones") && Boolean(n.querySelector(".actor-profile__stat")))','filmographie acteur chargée dans la fiche unique');
  await evaluate(client,'history.back()');
  await check(client,'![...document.querySelectorAll("[data-dialog-layer]")].some(n=>/^Acteur : /.test(n.getAttribute("aria-label")||"")) && document.querySelector(".character-sheet h1")?.textContent==="Saul Goodman"','retour acteur vers personnage');
  await click(q('.character-parcours .history-entry__open'));
