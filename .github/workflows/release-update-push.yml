@@ -71,6 +71,8 @@ jobs:
           RELEASE_CATCH_UP: 'true'
 
       - name: Prune old releases and transient artifacts
+        # #1081 : la purge reste indépendante d'un échec de notification ou de rattrapage ; le job garde le statut d'échec.
+        if: ${{ !cancelled() }}
         run: node scripts/prune-github-storage.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

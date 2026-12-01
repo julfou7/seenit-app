@@ -218,4 +218,6 @@ test('issue #1081 le passage quotidien rattrape seulement la dernière release d
 
   assert.equal(await notifyModule.findFailedLatestNotification({ request: requestWith([]) }), null);
   assert.match(workflow, /Catch up a failed notification of the latest release[\s\S]*if: github\.event_name == 'schedule'[\s\S]*RELEASE_CATCH_UP: 'true'/);
+  assert.match(workflow, /Prune old releases and transient artifacts\n(?:\s*#.*\n)?\s*if: \$\{\{ !cancelled\(\) \}\}/,
+    'un échec de notification ne doit pas bloquer la purge quotidienne');
 });
