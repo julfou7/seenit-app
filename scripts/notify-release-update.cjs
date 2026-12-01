@@ -12,6 +12,7 @@ const fastTerrain = String(process.env.RELEASE_FAST_TERRAIN || '').trim().toLowe
 const retryDelaysMs = Object.freeze([5_000, 15_000, 30_000, 60_000, 90_000]);
 const maxAttempts = retryDelaysMs.length + 1;
 const FAILED_NOTIFICATION_HEADING = 'notification en échec';
+const MAX_CHECKPOINT_PAGES = 10;
 const runPollLimit = 30;
 const runPollDelayMs = 2_000;
 const CONTROL_ISSUE = 102;
@@ -248,10 +249,18 @@ async function findFailedLatestNotification({ request = githubRequest } = {}) {
   const release = await request('/releases/latest');
   const releaseSha = String(release?.target_commitish || '');
   if (!/^[0-9a-f]{40}$/i.test(releaseSha) || !release?.published_at) return null;
-  const comments = await request(
-    `/issues/${CONTROL_ISSUE}/comments?per_page=100&since=${encodeURIComponent(release.published_at)}`
-  );
-  for (const comment of (Array.isArray(comments) ? comments : []).slice().reverse()) {
+  // `since` filtre sur la date de mise à jour : d'anciens commentaires édités peuvent remplir plusieurs pages,
+  // donc toutes les pages (bornées) sont lues avant de conclure qu'aucun checkpoint n'est en échec.
+  const comments = [];
+  for (let page = 1; page <= MAX_CHECKPOINT_PAGES; page += 1) {
+    const batch = await request(
+      `/issues/${CONTROL_ISSUE}/comments?per_page=100&page=${page}&since=${encodeURIComponent(release.published_at)}`
+    );
+    const items = Array.isArray(batch) ? batch : [];
+    comments.push(...items);
+    if (items.length < 100) break;
+  }
+  for (const comment of comments.slice().reverse()) {
     const body = String(comment?.body || '');
     const marker = /<!-- seenit-release-summary:(\d+) -->/.exec(body);
     if (!marker || !body.includes(`SHA main : \`${releaseSha}\``)) continue;

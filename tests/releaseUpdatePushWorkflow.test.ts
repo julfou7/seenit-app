@@ -200,7 +200,7 @@ test('issue #1081 le passage quotidien rattrape seulement la dernière release d
   ].join('\n');
   const requestWith = (comments: Array<{ body: string }>) => async (path: string) => {
     if (path === '/releases/latest') return release;
-    assert.match(path, /^\/issues\/102\/comments\?per_page=100&since=/);
+    assert.match(path, /^\/issues\/102\/comments\?per_page=100&page=1&since=/);
     return comments;
   };
 
@@ -217,6 +217,16 @@ test('issue #1081 le passage quotidien rattrape seulement la dernière release d
   }), null, 'un checkpoint plus récent en succès clôt le rattrapage');
 
   assert.equal(await notifyModule.findFailedLatestNotification({ request: requestWith([]) }), null);
+
+  const filler = Array.from({ length: 100 }, (_, index) => ({ body: `commentaire ancien ${index}` }));
+  const paged = await notifyModule.findFailedLatestNotification({
+    request: async (path: string) => {
+      if (path === '/releases/latest') return release;
+      const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
+      return page === 1 ? filler : page === 2 ? [{ body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') }] : [];
+    },
+  });
+  assert.equal(paged?.runId, 45224466085, 'un checkpoint sur la deuxième page doit être trouvé');
   assert.match(workflow, /Catch up a failed notification of the latest release[\s\S]*if: github\.event_name == 'schedule'[\s\S]*RELEASE_CATCH_UP: 'true'/);
   assert.match(workflow, /Prune old releases and transient artifacts\n(?:\s*#.*\n)?\s*if: \$\{\{ !cancelled\(\) \}\}/,
     'un échec de notification ne doit pas bloquer la purge quotidienne');
