@@ -611,8 +611,11 @@ téléréalité, actualités et apparitions « Lui-même » sont masqués par d�
 « Docs et émissions · N » ; ils ne comptent plus dans le total « N vus sur M », sauf s'ils ont
 été vus ; à venir, ils rejoignent « Bientôt » quand la pastille est active. Tout se décide sur les genres, l'ordre au casting, les épisodes et les votes TMDB, jamais sur le titre.
 Depuis le retour terrain de la v1.4.357 (`USR-2026-12-01-002`), la fiche se limite à l'en-tête (avec « N vus sur M »
-sous le nom), « Bientôt », « Incontournables » puis la frise : plus d'anneau « Ton lien avec… », ni « À voir avec… », ni
-« Vus ensemble » ; les titres vus se lisent dans la frise (état Vu des cartes, filtre Non vus).
+sous le nom), « Incontournables » puis la frise : plus d'anneau « Ton lien avec… », ni « À voir avec… », ni
+« Vus ensemble », ni section « Bientôt » séparée ; les titres vus se lisent dans la frise (état Vu des cartes, filtre Non vus).
+La frise s'ouvre sur « À venir » (trait pointillé, compte à rebours et cloche de rappel), puis le jalon « Aujourd'hui »,
+puis « Au cinéma · en ce moment » pour les films sortis depuis 75 jours au plus et encore à l'affiche en France
+(preuve TMDB `release_dates`, comme Explorer, jamais la seule date), puis les années.
 Depuis les retours de la v1.4.251 (#857) :
 - la note TMDB, l'âge et le bouton entier **Bande-annonce** sont en tête de fiche, au-dessus de
   **Marquer vu** (film) ou de la carte de progression (série) ;

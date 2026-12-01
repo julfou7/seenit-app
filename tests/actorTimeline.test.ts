@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { ActorCredit } from '../src/features/people/actorCredits.ts';
-import { actorCreditNotability, groupActorTimeline, isSecondaryActorCredit, selectNotableActorCredits, sortActorTimeline } from '../src/features/people/actorTimeline.ts';
+import { actorCreditNotability, groupActorTimeline, inCinemaWindow, isSecondaryActorCredit, selectNotableActorCredits, sortActorTimeline } from '../src/features/people/actorTimeline.ts';
 
 const credit = (id: number, extra: Partial<ActorCredit> = {}): ActorCredit => ({ id, media_type: 'movie', title: `Titre${id}`, release_date: '2010-05-01', ...extra });
 
@@ -45,6 +45,15 @@ test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par ann�
   // Retour terrain v1.4.357 : plus rien d'ancien au-dessus de la frise, seulement « N vus sur M » sous le nom.
   assert.doesNotMatch(profile, /Vus ensemble<\/h3>|À voir avec \{|actor-profile__ring|actor-profile__todo/);
   assert.match(profile, /className="actor-profile__stat"/);
+  // Retour v1.4.357 : « Bientôt » ouvre la frise (pointillés), puis « Aujourd'hui » et les films à l'affiche.
+  assert.doesNotMatch(profile, /<h3>Bientôt<\/h3>/);
+  assert.match(profile, /className="actor-timeline__year is-future"/);
+  assert.match(profile, /className="actor-timeline__now"/);
+  assert.match(profile, /isMovieAtCinema\(\{ \.\.\.result\.value, id: credit\.id, media_type: 'movie'/);
+  assert.equal(inCinemaWindow('2026-11-12', '2026-12-01'), true);
+  assert.equal(inCinemaWindow('2026-09-01', '2026-12-01'), false, 'au-delà de 75 jours');
+  assert.equal(inCinemaWindow('2026-12-05', '2026-12-01'), false, 'pas encore sorti : reste dans À venir');
+  assert.equal(inCinemaWindow(undefined, '2026-12-01'), false);
   assert.match(profile, /className="actor-timeline"/);
   assert.match(profile, /const counted = \(credit: ActorCredit\) => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)/);
   // Revue #1118 : une émission à venir reste accessible dans « Bientôt » quand « Docs et émissions » est actif.
