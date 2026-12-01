@@ -52,3 +52,16 @@
 .actor-profile__tabs { display:flex; flex-wrap:wrap; gap:8px; margin:2px 0 12px; }
 .actor-profile__tabs button { min-height:44px; padding:0 14px; border-radius:22px; background:#1c1c1f; box-shadow:inset 0 0 0 1px #ffffff14; color:#d4d4d8; font-size:13.5px; font-weight:700; cursor:pointer; }
 .actor-profile__tabs button[aria-pressed=true] { background:#e5a93d; color:#000; font-weight:800; box-shadow:none; }
+/* #958 : frise chronologique par année, incontournables mis en avant, docs et émissions à part. */
+.actor-profile__notable .actor-profile__card>small { color:#d4d4d8; }
+.actor-profile__star { color:#f7c65e; font-weight:800; }
+.actor-profile__empty { font-size:13px; color:#a1a1aa; margin:4px 0 0; }
+.actor-timeline { list-style:none; margin:4px 0 0; padding:0 0 0 18px; position:relative; }
+.actor-timeline::before { content:''; position:absolute; left:4px; top:10px; bottom:0; width:2px; border-radius:1px; background:linear-gradient(180deg,#f7c65e66,#27272a 40%); }
+.actor-timeline__year { position:relative; margin-bottom:20px; }
+.actor-timeline__year::before { content:''; position:absolute; left:-19px; top:6px; width:12px; height:12px; border-radius:50%; background:#09090b; box-shadow:inset 0 0 0 2px #f7c65e; }
+.actor-timeline__year>h4 { display:flex; align-items:baseline; gap:8px; margin:0 0 10px; }
+.actor-timeline__year>h4>span { font-size:16px; font-weight:800; color:#fafafa; letter-spacing:-.01em; font-variant-numeric:tabular-nums; }
+.actor-timeline__year>h4>small { font-size:11.5px; color:#71717a; font-weight:600; }
+.actor-timeline .actor-profile__grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.actor-timeline .actor-profile__card.is-notable>small { color:#f7c65e; }

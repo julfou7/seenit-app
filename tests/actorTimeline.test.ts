@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import type { ActorCredit } from '../src/features/people/actorCredits.ts';
+import { actorCreditNotability, groupActorTimeline, isSecondaryActorCredit, selectNotableActorCredits, sortActorTimeline } from '../src/features/people/actorTimeline.ts';
+
+const credit = (id: number, extra: Partial<ActorCredit> = {}): ActorCredit => ({ id, media_type: 'movie', title: `Titre${id}`, release_date: '2010-05-01', ...extra });
+
+test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par année avec ses incontournables', () => {
+  // Documentaires, émissions (talk-show, téléréalité, actualités) et apparitions « Lui-même » sont secondaires.
+  assert.equal(isSecondaryActorCredit(credit(1, { genre_ids: [99] })), true, 'documentaire');
+  assert.equal(isSecondaryActorCredit(credit(2, { media_type: 'tv', genre_ids: [10767] })), true, 'talk-show');
+  assert.equal(isSecondaryActorCredit(credit(3, { media_type: 'tv', genre_ids: [10764] })), true, 'téléréalité');
+  assert.equal(isSecondaryActorCredit(credit(4, { character: 'Himself' })), true);
+  assert.equal(isSecondaryActorCredit(credit(5, { character: 'Lui-même' })), true);
+  assert.equal(isSecondaryActorCredit(credit(6, { character: 'Elle-même (archives)' })), true);
+  // Cas voisins : une fiction n'est jamais écartée pour son titre ou un rôle qui contient « self ».
+  assert.equal(isSecondaryActorCredit(credit(7, { title: 'Documentaire', genre_ids: [18], character: 'Selfridge' })), false);
+  assert.equal(isSecondaryActorCredit(credit(8, { media_type: 'tv', genre_ids: [18, 10765], character: 'Eleven' })), false);
+
+  // Incontournable : premier rôle d'un titre connu et bien noté, plutôt qu'un petit rôle ou un titre confidentiel.
+  const lead = credit(10, { order: 0, vote_count: 20000, vote_average: 8.1 });
+  const cameo = credit(11, { order: 25, vote_count: 20000, vote_average: 8.1 });
+  const obscure = credit(12, { order: 0, vote_count: 12, vote_average: 9.5 });
+  const seriesLead = credit(13, { media_type: 'tv', first_air_date: '2016-07-15', release_date: undefined, episode_count: 34, vote_count: 9000, vote_average: 8.6 });
+  const doc = credit(14, { genre_ids: [99], order: 0, vote_count: 20000, vote_average: 9 });
+  const upcoming = credit(15, { release_date: '2027-03-01', order: 0, vote_count: 20000, vote_average: 9 });
+  assert.ok(actorCreditNotability(lead) > actorCreditNotability(cameo));
+  assert.ok(actorCreditNotability(lead) > actorCreditNotability(obscure));
+  assert.equal(actorCreditNotability(doc), 0);
+  const notable = selectNotableActorCredits([cameo, obscure, doc, upcoming, seriesLead, lead], '2026-12-01');
+  assert.deepEqual(notable.map(item => item.id), [10, 13], 'ni documentaire, ni projet à venir, ni petit rôle');
+  assert.equal(selectNotableActorCredits([lead, seriesLead], '2026-12-01', 1).length, 1);
+
+  // Frise : du plus récent au plus ancien, une entrée par année, dates inconnues à la fin.
+  const sorted = sortActorTimeline([credit(20, { release_date: '2012-01-01' }), credit(21, { release_date: '' }), credit(22, { release_date: '2019-06-01' }), credit(23, { media_type: 'tv', release_date: undefined, first_air_date: '2019-02-01' })]);
+  assert.deepEqual(sorted.map(item => item.id), [22, 23, 20, 21]);
+  assert.deepEqual(groupActorTimeline(sorted).map(group => [group.year, group.credits.length]), [['2019', 2], ['2012', 1], ['', 1]]);
+
+  // La fiche branche la frise, le filtre « Docs et émissions » masqué par défaut et les incontournables.
+  const profile = readFileSync(new URL('../src/components/MovieActorProfile.tsx', import.meta.url), 'utf8');
+  assert.match(profile, /const \[showSecondary, setShowSecondary\] = useState\(false\)/);
+  assert.match(profile, /aria-pressed=\{showSecondary\}/);
+  assert.match(profile, /<h3>Incontournables<\/h3>/);
+  assert.match(profile, /className="actor-timeline"/);
+  assert.match(profile, /partitionActorCredits\(candidates\.filter\(credit => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)\)/);
+});

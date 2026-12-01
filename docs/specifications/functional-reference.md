@@ -603,6 +603,13 @@ filmographie prennent la carte habituelle de Ma liste et d'Explorer, et ses filt
 les pastilles de l'accueil. Les footers « Ajouter » suivent un média par type + TMDB ID exact ; les
 états de suivi des cartes déjà ajoutées sont actionnables et « Commencer/Continuer » ouvre la fiche.
 Depuis #1102, aucun footer n'est un bouton visuellement actif mais sans callback.
+Depuis #958 (`USR-2026-12-01-001`), « Sa filmographie » est une frise chronologique : une année par jalon, du plus
+récent au plus ancien, dates inconnues à la fin, dépliée par lots de douze. Les titres déjà sortis qui portent la
+carrière (premier rôle ou série suivie sur de nombreux épisodes, beaucoup de votes et une bonne note TMDB) forment
+le rail « Incontournables » (six au plus) et gardent une étoile or dans la frise. Documentaires, talk-shows,
+téléréalité, actualités et apparitions « Lui-même » sont masqués par défaut derrière la pastille
+« Docs et émissions · N » ; ils ne comptent plus dans le total de l'anneau ni dans « À voir avec… », sauf s'ils ont
+été vus. Tout se décide sur les genres, l'ordre au casting, les épisodes et les votes TMDB, jamais sur le titre.
 Depuis les retours de la v1.4.251 (#857) :
 - la note TMDB, l'âge et le bouton entier **Bande-annonce** sont en tête de fiche, au-dessus de
   **Marquer vu** (film) ou de la carte de progression (série) ;
