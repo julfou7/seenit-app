@@ -94,3 +94,11 @@ export function groupActorTimeline(sorted: readonly ActorCredit[]): ActorTimelin
   }
   return years;
 }
+
+/** Sortie générique TMDB dans les `days` derniers jours ; la preuve d'affiche reste TMDB release_dates FR (isMovieAtCinema). */
+export function inCinemaWindow(releaseDate: string | undefined, today: string, days = 75): boolean {
+  if (!releaseDate || !/^\d{4}-\d{2}-\d{2}/.test(releaseDate) || releaseDate > today) return false;
+  const start = new Date(`${today}T12:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - days);
+  return releaseDate.slice(0, 10) >= start.toISOString().slice(0, 10);
+}

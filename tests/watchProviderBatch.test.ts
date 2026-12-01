@@ -245,11 +245,12 @@ test('SEENIT-PROVIDER-002 retour v1.4.303 : une seule détection du diffuseur d�
   assert.deepEqual(originalBroadcasterRow(payload, 'https://www.canalplus.com/decouverte/le-gang-des-souris-vertes/h/31946070_50001'), { name: 'Canal+', logo: '/brand/providers/canalplus.png', link: 'https://www.canalplus.com/decouverte/le-gang-des-souris-vertes/h/31946070_50001' });
   assert.deepEqual(originalBroadcasterRow(payload, 'https://example.invalid/'), { name: 'Canal+', logo: '/brand/providers/canalplus.png' }, 'lien hors canalplus.com ignoré');
   assert.equal(originalBroadcasterRow({ results: {} }, null), null);
-  // Fiche épisode, profil acteur et recherche Explorer lisent le même lot que les cartes.
+  // Fiche épisode et recherche Explorer lisent le même lot que les cartes.
   const episode = readFileSync('src/screens/EpisodeDetailModalCore.tsx', 'utf8');
   assert.match(episode, /const originRow = originalBroadcasterRow\(providersPayload,/);
   assert.match(episode, /\(watchProviders\.length > 0 \|\| originRow\) && <WhereToWatchCard [^>]*origin=\{originRow\}/);
-  assert.match(readFileSync('src/components/MovieActorProfile.tsx', 'utf8'), /resolvePassiveProviderState\(actorCreditKey\(credit\), extractOfficialStreamingProvider\(data\?\.results\), plex, true, \[\], data\?\.originalBroadcaster\)/);
+  // #958 v2 : la fiche acteur n'a plus de lignes « À voir avec… » ni de logo diffuseur à elle ; aucune détection parallèle.
+  assert.doesNotMatch(readFileSync('src/components/MovieActorProfile.tsx', 'utf8'), /extractOfficialStreamingProvider|resolvePassiveProviderState/);
   assert.match(readFileSync('src/features/discover/explorerRemoteFilterPorts.ts', 'utf8'), /\.\.\.originalBroadcasterPlatformIds\(response\.value\)\]/);
   assert.match(readFileSync('src/screens/DiscoverScreen.tsx', 'utf8'), /filterRemoteSearch\(items, pegi, selectedPlatforms, explorerRemoteFilterPorts, controller\.signal\)/);
 });

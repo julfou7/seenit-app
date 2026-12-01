@@ -52,7 +52,7 @@ test('SEENIT-UX-020 les Personnages se déplient dix par dix, puis « Réduire �
 
 test('SEENIT-UX-020 #873 toutes les paginations réutilisent le contrôle partagé, sans bouton texte « voir plus »', () => {
   const surfaces: Array<[string, RegExp]> = [
-    ['src/components/MovieActorProfile.tsx', /<LoadMore previews=\{timeline\.slice\(limit, limit \+ 3\)/],
+    ['src/components/MovieActorProfile.tsx', /<LoadMore previews=\{past\.slice\(limit, limit \+ 3\)/],
     ['src/screens/mediaDetail/detailSections.tsx', /<LoadMore round previews=\{cast\.slice\(limit, limit \+ 3\)/],
     ['src/components/profile/SeriesFateScreen.tsx', /<LoadMore previews=\{entries\.slice\(PAUSED_PREVIEW, PAUSED_PREVIEW \+ 3\)/],
     ['src/components/ProfileYearStory.tsx', /<LoadMore previews=\{hiddenMonths\.slice\(0, 3\)/],
