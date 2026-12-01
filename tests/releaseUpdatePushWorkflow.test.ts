@@ -53,7 +53,7 @@ test('SEENIT-UPDATE-003 déclenche l’alerte seulement après un workflow de re
   assert.match(releaseWorkflow, /RELEASE_RUN_ID: \$\{\{ github\.run_id \}\}/);
   assert.match(releaseWorkflow, /RELEASE_HEAD_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /RELEASE_WAIT_FOR_COMPLETION: 'true'/);
-  assert.match(notifyScript, /const maxAttempts = 3/);
+  assert.match(notifyScript, /const maxAttempts = retryDelaysMs\.length \+ 1/);
   assert.match(notifyScript, /runPollLimit = 30/);
   assert.match(notifyScript, /https:\/\/seenit\.ai\.studio\/api\/releases\/notify/);
   assert.match(server, /app\.post\('\/api\/releases\/notify'/);
@@ -141,4 +141,109 @@ test('SEENIT-UPDATE-004 conserve le tap pendant le contrôle de démarrage concu
   assert.match(app, /requestUpdateModal\(\)/);
   assert.match(updateStore, /inFlightUpdateCheck/);
   assert.doesNotMatch(updateStore, /if \(isChecking\) return get\(\)\.hasUpdate/);
+});
+
+type NotifyResponse = { status: number; ok: boolean; json: () => Promise<Record<string, unknown>> };
+const notifyModule = require('../scripts/notify-release-update.cjs') as {
+  retryDelaysMs: readonly number[];
+  notifyAndroidRelease: (options: {
+    post: () => Promise<NotifyResponse>;
+    sleepImpl: (ms: number) => Promise<void>;
+    log: (message: string) => void;
+  }) => Promise<{ status: string; sent: number }>;
+  findFailedLatestNotification: (options: {
+    request: (path: string) => Promise<unknown>;
+  }) => Promise<{ runId: number; headSha: string; commentId: number | null } | null>;
+  upsertFinalReleaseSummary: (options: {
+    request: (path: string, options?: { method?: string }) => Promise<unknown>;
+    body: string;
+    sourceRunId: number;
+    existingCommentId: number;
+  }) => Promise<unknown>;
+};
+
+function notifyResponse(status: number, body: Record<string, unknown>): NotifyResponse {
+  return { status, ok: status >= 200 && status < 300, json: async () => body };
+}
+
+test('issue #1081 la notification post-release survit à plusieurs minutes de vérification GitHub en échec', async () => {
+  const waits: number[] = [];
+  let calls = 0;
+  const result = await notifyModule.notifyAndroidRelease({
+    post: async () => {
+      calls += 1;
+      return calls <= 4
+        ? notifyResponse(502, { error: 'github_verification_failed_404' })
+        : notifyResponse(200, { version: '1.4.352', sent: 2, alreadySent: 0, invalid: 0 });
+    },
+    sleepImpl: async ms => { waits.push(ms); },
+    log: () => undefined,
+  });
+  assert.equal(result.sent, 2);
+  assert.equal(calls, 5);
+  assert.ok(waits.reduce((total, ms) => total + ms, 0) >= 60_000, 'la fenêtre de retry doit dépasser la minute');
+  assert.ok(notifyModule.retryDelaysMs.reduce((total, ms) => total + ms, 0) <= 240_000, 'le job de 10 min doit garder de la marge');
+});
+
+test('issue #1081 un refus définitif (4xx) n’est pas retenté', async () => {
+  let calls = 0;
+  await assert.rejects(notifyModule.notifyAndroidRelease({
+    post: async () => { calls += 1; return notifyResponse(403, { error: 'untrusted_workflow_run' }); },
+    sleepImpl: async () => undefined,
+    log: () => undefined,
+  }), /403/);
+  assert.equal(calls, 1);
+});
+
+test('issue #1081 le passage quotidien rattrape seulement la dernière release dont la notification a échoué', async () => {
+  const sha = 'b'.repeat(40);
+  const release = { tag_name: 'v1.4.352', target_commitish: sha, published_at: '2026-11-23T17:11:25Z' };
+  const summary = (heading: string) => [
+    '<!-- seenit-release-summary:45224466085 -->',
+    heading,
+    '',
+    `- SHA main : \`${sha}\``,
+  ].join('\n');
+  const requestWith = (comments: Array<{ id?: number; body: string }>) => async (path: string) => {
+    if (path === '/releases/latest') return release;
+    assert.match(path, /^\/issues\/102\/comments\?per_page=100&page=1&since=/);
+    return comments;
+  };
+
+  const pending = await notifyModule.findFailedLatestNotification({
+    request: requestWith([{ body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') }]),
+  });
+  assert.deepEqual(pending && { runId: pending.runId, headSha: pending.headSha }, { runId: 45224466085, headSha: sha });
+
+  assert.equal(await notifyModule.findFailedLatestNotification({
+    request: requestWith([
+      { body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') },
+      { body: summary('### ✅ Release v1.4.352 finalisée') },
+    ]),
+  }), null, 'un checkpoint plus récent en succès clôt le rattrapage');
+
+  assert.equal(await notifyModule.findFailedLatestNotification({ request: requestWith([]) }), null);
+
+  const filler = Array.from({ length: 100 }, (_, index) => ({ body: `commentaire ancien ${index}` }));
+  const paged = await notifyModule.findFailedLatestNotification({
+    request: async (path: string) => {
+      if (path === '/releases/latest') return release;
+      const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
+      return page === 1 ? filler : page === 2 ? [{ id: 777, body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') }] : [];
+    },
+  });
+  assert.equal(paged?.runId, 45224466085, 'un checkpoint sur la deuxième page doit être trouvé');
+  assert.equal(paged?.commentId, 777);
+
+  const writes: Array<{ path: string; method?: string }> = [];
+  await notifyModule.upsertFinalReleaseSummary({
+    request: async (path: string, options?: { method?: string }) => { writes.push({ path, method: options?.method }); return {}; },
+    body: 'checkpoint',
+    sourceRunId: 45224466085,
+    existingCommentId: 777,
+  });
+  assert.deepEqual(writes, [{ path: '/issues/comments/777', method: 'PATCH' }], 'le checkpoint retrouvé est mis à jour, pas dupliqué');
+  assert.match(workflow, /Catch up a failed notification of the latest release[\s\S]*if: github\.event_name == 'schedule'[\s\S]*RELEASE_CATCH_UP: 'true'/);
+  assert.match(workflow, /Prune old releases and transient artifacts\n(?:\s*#.*\n)?\s*if: \$\{\{ !cancelled\(\) \}\}/,
+    'un échec de notification ne doit pas bloquer la purge quotidienne');
 });

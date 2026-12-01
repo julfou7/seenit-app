@@ -61,7 +61,18 @@ jobs:
           RELEASE_FAST_TERRAIN: ${{ github.event.client_payload.fast_terrain || inputs.fast_terrain || false }}
           RELEASE_WAIT_FOR_COMPLETION: 'true'
 
+      - name: Catch up a failed notification of the latest release
+        if: github.event_name == 'schedule'
+        run: node scripts/notify-release-update.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_NOTIFICATION_ENDPOINT: https://seenit.ai.studio/api/releases/notify
+          RELEASE_REPOSITORY: ${{ github.repository }}
+          RELEASE_CATCH_UP: 'true'
+
       - name: Prune old releases and transient artifacts
+        # #1081 : la purge reste indépendante d'un échec de notification ou de rattrapage ; le job garde le statut d'échec.
+        if: ${{ !cancelled() }}
         run: node scripts/prune-github-storage.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

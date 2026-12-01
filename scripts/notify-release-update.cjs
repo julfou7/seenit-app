@@ -3,7 +3,16 @@ const repository = (process.env.RELEASE_REPOSITORY || '').trim();
 const runId = Number(process.env.RELEASE_RUN_ID || '');
 const headSha = (process.env.RELEASE_HEAD_SHA || '').trim();
 const fastTerrain = String(process.env.RELEASE_FAST_TERRAIN || '').trim().toLowerCase() === 'true';
-const maxAttempts = 3;
+/**
+ * #1081 : la vérification GitHub du backend peut échouer quelques instants juste après la publication
+ * (502 `github_verification_failed` le 16/11 et le 23/11). Trois essais en 15 s ne couvraient pas ce
+ * passage et la release restait non notifiée. Les essais s'étalent donc sur un peu plus de trois minutes,
+ * et le passage quotidien rattrape une release dont la notification a échoué (voir `catchUpFailedNotification`).
+ */
+const retryDelaysMs = Object.freeze([5_000, 15_000, 30_000, 60_000, 90_000]);
+const maxAttempts = retryDelaysMs.length + 1;
+const FAILED_NOTIFICATION_HEADING = 'notification en échec';
+const MAX_CHECKPOINT_PAGES = 10;
 const runPollLimit = 30;
 const runPollDelayMs = 2_000;
 const CONTROL_ISSUE = 102;
@@ -152,7 +161,12 @@ function buildFinalReleaseSummary({
   ].join('\n');
 }
 
-async function upsertFinalReleaseSummary({ request = githubRequest, body, sourceRunId = runId } = {}) {
+async function upsertFinalReleaseSummary({ request = githubRequest, body, sourceRunId = runId, existingCommentId = null } = {}) {
+  // #1081 : le rattrapage connaît déjà le checkpoint (parfois au-delà de la première page de #102) ; il le
+  // met à jour en place au lieu d'en créer un doublon à chaque passage quotidien.
+  if (existingCommentId) {
+    return request(`/issues/comments/${existingCommentId}`, { method: 'PATCH', body: { body } });
+  }
   const marker = `<!-- seenit-release-summary:${sourceRunId} -->`;
   const comments = await request(`/issues/${CONTROL_ISSUE}/comments?per_page=100`);
   const existing = (Array.isArray(comments) ? comments : []).find(comment => String(comment?.body || '').includes(marker));
@@ -162,7 +176,7 @@ async function upsertFinalReleaseSummary({ request = githubRequest, body, source
   return request(`/issues/${CONTROL_ISSUE}/comments`, { method: 'POST', body: { body } });
 }
 
-async function postAttempt() {
+async function postAttempt({ sourceRunId = runId, sourceHeadSha = headSha } = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20_000);
   try {
@@ -173,7 +187,7 @@ async function postAttempt() {
         Accept: 'application/json',
         'User-Agent': 'SeenIt-Release-Workflow'
       },
-      body: JSON.stringify({ repository, runId, headSha }),
+      body: JSON.stringify({ repository, runId: sourceRunId, headSha: sourceHeadSha }),
       signal: controller.signal
     });
   } finally {
@@ -181,13 +195,19 @@ async function postAttempt() {
   }
 }
 
-async function notifyAndroidRelease() {
+async function notifyAndroidRelease({
+  post = postAttempt,
+  sleepImpl = sleep,
+  delaysMs = retryDelaysMs,
+  log = message => console.log(message)
+} = {}) {
+  const attempts = delaysMs.length + 1;
   let lastError = null;
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      const response = await postAttempt();
+      const response = await post();
       if (response.status === 204) {
-        console.log('Aucune release APK officielle ne correspond à ce run ; aucune alerte envoyée.');
+        log('Aucune release APK officielle ne correspond à ce run ; aucune alerte envoyée.');
         return { status: 'none', sent: 0, alreadySent: 0, invalid: 0 };
       }
 
@@ -202,7 +222,7 @@ async function notifyAndroidRelease() {
           alreadySent: Number(body.alreadySent || 0),
           invalid: Number(body.invalid || 0)
         };
-        console.log(
+        log(
           `Alerte APK v${result.version || '?'}: ${result.sent} envoyée(s), ` +
           `${result.alreadySent} déjà traitée(s), ${result.invalid} token(s) invalide(s).`
         );
@@ -211,48 +231,114 @@ async function notifyAndroidRelease() {
 
       const retryable = response.status === 429 || response.status >= 500;
       lastError = new Error(`Backend de notification refusé (${response.status}, ${String(body.error || 'unknown')})`);
-      if (!retryable || attempt === maxAttempts) throw lastError;
+      if (!retryable) {
+        lastError.permanent = true;
+        throw lastError;
+      }
     } catch (error) {
       lastError = error;
-      if (attempt === maxAttempts) throw error;
+      if (error?.permanent || attempt === attempts) throw error;
     }
-    await sleep(attempt * 5_000);
+    await sleepImpl(delaysMs[attempt - 1]);
   }
   throw lastError || new Error('Échec de notification Android');
 }
 
+/**
+ * #1081 : rattrapage quotidien. Si le checkpoint #102 de la dernière release officielle dit que sa
+ * notification a échoué, la notification est rejouée pour ce run. Le backend reste seul juge (il ne
+ * notifie que `releases/latest`, avec la preuve du run) et ne renvoie rien aux installations déjà
+ * prévenues : rejouer est donc sans risque de doublon.
+ */
+async function findFailedLatestNotification({ request = githubRequest } = {}) {
+  const release = await request('/releases/latest');
+  const releaseSha = String(release?.target_commitish || '');
+  if (!/^[0-9a-f]{40}$/i.test(releaseSha) || !release?.published_at) return null;
+  // `since` filtre sur la date de mise à jour : d'anciens commentaires édités peuvent remplir plusieurs pages,
+  // donc toutes les pages (bornées) sont lues avant de conclure qu'aucun checkpoint n'est en échec.
+  const comments = [];
+  for (let page = 1; page <= MAX_CHECKPOINT_PAGES; page += 1) {
+    const batch = await request(
+      `/issues/${CONTROL_ISSUE}/comments?per_page=100&page=${page}&since=${encodeURIComponent(release.published_at)}`
+    );
+    const items = Array.isArray(batch) ? batch : [];
+    comments.push(...items);
+    if (items.length < 100) break;
+  }
+  for (const comment of comments.slice().reverse()) {
+    const body = String(comment?.body || '');
+    const marker = /<!-- seenit-release-summary:(\d+) -->/.exec(body);
+    if (!marker || !body.includes(`SHA main : \`${releaseSha}\``)) continue;
+    if (!body.includes(FAILED_NOTIFICATION_HEADING)) return null;
+    return {
+      release,
+      runId: Number(marker[1]),
+      headSha: releaseSha,
+      fastTerrain: body.includes('terrain rapide'),
+      commentId: comment?.id ?? null
+    };
+  }
+  return null;
+}
+
+async function notifyAndCheckpoint({ release, sourceRunId, sourceHeadSha, isFastTerrain, checkpointCommentId = null }) {
+  let notification = null;
+  let notificationError = null;
+  try {
+    notification = await notifyAndroidRelease({ post: () => postAttempt({ sourceRunId, sourceHeadSha }) });
+  } catch (error) {
+    notificationError = error;
+  }
+  const summary = buildFinalReleaseSummary({
+    release,
+    sourceRunId,
+    sourceHeadSha,
+    notification,
+    notificationError,
+    fastTerrain: isFastTerrain
+  });
+  await upsertFinalReleaseSummary({ body: summary, sourceRunId, existingCommentId: checkpointCommentId });
+  if (notificationError) throw notificationError;
+}
+
+async function catchUpFailedNotification() {
+  if (repository !== 'julfou7/seenit-app') throw new Error('Dépôt de release non canonique');
+  const pending = await findFailedLatestNotification();
+  if (!pending) {
+    console.log('Rattrapage : la dernière release n’a pas de notification en échec.');
+    return;
+  }
+  console.log(`Rattrapage : nouvelle notification de v${String(pending.release.tag_name || '?').replace(/^v/, '')}.`);
+  await notifyAndCheckpoint({
+    release: pending.release,
+    sourceRunId: pending.runId,
+    sourceHeadSha: pending.headSha,
+    isFastTerrain: pending.fastTerrain,
+    checkpointCommentId: pending.commentId
+  });
+}
+
 async function main() {
+  if (process.env.RELEASE_CATCH_UP === 'true') {
+    await catchUpFailedNotification();
+    return;
+  }
   validateInputs();
   if (process.env.RELEASE_WAIT_FOR_COMPLETION === 'true') await waitForSuccessfulSourceRun();
 
   const release = await findOfficialReleaseForHead();
-  let notification = null;
-  let notificationError = null;
-  try {
-    notification = await notifyAndroidRelease();
-  } catch (error) {
-    notificationError = error;
-  }
-
-  const summary = buildFinalReleaseSummary({
-    release,
-    sourceRunId: runId,
-    sourceHeadSha: headSha,
-    notification,
-    notificationError,
-    fastTerrain
-  });
-  await upsertFinalReleaseSummary({ body: summary });
-
-  if (notificationError) throw notificationError;
+  await notifyAndCheckpoint({ release, sourceRunId: runId, sourceHeadSha: headSha, isFastTerrain: fastTerrain });
 }
 
 module.exports = {
   CONTROL_ISSUE,
   buildFinalReleaseSummary,
+  findFailedLatestNotification,
   findOfficialReleaseForHead,
   getReleaseAssetEvidence,
   maxAttempts,
+  notifyAndroidRelease,
+  retryDelaysMs,
   runPollDelayMs,
   runPollLimit,
   sanitizeFailure,
