@@ -161,7 +161,12 @@ function buildFinalReleaseSummary({
   ].join('\n');
 }
 
-async function upsertFinalReleaseSummary({ request = githubRequest, body, sourceRunId = runId } = {}) {
+async function upsertFinalReleaseSummary({ request = githubRequest, body, sourceRunId = runId, existingCommentId = null } = {}) {
+  // #1081 : le rattrapage connaît déjà le checkpoint (parfois au-delà de la première page de #102) ; il le
+  // met à jour en place au lieu d'en créer un doublon à chaque passage quotidien.
+  if (existingCommentId) {
+    return request(`/issues/comments/${existingCommentId}`, { method: 'PATCH', body: { body } });
+  }
   const marker = `<!-- seenit-release-summary:${sourceRunId} -->`;
   const comments = await request(`/issues/${CONTROL_ISSUE}/comments?per_page=100`);
   const existing = (Array.isArray(comments) ? comments : []).find(comment => String(comment?.body || '').includes(marker));
@@ -265,12 +270,18 @@ async function findFailedLatestNotification({ request = githubRequest } = {}) {
     const marker = /<!-- seenit-release-summary:(\d+) -->/.exec(body);
     if (!marker || !body.includes(`SHA main : \`${releaseSha}\``)) continue;
     if (!body.includes(FAILED_NOTIFICATION_HEADING)) return null;
-    return { release, runId: Number(marker[1]), headSha: releaseSha, fastTerrain: body.includes('terrain rapide') };
+    return {
+      release,
+      runId: Number(marker[1]),
+      headSha: releaseSha,
+      fastTerrain: body.includes('terrain rapide'),
+      commentId: comment?.id ?? null
+    };
   }
   return null;
 }
 
-async function notifyAndCheckpoint({ release, sourceRunId, sourceHeadSha, isFastTerrain }) {
+async function notifyAndCheckpoint({ release, sourceRunId, sourceHeadSha, isFastTerrain, checkpointCommentId = null }) {
   let notification = null;
   let notificationError = null;
   try {
@@ -286,7 +297,7 @@ async function notifyAndCheckpoint({ release, sourceRunId, sourceHeadSha, isFast
     notificationError,
     fastTerrain: isFastTerrain
   });
-  await upsertFinalReleaseSummary({ body: summary, sourceRunId });
+  await upsertFinalReleaseSummary({ body: summary, sourceRunId, existingCommentId: checkpointCommentId });
   if (notificationError) throw notificationError;
 }
 
@@ -302,7 +313,8 @@ async function catchUpFailedNotification() {
     release: pending.release,
     sourceRunId: pending.runId,
     sourceHeadSha: pending.headSha,
-    isFastTerrain: pending.fastTerrain
+    isFastTerrain: pending.fastTerrain,
+    checkpointCommentId: pending.commentId
   });
 }
 

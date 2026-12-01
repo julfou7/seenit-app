@@ -153,7 +153,13 @@ const notifyModule = require('../scripts/notify-release-update.cjs') as {
   }) => Promise<{ status: string; sent: number }>;
   findFailedLatestNotification: (options: {
     request: (path: string) => Promise<unknown>;
-  }) => Promise<{ runId: number; headSha: string } | null>;
+  }) => Promise<{ runId: number; headSha: string; commentId: number | null } | null>;
+  upsertFinalReleaseSummary: (options: {
+    request: (path: string, options?: { method?: string }) => Promise<unknown>;
+    body: string;
+    sourceRunId: number;
+    existingCommentId: number;
+  }) => Promise<unknown>;
 };
 
 function notifyResponse(status: number, body: Record<string, unknown>): NotifyResponse {
@@ -198,7 +204,7 @@ test('issue #1081 le passage quotidien rattrape seulement la dernière release d
     '',
     `- SHA main : \`${sha}\``,
   ].join('\n');
-  const requestWith = (comments: Array<{ body: string }>) => async (path: string) => {
+  const requestWith = (comments: Array<{ id?: number; body: string }>) => async (path: string) => {
     if (path === '/releases/latest') return release;
     assert.match(path, /^\/issues\/102\/comments\?per_page=100&page=1&since=/);
     return comments;
@@ -223,10 +229,20 @@ test('issue #1081 le passage quotidien rattrape seulement la dernière release d
     request: async (path: string) => {
       if (path === '/releases/latest') return release;
       const page = Number(/[?&]page=(\d+)/.exec(path)?.[1]);
-      return page === 1 ? filler : page === 2 ? [{ body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') }] : [];
+      return page === 1 ? filler : page === 2 ? [{ id: 777, body: summary('### ⚠️ Release v1.4.352 publiée — notification en échec') }] : [];
     },
   });
   assert.equal(paged?.runId, 45224466085, 'un checkpoint sur la deuxième page doit être trouvé');
+  assert.equal(paged?.commentId, 777);
+
+  const writes: Array<{ path: string; method?: string }> = [];
+  await notifyModule.upsertFinalReleaseSummary({
+    request: async (path: string, options?: { method?: string }) => { writes.push({ path, method: options?.method }); return {}; },
+    body: 'checkpoint',
+    sourceRunId: 45224466085,
+    existingCommentId: 777,
+  });
+  assert.deepEqual(writes, [{ path: '/issues/comments/777', method: 'PATCH' }], 'le checkpoint retrouvé est mis à jour, pas dupliqué');
   assert.match(workflow, /Catch up a failed notification of the latest release[\s\S]*if: github\.event_name == 'schedule'[\s\S]*RELEASE_CATCH_UP: 'true'/);
   assert.match(workflow, /Prune old releases and transient artifacts\n(?:\s*#.*\n)?\s*if: \$\{\{ !cancelled\(\) \}\}/,
     'un échec de notification ne doit pas bloquer la purge quotidienne');
