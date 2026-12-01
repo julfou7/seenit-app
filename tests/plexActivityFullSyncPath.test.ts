@@ -162,9 +162,12 @@ async function runClientSync(history: PlexNormalizedHistoryItem[], shows: Show[]
   };
   const module = { exports: {} as { performPlexSync: (options: { delta: boolean; silent: boolean; ignoreCooldown: boolean }) => Promise<{ success: boolean; error?: string }> } };
   const memory = new Map<string, string>();
-  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, console, performance,
+  // Horloge qui dépasse toujours le budget de frame : chaque boucle cède le fil, comme sur une CI lente, sans dépendre du temps réel.
+  const clock = { now: (() => { let t = 0; return () => (t += 10); })() };
+  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, console, performance: clock,
     localStorage: { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => { memory.set(key, value); }, removeItem: (key: string) => { memory.delete(key); } },
-    setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: (callback: () => void) => { callback(); return 0; }
+    // Un délai nul (cession de frame, yieldToFrame) s'exécute ; les délais d'affichage (effacement du statut) sont ignorés.
+    setTimeout: (callback: () => void, delay?: number) => (delay ? 0 : setTimeout(callback, 0)), clearTimeout() {}, requestAnimationFrame: (callback: () => void) => { callback(); return 0; }
   }));
   const result = await module.exports.performPlexSync({ delta: false, silent: true, ignoreCooldown: true });
   return { result, ports };
