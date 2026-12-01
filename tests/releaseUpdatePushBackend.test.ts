@@ -288,3 +288,20 @@ test('#478 la sonde de déploiement (dépôt absent) ne compte pas comme un éch
   assert.equal(isReleaseUpdatePushFailure(200, undefined), false);
   assert.match(readFileSync('server.ts', 'utf8'), /else if \(isReleaseUpdatePushFailure\(result\.status, body\.error\)\) \{\s*emitOperationalEvent\(\{\s*code: 'RELEASE_UPDATE_PUSH_FAILED'/);
 });
+
+test('issue #1081 le code d’échec de vérification GitHub porte le statut amont', async () => {
+  const githubFetch = makeGithubFetch();
+  const missingTagFetch: typeof githubFetch = async input => {
+    if (String(input).includes('/git/ref/tags/')) return new Response('{}', { status: 404 });
+    return githubFetch(input);
+  };
+  await assert.rejects(
+    verifyOfficialReleaseNotification(
+      { repository: 'julfou7/seenit-app', runId: RUN_ID, headSha: HEAD_SHA },
+      { fetchImpl: missingTagFetch }
+    ),
+    (error: unknown) => error instanceof ReleaseNotificationSourceError
+      && error.status === 502
+      && error.code === 'github_verification_failed_404'
+  );
+});

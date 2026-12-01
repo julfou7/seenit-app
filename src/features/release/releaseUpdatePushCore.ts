@@ -111,9 +111,14 @@ async function fetchGithubJson<T>(
     throw new ReleaseNotificationSourceError(502, 'github_unavailable', 'GitHub est indisponible pour la vérification');
   }
   if (!response.ok) {
+    // #1081 : le statut GitHub fait partie du code stable (`github_verification_failed_404`, `_403`, `_502`…)
+    // pour que l'alerte d'audit dise quelle preuve manque, sans exporter l'URL ni le corps de la réponse.
+    const upstreamStatus = Number.isSafeInteger(response.status) && response.status >= 100 && response.status <= 599
+      ? response.status
+      : 'unknown';
     throw new ReleaseNotificationSourceError(
       502,
-      'github_verification_failed',
+      `github_verification_failed_${upstreamStatus}`,
       `GitHub a refusé une preuve de release (${response.status})`
     );
   }
