@@ -25,6 +25,8 @@ test('une autre panne n’est pas attribuée à qBittorrent', () => {
 test('l’écran Téléchargements lit la même sonde que Moi > Connexions', () => {
   const screen = readFileSync('src/screens/DownloadsScreenCore.tsx', 'utf8');
   assert.match(screen, /useIntegrationHealth\(config\)/);
-  assert.match(screen, /qBittorrent injoignable · ouvre-le sur ton PC/);
+  assert.match(screen, /Ouvre qBittorrent sur ton PC, puis relance la recherche\./);
   assert.match(screen, /qbittorrentUnreachable=\{qbittorrentUnreachable\}/);
+  // Retour du 01/12 : la météo complète des services, pas seulement qBittorrent, sans passer par le profil.
+  assert.match(screen, /className="downloads-health" aria-label="État des services"/);
 });
