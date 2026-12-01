@@ -31,7 +31,14 @@ export function isWatchedWaitingRequest(item: Pick<LiveDownloadItem, 'status' | 
   return downloadGroup(item) === 'waiting' && item.availability?.reason === 'no_release' && item.availability.automatic === true;
 }
 
-export function downloadProblem(message: string): { title: string; hint: string } {
+/** Retour terrain du 01/12 : la recherche échoue en « Erreur HTTP 500 » quand qBittorrent est fermé sur le PC. */
+export const QBITTORRENT_UNREACHABLE = 'qBittorrent injoignable';
+export const QBITTORRENT_UNREACHABLE_HINT = 'qBittorrent ne répond pas : ouvre-le sur ton PC (ou vérifie sa configuration), puis relance la recherche.';
+const SEARCH_FAILURE = /^Recherche impossible|HTTP 5\d\d/i;
+
+export function downloadProblem(message: string, context: { qbittorrentUnreachable?: boolean } = {}): { title: string; hint: string } {
+  // Le test de connexion de Moi > Connexions sait déjà que qBittorrent ne répond pas : on le dit plutôt qu'une erreur brute.
+  if (context.qbittorrentUnreachable && SEARCH_FAILURE.test(message)) return { title: QBITTORRENT_UNREACHABLE, hint: QBITTORRENT_UNREACHABLE_HINT };
   // Retour terrain du 16/11 : refus du tracker (ratio insuffisant…) lu dans qBittorrent.
   if (/^Bloqué par le tracker/.test(message)) return { title: message.replace(/\.$/, ''), hint: trackerRefusalHint(message) };
   // #1077 : transfert sans aucune source depuis longtemps.
