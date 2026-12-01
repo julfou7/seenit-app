@@ -56,6 +56,9 @@ test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par ann�
   assert.equal(inCinemaWindow('2026-09-01', '2026-12-01'), false, 'au-delà de 75 jours');
   assert.equal(inCinemaWindow('2026-12-05', '2026-12-01'), false, 'pas encore sorti : reste dans À venir');
   assert.equal(inCinemaWindow(undefined, '2026-12-01'), false);
+  // Revue #1119 : une sortie française tardive (sortie mondiale en juin) reste sondée sur 18 mois.
+  assert.equal(inCinemaWindow('2026-06-01', '2026-12-01', 548), true);
+  assert.match(profile, /inCinemaWindow\(credit\.release_date, today, CINEMA_PROBE_DAYS\)/);
   assert.match(profile, /className="actor-timeline"/);
   assert.match(profile, /const counted = \(credit: ActorCredit\) => !isSecondaryActorCredit\(credit\) \|\| seenKeys\.has\(actorCreditKey\(credit\)\)/);
   // Revue #1118 : une émission à venir reste accessible dans « Bientôt » quand « Docs et émissions » est actif.

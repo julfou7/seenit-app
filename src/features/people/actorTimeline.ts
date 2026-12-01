@@ -95,7 +95,7 @@ export function groupActorTimeline(sorted: readonly ActorCredit[]): ActorTimelin
   return years;
 }
 
-/** Fenêtre où un film peut encore être à l'affiche (75 jours, comme Explorer) ; la preuve reste TMDB release_dates FR. */
+/** Sortie générique TMDB dans les `days` derniers jours ; la preuve d'affiche reste TMDB release_dates FR (isMovieAtCinema). */
 export function inCinemaWindow(releaseDate: string | undefined, today: string, days = 75): boolean {
   if (!releaseDate || !/^\d{4}-\d{2}-\d{2}/.test(releaseDate) || releaseDate > today) return false;
   const start = new Date(`${today}T12:00:00Z`);

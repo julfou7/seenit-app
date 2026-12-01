@@ -742,7 +742,7 @@ n'est rouverte que par une nouvelle décision produit explicite.
     v1.4.357 (`USR-2026-12-01-002`), plus rien au-dessus de la frise que l'en-tête (« N vus sur M » sous le nom)
     et « Incontournables » : l'anneau, « À voir avec… », « Vus ensemble » et la section « Bientôt » sont retirés ;
     la frise s'ouvre sur « À venir » (pointillés, J-xx, cloche), le jalon « Aujourd'hui » puis « Au cinéma » (preuve
-    TMDB `release_dates` FR via `isMovieAtCinema`, fenêtre de 75 jours) avant les années ;
+    TMDB `release_dates` FR via `isMovieAtCinema`, sondée pour les films sortis depuis 18 mois) avant les années ;
   - le squelette de chargement reprend le gabarit des nouvelles fiches (même hero, mêmes cartes).
   Retours terrain v1.4.251 (04/11/2026, #857) :
   - la rangée note TMDB, âge et **Bande-annonce** passe au-dessus du bouton principal, au-dessus de

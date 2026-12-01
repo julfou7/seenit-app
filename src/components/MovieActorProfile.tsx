@@ -46,6 +46,8 @@ function Biography({ text }: { text: string }) {
 
 /** #958 : la frise se déplie par lots de douze titres ; six incontournables au plus. */
 const TIMELINE_STEP = 12, NOTABLE_MAX = 6;
+/** Films sondés pour « Au cinéma » : sortis depuis 18 mois au plus, douze au maximum. */
+const CINEMA_PROBE_DAYS = 548, CINEMA_PROBE_MAX = 12;
 
 const BLANK_ORIGIN = { id: '', userId: '', tmdbId: 0, title: '', mediaType: 'movie', status: 'plan_to_watch', seenEpisodes: [], episodeRecords: {}, isArchived: false, createdAt: 0, updatedAt: 0 } as unknown as Show;
 
@@ -112,7 +114,9 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
   const gridHasSeen = pool.some(credit => seenKeys.has(actorCreditKey(credit)));
   const timeline = sortActorTimeline(pool.filter(credit => (!bothTypes || filter === 'all' || credit.media_type === filter) && (!onlyUnseen || !seenKeys.has(actorCreditKey(credit)))));
   // Retour v1.4.357 : un film encore à l'affiche en France (preuve TMDB release_dates, jamais la seule date) a son jalon.
-  const cinemaCandidates = released.filter(credit => credit.media_type === 'movie' && inCinemaWindow(credit.release_date, today));
+  // Revue #1119 : la date TMDB du crédit est souvent la sortie mondiale ; la sortie française peut venir des mois plus
+  // tard. On sonde donc les preuves FR des films sortis depuis 18 mois (au plus douze, les plus récents).
+  const cinemaCandidates = sortActorTimeline(released.filter(credit => credit.media_type === 'movie' && inCinemaWindow(credit.release_date, today, CINEMA_PROBE_DAYS))).slice(0, CINEMA_PROBE_MAX);
   const cinemaProbe = cinemaCandidates.map(actorCreditKey).join(',');
   useEffect(() => {
     let current = true;
