@@ -2594,6 +2594,7 @@
       "id": "SEENIT-UPDATE-005",
       "title": "Historique complet des releases officielles dans les réglages",
       "targets": [
+        "backend",
         "pwa",
         "apk"
       ],
@@ -2605,6 +2606,10 @@
         {
           "file": "tests/updateReleasePolicy.test.ts",
           "contains": "SEENIT-UPDATE-005 conserve les pages d'historique valides en cas de panne tardive"
+        },
+        {
+          "file": "tests/updateReleasePolicy.test.ts",
+          "contains": "SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert l’historique des releases"
         },
         {
           "file": "tests/updateReleasePolicy.test.ts",

@@ -224,6 +224,22 @@ export function selectSeenItCompleteReleaseHistory(payloads: unknown[]): SeenItR
   );
 }
 
+/**
+ * Dépôt privé (01/12/2026) : la liste publique des releases répond 404 sans jeton. Une page refusée
+ * par GitHub est redemandée au backend SeenIt (`/api/update/releases?page=N`), qui la lit avec son
+ * `GITHUB_PAT` sans jamais exposer le jeton au client.
+ */
+async function fetchReleasesPage(fetchImpl: typeof fetch, page: number): Promise<Response> {
+  const init = { headers: { Accept: 'application/vnd.github.v3+json' } };
+  try {
+    const direct = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, init);
+    if (direct.ok) return direct;
+  } catch {
+    // Le backend prend le relais.
+  }
+  return fetchImpl(resolveSeenItApiUrl(`/api/update/releases?page=${page}`), init);
+}
+
 export async function resolveSeenItReleaseHistory(
   installedVersion: string,
   targetRelease: SeenItReleaseInfo,
@@ -236,9 +252,7 @@ export async function resolveSeenItReleaseHistory(
 
   try {
     for (let page = 1; page <= maxPages; page += 1) {
-      const response = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, {
-        headers: { Accept: 'application/vnd.github.v3+json' }
-      });
+      const response = await fetchReleasesPage(fetchImpl, page);
       const contentType = response.headers.get('content-type') || '';
       if (!response.ok || !contentType.includes('application/json')) return fallback;
 
@@ -273,9 +287,7 @@ export async function resolveSeenItCompleteReleaseHistory(
 
   try {
     for (let page = 1; page <= maxPages; page += 1) {
-      const response = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, {
-        headers: { Accept: 'application/vnd.github.v3+json' }
-      });
+      const response = await fetchReleasesPage(fetchImpl, page);
       const contentType = response.headers.get('content-type') || '';
       if (!response.ok || !contentType.includes('application/json')) break;
 

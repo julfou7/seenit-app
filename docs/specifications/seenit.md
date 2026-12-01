@@ -1518,6 +1518,8 @@ pour le cache des sagas et univers.
   APK restent affichées, mais seule une release avec son APK canonique vérifié est installable. Les versions sont présentées
   de la plus récente à la plus ancienne par pagination bornée. Une page distante indisponible conserve les
   entrées officielles déjà chargées ou, à défaut, la dernière release connue ; elle ne bloque pas l'écran.
+  Le dépôt étant privé depuis le 01/12/2026, une page refusée par GitHub est redemandée au backend
+  (`/api/update/releases?page=N`, pages 1 à 10), qui la lit avec son `GITHUB_PAT` sans l'exposer.
 - **SEENIT-UPDATE-006** — Une mise à jour APK ne peut pas conserver l'ancienne Activity pendant le
   remplacement du package : Android peut arrêter le processus de la version installée. SeenIt utilise donc
   un handoff natif `PackageInstaller.Session` initié par l'utilisateur. Le callback d'installation est un

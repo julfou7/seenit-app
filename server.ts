@@ -2660,6 +2660,35 @@ async function startServer() {
     }
   });
 
+  // Dépôt privé (01/12/2026) : l'historique des releases (Nouveautés) n'est plus lisible sans jeton.
+  app.get('/api/update/releases', rateLimit('update-releases', 60, 60_000), async (req, res) => {
+    const page = Number(req.query.page || 1);
+    if (!Number.isSafeInteger(page) || page < 1 || page > 10) {
+      return res.status(400).json({ error: 'invalid_page' });
+    }
+    try {
+      const token = process.env.GITHUB_PAT || '';
+      const response = await fetch(`https://api.github.com/repos/julfou7/seenit-app/releases?per_page=100&page=${page}`, {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'SeenIt-Backend',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        }
+      });
+      if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.json(await response.json());
+    } catch (error: unknown) {
+      emitOperationalEvent({
+        code: 'UPDATE_CHECK_BACKEND_FAILED',
+        context: { errorCode: operationalErrorCode(error, 'RELEASE_HISTORY_FAILED') },
+        domain: 'release',
+        level: 'warn'
+      });
+      return res.status(502).json({ error: 'release_history_unavailable' });
+    }
+  });
+
   app.get('/api/update', async (req, res) => {
     try {
       const token = process.env.GITHUB_PAT || '';
