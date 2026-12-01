@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.358**
+Version applicative : **1.4.359**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -1503,7 +1503,8 @@ pour le cache des sagas et univers.
 - **SEENIT-UPDATE-003** — Une notification de nouvelle version n'est éligible qu'après la publication
   réussie et la vérification indépendante d'une release immuable sur le `main` officiel : dépôt exact
   `julfou7/seenit-app`, tag sémantique `vX.Y.Z`, asset exact `SeenIt-vX.Y.Z.apk` et empreinte
-  SHA-256 officielle. La première version cible uniquement les installations Android enregistrées et
+  SHA-256 officielle. Le fichier `.sha256` est lu par l'API d'asset GitHub avec le jeton du backend,
+  le dépôt étant privé. La première version cible uniquement les installations Android enregistrées et
   autorisées ; la PWA n'est pas destinataire afin d'éviter un doublon sur le même compte.
 - **SEENIT-UPDATE-004** — Dans l'APK, un appui sur une notification de nouvelle version revient sur
   l'accueil « À voir », ferme la fiche éventuellement ouverte, force le contrôle canonique puis ouvre
@@ -1517,6 +1518,11 @@ pour le cache des sagas et univers.
   APK restent affichées, mais seule une release avec son APK canonique vérifié est installable. Les versions sont présentées
   de la plus récente à la plus ancienne par pagination bornée. Une page distante indisponible conserve les
   entrées officielles déjà chargées ou, à défaut, la dernière release connue ; elle ne bloque pas l'écran.
+  Le dépôt étant privé depuis le 01/12/2026, une page refusée par GitHub est redemandée au backend
+  (`/api/update/releases?page=N`, pages 1 à 10), qui la lit avec son `GITHUB_PAT` sans l'exposer
+  et ne renvoie que les releases officielles publiées (ni brouillon ni pré-release), réduites aux champs
+  lus par l'application. L'en-tête `X-SeenIt-Releases-Page-Full` indique si la page GitHub d'origine
+  était pleine, pour que le filtrage n'interrompe pas la pagination.
 - **SEENIT-UPDATE-006** — Une mise à jour APK ne peut pas conserver l'ancienne Activity pendant le
   remplacement du package : Android peut arrêter le processus de la version installée. SeenIt utilise donc
   un handoff natif `PackageInstaller.Session` initié par l'utilisateur. Le callback d'installation est un
@@ -1538,8 +1544,15 @@ pour le cache des sagas et univers.
   route de secours, liée au nom exact du fichier, et seulement quand l'empreinte SHA-256 officielle est
   connue : le fichier reçu est vérifié avant le Package Installer et un écart bloque l'installation. Sans
   empreinte, pas de secours. Les deux routes en panne donnent un message clair (« GitHub ne répond pas pour
-  le moment… »), jamais l'erreur brute du plugin ; le lien « Ouvrir dans le navigateur » pointe vers la
-  route de secours.
+  le moment… »), jamais l'erreur brute du plugin.
+  Depuis le 01/12/2026, le dépôt `julfou7/seenit-app` est **privé** : les liens GitHub répondent 404 sans
+  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.ai.studio/api/update/apk/X.Y.Z`
+  puis le même chemin sur l'origine Cloud Run de secours, avant les deux liens GitHub ci-dessus. Le backend
+  n'accepte que la version exacte de `releases/latest`, lit l'asset `SeenIt-vX.Y.Z.apk` par l'API GitHub
+  authentifiée (`GITHUB_PAT`) et redirige vers l'URL signée éphémère `https://*.githubusercontent.com`
+  fournie par GitHub ; toute autre version répond 404 et le jeton n'est jamais exposé. L'empreinte
+  SHA-256 reste vérifiée avant le Package Installer. Le lien « Ouvrir dans le navigateur » pointe vers
+  ce lien backend.
 - Après téléchargement et vérification, l'ouverture réussie du Package Installer est un succès
   observable nommé « Installeur lancé » à 100 %. Elle ne doit jamais être rendue comme une erreur,
   même si Android conserve SeenIt visible derrière sa boîte de dialogue système.
@@ -2027,6 +2040,9 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   Ces diagnostics ne peuvent ni créer ni enrichir automatiquement une issue GitHub.
 - Les clés TMDB et TVDB restent exclusivement côté backend et sont injectées depuis Secret Manager.
   OMDb et `OMDB_API_KEY` ne font plus partie du runtime ni du déploiement SeenIt.
+- Depuis que le dépôt est privé (01/12/2026), `GITHUB_PAT` (jeton en lecture seule sur
+  `julfou7/seenit-app`) est lui aussi injecté par référence Secret Manager (`GITHUB_PAT`, version
+  `latest`) ; une valeur en clair héritée reste retirée. Le secret doit exister avant le déploiement.
 - La clé PKCS12 `seenit`, générée hors dépôt et matérialisée depuis GitHub Secrets, est l'unique clé
   de signature opérationnelle. Ses octets, son alias, son type et son certificat sont verrouillés par
   le contrat ; les mots de passe ne sont jamais stockés dans Git, la SPEC, les issues ou les logs.

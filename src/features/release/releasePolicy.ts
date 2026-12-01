@@ -1,4 +1,4 @@
-import { resolveSeenItApiUrl } from '../../lib/seenitApi.ts';
+import { resolveSeenItApiUrl, SEENIT_API_FALLBACK_ORIGIN, SEENIT_API_ORIGIN } from '../../lib/seenitApi.ts';
 
 export const SEENIT_GITHUB_REPOSITORY = 'julfou7/seenit-app';
 export const SEENIT_GITHUB_RELEASE_API = `https://api.github.com/repos/${SEENIT_GITHUB_REPOSITORY}/releases/latest`;
@@ -100,15 +100,27 @@ export function isTrustedSeenItApkFallbackUrl(input: unknown, version: string): 
 }
 
 /**
- * Liens à essayer, dans l'ordre : l'asset exact de la release, puis la route « latest » du même fichier.
- * La route de secours n'est proposée que si l'empreinte SHA-256 officielle est connue : le fichier reçu
- * est alors prouvé identique à l'asset publié avant toute installation (SEENIT-UPDATE-002).
+ * Dépôt GitHub privé (01/12/2026) : les liens `github.com/…/releases/download/…` répondent 404 sans
+ * jeton. Le backend SeenIt (`/api/update/apk/X.Y.Z`) résout avec son jeton l'URL signée de l'APK de
+ * la dernière release et y redirige. Lien absolu : l'APK n'a pas de backend en même origine.
+ */
+export function getBackendApkDownloadUrls(version: string): string[] {
+  if (!normalizeSemanticVersion(version)) return [];
+  const path = `/api/update/apk/${version}`;
+  return [`${SEENIT_API_ORIGIN}${path}`, `${SEENIT_API_FALLBACK_ORIGIN}${path}`];
+}
+
+/**
+ * Liens à essayer, dans l'ordre : le backend SeenIt (canonique puis secours Cloud Run), l'asset exact
+ * de la release, puis la route « latest » du même fichier. La route « latest » n'est proposée que si
+ * l'empreinte SHA-256 officielle est connue : le fichier reçu est alors prouvé identique à l'asset
+ * publié avant toute installation (SEENIT-UPDATE-002).
  */
 export function apkDownloadCandidates(release: Pick<SeenItReleaseInfo, 'version' | 'apkDownloadUrl' | 'apkSha256'>): string[] {
-  const candidates: string[] = [];
-  if (isTrustedSeenItApkUrl(release.apkDownloadUrl, release.version)) candidates.push(release.apkDownloadUrl);
+  if (!isTrustedSeenItApkUrl(release.apkDownloadUrl, release.version)) return [];
+  const candidates = [...getBackendApkDownloadUrls(release.version), release.apkDownloadUrl];
   const fallback = getLatestRouteApkUrl(release.version);
-  if (candidates.length && fallback && normalizeSha256Digest(release.apkSha256)) candidates.push(fallback);
+  if (fallback && normalizeSha256Digest(release.apkSha256)) candidates.push(fallback);
   return candidates;
 }
 
@@ -212,6 +224,35 @@ export function selectSeenItCompleteReleaseHistory(payloads: unknown[]): SeenItR
   );
 }
 
+/**
+ * Dépôt privé (01/12/2026) : la liste publique des releases répond 404 sans jeton. Une page refusée
+ * par GitHub est redemandée au backend SeenIt (`/api/update/releases?page=N`), qui la lit avec son
+ * `GITHUB_PAT` sans jamais exposer le jeton au client.
+ */
+async function fetchReleasesPage(fetchImpl: typeof fetch, page: number): Promise<Response> {
+  const init = { headers: { Accept: 'application/vnd.github.v3+json' } };
+  try {
+    const direct = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, init);
+    if (direct.ok) return direct;
+  } catch {
+    // Le backend prend le relais.
+  }
+  return fetchImpl(resolveSeenItApiUrl(`/api/update/releases?page=${page}`), init);
+}
+
+/**
+ * Le backend filtre les brouillons : une page filtrée peut compter moins de 100 entrées alors que
+ * d'autres pages existent. Il indique donc explicitement si la page GitHub d'origine était pleine.
+ */
+export const RELEASES_PAGE_FULL_HEADER = 'x-seenit-releases-page-full';
+
+function isLastReleasesPage(response: Response, payload: unknown[]): boolean {
+  const full = response.headers.get(RELEASES_PAGE_FULL_HEADER);
+  if (full === '1') return false;
+  if (full === '0') return true;
+  return payload.length < 100;
+}
+
 export async function resolveSeenItReleaseHistory(
   installedVersion: string,
   targetRelease: SeenItReleaseInfo,
@@ -224,9 +265,7 @@ export async function resolveSeenItReleaseHistory(
 
   try {
     for (let page = 1; page <= maxPages; page += 1) {
-      const response = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, {
-        headers: { Accept: 'application/vnd.github.v3+json' }
-      });
+      const response = await fetchReleasesPage(fetchImpl, page);
       const contentType = response.headers.get('content-type') || '';
       if (!response.ok || !contentType.includes('application/json')) return fallback;
 
@@ -239,7 +278,7 @@ export async function resolveSeenItReleaseHistory(
         const version = normalizeSemanticVersion((item as GitHubReleasePayload).tag_name);
         return Boolean(version && compareSemanticVersions(version, installedVersion) <= 0);
       });
-      if (reachedInstalledBoundary || payload.length < 100) {
+      if (reachedInstalledBoundary || isLastReleasesPage(response, payload)) {
         historyIsComplete = true;
         break;
       }
@@ -261,16 +300,14 @@ export async function resolveSeenItCompleteReleaseHistory(
 
   try {
     for (let page = 1; page <= maxPages; page += 1) {
-      const response = await fetchImpl(`${SEENIT_GITHUB_RELEASES_API}?per_page=100&page=${page}`, {
-        headers: { Accept: 'application/vnd.github.v3+json' }
-      });
+      const response = await fetchReleasesPage(fetchImpl, page);
       const contentType = response.headers.get('content-type') || '';
       if (!response.ok || !contentType.includes('application/json')) break;
 
       const payload = await response.json();
       if (!Array.isArray(payload)) break;
       collected.push(...payload);
-      if (payload.length < 100) break;
+      if (isLastReleasesPage(response, payload)) break;
     }
   } catch {
     // L'historique déjà validé reste consultable si une page tardive échoue.

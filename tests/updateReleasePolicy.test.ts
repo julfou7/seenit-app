@@ -107,7 +107,7 @@ test('SEENIT-UPDATE-004 retombe sur la cible si l’historique paginé échoue',
     2
   );
   assert.deepEqual(history.map(entry => entry.version), ['1.4.118']);
-  assert.equal(page, 2);
+  assert.equal(page, 3, 'la page 2 est demandée à GitHub puis au backend avant le repli');
 });
 
 test("SEENIT-UPDATE-005 trie tout l'historique officiel du plus récent au plus ancien", () => {
@@ -158,5 +158,38 @@ test("SEENIT-UPDATE-005 conserve les pages d'historique valides en cas de panne 
 
   const history = await resolveSeenItCompleteReleaseHistory(fetchImpl as typeof fetch, 3);
   assert.deepEqual(history.map(entry => entry.version), ['1.4.147', '1.4.146', '1.4.145']);
-  assert.equal(page, 2);
+  assert.equal(page, 3, 'la page 2 est demandée à GitHub puis au backend avant le repli');
+});
+
+test('SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert l’historique des releases', async () => {
+  const urls: string[] = [];
+  const fetchImpl = async (input: string) => {
+    urls.push(input);
+    if (input.startsWith('https://api.github.com/')) return new Response('not found', { status: 404 });
+    return Response.json([releasePayload('1.4.359'), releasePayload('1.4.358')]);
+  };
+  const history = await resolveSeenItCompleteReleaseHistory(fetchImpl as unknown as typeof fetch, 3);
+  assert.deepEqual(history.map(entry => entry.version), ['1.4.359', '1.4.358']);
+  assert.deepEqual(urls, [
+    'https://api.github.com/repos/julfou7/seenit-app/releases?per_page=100&page=1',
+    '/api/update/releases?page=1'
+  ]);
+});
+
+test('SEENIT-UPDATE-005 une page filtrée par le backend mais pleine côté GitHub n’arrête pas la pagination', async () => {
+  const urls: string[] = [];
+  const fetchImpl = async (input: string) => {
+    urls.push(input);
+    if (input.startsWith('https://api.github.com/')) return new Response('not found', { status: 404 });
+    if (input.endsWith('page=1')) {
+      // 99 releases officielles + 1 brouillon filtré : la page GitHub était pleine.
+      return Response.json(Array.from({ length: 99 }, (_, index) => releasePayload(`1.4.${300 - index}`)),
+        { headers: { 'x-seenit-releases-page-full': '1' } });
+    }
+    return Response.json([releasePayload('1.4.150')], { headers: { 'x-seenit-releases-page-full': '0' } });
+  };
+  const history = await resolveSeenItCompleteReleaseHistory(fetchImpl as unknown as typeof fetch, 3);
+  assert.ok(history.some(entry => entry.version === '1.4.150'), 'la page 2 est bien lue');
+  assert.ok(urls.includes('/api/update/releases?page=2'));
+  assert.ok(!urls.includes('/api/update/releases?page=3'), 'le backend signale la dernière page');
 });

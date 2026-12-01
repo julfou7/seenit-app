@@ -1,3 +1,5 @@
+import { githubAssetHeaders, officialReleaseAssetApiUrl } from './githubReleaseAssetDownload.ts';
+
 export const OFFICIAL_SEENIT_REPOSITORY = 'julfou7/seenit-app';
 export const OFFICIAL_RELEASE_WORKFLOW_PATH = '.github/workflows/build-apk.yml';
 export const APP_UPDATE_AVAILABLE_PUSH_TYPE = 'APP_UPDATE_AVAILABLE';
@@ -96,7 +98,7 @@ interface GithubWorkflowRun {
   path?: unknown; event?: unknown; head_branch?: unknown; head_sha?: unknown; status?: unknown; conclusion?: unknown;
   run_started_at?: unknown; created_at?: unknown; updated_at?: unknown;
 }
-interface GithubReleaseAsset { name?: unknown; browser_download_url?: unknown; digest?: unknown }
+interface GithubReleaseAsset { name?: unknown; url?: unknown; browser_download_url?: unknown; digest?: unknown }
 interface GithubRelease { tag_name?: unknown; draft?: unknown; prerelease?: unknown; published_at?: unknown; assets?: unknown }
 
 async function fetchGithubJson<T>(
@@ -175,17 +177,22 @@ function validateOfficialAssetUrl(rawUrl: unknown, tagName: string, fileName: st
 }
 
 async function fetchOfficialSha256(
-  url: string,
+  shaAsset: GithubReleaseAsset,
+  browserUrl: string,
   apkName: string,
-  fetchImpl: FetchLike
+  fetchImpl: FetchLike,
+  githubToken?: string
 ): Promise<string> {
+  // Dépôt privé (01/12/2026) : `browser_download_url` répond 404 sans jeton. L'API d'asset, avec le
+  // jeton du backend, reste lisible ; GitHub redirige vers une URL signée et `fetch` retire alors
+  // l'en-tête Authorization (redirection vers une autre origine).
+  const apiUrl = officialReleaseAssetApiUrl(shaAsset);
   let response: Response;
   try {
-    response = await fetchImpl(url, {
-      headers: {
-        Accept: 'text/plain',
-        'User-Agent': 'SeenIt-Release-Notifier'
-      }
+    response = await fetchImpl(apiUrl || browserUrl, {
+      headers: apiUrl
+        ? githubAssetHeaders(githubToken)
+        : { Accept: 'text/plain', 'User-Agent': 'SeenIt-Release-Notifier' }
     });
   } catch {
     throw new ReleaseNotificationSourceError(502, 'sha256_unavailable', 'Empreinte SHA-256 indisponible');
@@ -275,7 +282,7 @@ export async function verifyOfficialReleaseNotification(
   const shaAsset = shaAssets[0];
   validateOfficialAssetUrl(apkAsset.browser_download_url, tagName, apkName);
   const shaUrl = validateOfficialAssetUrl(shaAsset.browser_download_url, tagName, shaName);
-  const apkSha256 = await fetchOfficialSha256(shaUrl, apkName, fetchImpl);
+  const apkSha256 = await fetchOfficialSha256(shaAsset, shaUrl, apkName, fetchImpl, options.githubToken);
 
   const githubDigest = typeof apkAsset.digest === 'string' ? apkAsset.digest.trim().toLowerCase() : '';
   if (githubDigest && githubDigest !== `sha256:${apkSha256}`) {
