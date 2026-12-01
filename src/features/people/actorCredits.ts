@@ -12,6 +12,12 @@ export interface ActorCredit {
   release_date?: string;
   first_air_date?: string;
   popularity?: number;
+  /** #958 — champs TMDB bruts déjà présents dans le cache : genres, place au casting, épisodes et votes. */
+  genre_ids?: number[];
+  order?: number;
+  episode_count?: number;
+  vote_average?: number;
+  vote_count?: number;
 }
 const pending = new Map<string, Promise<ActorCredit[]>>();
 export async function loadActorCredits(uid: string, id: number): Promise<ActorCredit[]> {

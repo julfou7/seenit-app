@@ -20,10 +20,11 @@ test('SEENIT-UX-019 fiche acteur : barre de navigation visible, cartes et filtre
   assert.match(profile, /window\.addEventListener\('app-close-modals', close\)/);
   // Plus l'ancien glyphe Vu : la carte habituelle porte l'état Vu actuel.
   assert.doesNotMatch(profile, /SeenGlyph/);
-  assert.equal((profile.match(/<GridMediaCard media=\{toMedia\(credit\)\}/g) || []).length, 2);
+  // #958 : une seule fabrique de carte sert « Vus ensemble », les incontournables et la frise.
+  assert.equal((profile.match(/<GridMediaCard media=\{toMedia\(credit\)\}/g) || []).length, 1);
   // #1102 : aucun footer d'acteur n'est présenté sans action.
-  assert.equal((profile.match(/onAddClick=\{\(\) => \{ void add\(credit\); \}\}/g) || []).length, 2);
-  assert.equal((profile.match(/onToggleWatched=\{\(\) => \{ void toggleWatched\(credit\); \}\}/g) || []).length, 2);
+  assert.equal((profile.match(/onAddClick=\{\(\) => \{ void add\(credit\); \}\}/g) || []).length, 1);
+  assert.equal((profile.match(/onToggleWatched=\{\(\) => \{ void toggleWatched\(credit\); \}\}/g) || []).length, 1);
   assert.match(profile, /pendingCardAction\.current = actorCreditKey\(credit\)/);
   assert.match(profile, /show\.mediaType === credit\.media_type && Number\(show\.tmdbId\) === credit\.id/);
   // #1102, revue Codex : undo série + provenance SeenIt des films via la voie canonique.

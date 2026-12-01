@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.356",
+  "applicationVersion": "1.4.357",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -478,6 +478,10 @@
         {
           "file": "tests/actorProfileStyle.test.ts",
           "contains": "SEENIT-UX-019 fiche acteur : barre de navigation visible, cartes et filtres habituels"
+        },
+        {
+          "file": "tests/actorTimeline.test.ts",
+          "contains": "SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par année avec ses incontournables"
         },
         {
           "file": "tests/terrain282.test.ts",
