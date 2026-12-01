@@ -2039,6 +2039,9 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   Ces diagnostics ne peuvent ni créer ni enrichir automatiquement une issue GitHub.
 - Les clés TMDB et TVDB restent exclusivement côté backend et sont injectées depuis Secret Manager.
   OMDb et `OMDB_API_KEY` ne font plus partie du runtime ni du déploiement SeenIt.
+- Depuis que le dépôt est privé (01/12/2026), `GITHUB_PAT` (jeton en lecture seule sur
+  `julfou7/seenit-app`) est lui aussi injecté par référence Secret Manager (`GITHUB_PAT`, version
+  `latest`) ; une valeur en clair héritée reste retirée. Le secret doit exister avant le déploiement.
 - La clé PKCS12 `seenit`, générée hors dépôt et matérialisée depuis GitHub Secrets, est l'unique clé
   de signature opérationnelle. Ses octets, son alias, son type et son certificat sont verrouillés par
   le contrat ; les mots de passe ne sont jamais stockés dans Git, la SPEC, les issues ou les logs.
