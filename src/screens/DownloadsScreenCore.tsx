@@ -48,6 +48,7 @@ import {
 } from '../features/downloads/downloadLifecycle';
 import { sortDownloadsByAddedAt } from '../features/downloads/downloadPresentation';
 import { waitingRetryLaunch } from '../features/downloads/waitingRetry';
+import { useIntegrationHealth } from '../features/settings/integrationHealth';
 import { describeDisk, diskTone, fetchDiskStatus, lowImportDisk, useDiskStatus } from '../features/downloads/arrDiskStatus';
 import { canRetryImport, missingSpace, missingSpaceMessage, retryImport } from '../features/downloads/importRetry';
 import { arrSyncKey } from '../store/arrSyncStore';
@@ -80,6 +81,8 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
   const config = useDownloadConfigStore();
   const disks = useDiskStatus(config) || [];
   const lowDisks = disks.filter(disk => diskTone(disk) !== 'ok');
+  // Retour terrain du 01/12 : même sonde que Moi > Connexions, pour dire « qBittorrent injoignable » ici aussi.
+  const qbittorrentUnreachable = useIntegrationHealth(config).some(result => result.key === 'qbittorrent' && result.ok === false);
   // Retour terrain du 15/11 (E02 téléchargé, import bloqué faute de place sur D:) : un import en attente le dit, chiffre
   // réel — revue Codex #1063 : seulement le disque certain de sa destination (Sonarr ou Radarr), sinon rien.
   const importDiskNote = (mediaType: 'tv' | 'movie') => { const disk = lowImportDisk(disks, mediaType); return disk ? `disque ${disk.label} presque plein (${formatFreeSpace(disk.freeSpace)} libres)` : undefined; };
@@ -576,7 +579,7 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
             actions={[{ label: isActive ? 'Annuler' : 'Retirer', ariaLabel: `${isActive ? 'Annuler le téléchargement de' : 'Retirer'} ${item.movieTitle || item.seriesTitle || item.title}`, icon: <Trash2 size={18} />, tone: 'rose', onSelect: () => handleRemove(item) }]}
           >
             <DownloadItemCard item={item} onShowClick={onShowClick} onRemove={() => handleRemove(item)} onRetry={waitingRetryLaunch(item) ? () => void handleRetryFailed(item) : undefined} onTestIndexers={() => void handleTestIndexers(item)} testingIndexers={testingIndexers === item.mediaType} importDiskNote={importDiskNote(item.mediaType)}
-              onRetryImport={canRetryImport(item) ? () => void handleRetryImport(item) : undefined} retryingImport={retryingImport === item.id} />
+              onRetryImport={canRetryImport(item) ? () => void handleRetryImport(item) : undefined} retryingImport={retryingImport === item.id} qbittorrentUnreachable={qbittorrentUnreachable} />
           </ActionSwipeCard>
         );
       })}
@@ -603,6 +606,7 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
           </div>
           <p className="downloads-subtitle">{subtitle}</p>
           {/* Retour du 15/11 : disque de Sonarr/Radarr presque plein, relu à chaque ouverture de l'onglet. */}
+          {qbittorrentUnreachable && <p className="downloads-disk" data-tone="error" role="status">qBittorrent injoignable · ouvre-le sur ton PC</p>}
           {lowDisks.map(disk => <p key={disk.label} className="downloads-disk" data-tone={diskTone(disk)}>Disque {disk.label} · {describeDisk(disk)}</p>)}
         </header>}
 
