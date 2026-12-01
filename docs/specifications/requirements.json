@@ -2612,6 +2612,10 @@
           "contains": "SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert l’historique des releases"
         },
         {
+          "file": "tests/updateReleasePolicy.test.ts",
+          "contains": "SEENIT-UPDATE-005 une page filtrée par le backend mais pleine côté GitHub n’arrête pas la pagination"
+        },
+        {
           "file": "tests/privateRepoReleaseAssets.test.ts",
           "contains": "SEENIT-UPDATE-005 l’historique public du backend ne laisse sortir ni brouillon, ni pré-release, ni champ interne"
         },

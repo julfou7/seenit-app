@@ -1521,7 +1521,8 @@ pour le cache des sagas et univers.
   Le dépôt étant privé depuis le 01/12/2026, une page refusée par GitHub est redemandée au backend
   (`/api/update/releases?page=N`, pages 1 à 10), qui la lit avec son `GITHUB_PAT` sans l'exposer
   et ne renvoie que les releases officielles publiées (ni brouillon ni pré-release), réduites aux champs
-  lus par l'application.
+  lus par l'application. L'en-tête `X-SeenIt-Releases-Page-Full` indique si la page GitHub d'origine
+  était pleine, pour que le filtrage n'interrompe pas la pagination.
 - **SEENIT-UPDATE-006** — Une mise à jour APK ne peut pas conserver l'ancienne Activity pendant le
   remplacement du package : Android peut arrêter le processus de la version installée. SeenIt utilise donc
   un handoff natif `PackageInstaller.Session` initié par l'utilisateur. Le callback d'installation est un

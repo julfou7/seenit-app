@@ -175,3 +175,21 @@ test('SEENIT-UPDATE-005 dépôt privé : GitHub refuse la liste, le backend sert
     '/api/update/releases?page=1'
   ]);
 });
+
+test('SEENIT-UPDATE-005 une page filtrée par le backend mais pleine côté GitHub n’arrête pas la pagination', async () => {
+  const urls: string[] = [];
+  const fetchImpl = async (input: string) => {
+    urls.push(input);
+    if (input.startsWith('https://api.github.com/')) return new Response('not found', { status: 404 });
+    if (input.endsWith('page=1')) {
+      // 99 releases officielles + 1 brouillon filtré : la page GitHub était pleine.
+      return Response.json(Array.from({ length: 99 }, (_, index) => releasePayload(`1.4.${300 - index}`)),
+        { headers: { 'x-seenit-releases-page-full': '1' } });
+    }
+    return Response.json([releasePayload('1.4.150')], { headers: { 'x-seenit-releases-page-full': '0' } });
+  };
+  const history = await resolveSeenItCompleteReleaseHistory(fetchImpl as unknown as typeof fetch, 3);
+  assert.ok(history.some(entry => entry.version === '1.4.150'), 'la page 2 est bien lue');
+  assert.ok(urls.includes('/api/update/releases?page=2'));
+  assert.ok(!urls.includes('/api/update/releases?page=3'), 'le backend signale la dernière page');
+});

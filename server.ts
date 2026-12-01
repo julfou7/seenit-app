@@ -2677,7 +2677,11 @@ async function startServer() {
       });
       if (!response.ok) throw new Error(`GitHub API returned ${response.status}`);
       res.setHeader('Cache-Control', 'public, max-age=300');
-      return res.json(toPublicReleaseList(await response.json()));
+      const releases = await response.json();
+      // Le filtrage peut raccourcir la page : l'APK sait ainsi s'il reste une page suivante.
+      res.setHeader('Access-Control-Expose-Headers', 'X-SeenIt-Releases-Page-Full');
+      res.setHeader('X-SeenIt-Releases-Page-Full', Array.isArray(releases) && releases.length >= 100 ? '1' : '0');
+      return res.json(toPublicReleaseList(releases));
     } catch (error: unknown) {
       emitOperationalEvent({
         code: 'UPDATE_CHECK_BACKEND_FAILED',

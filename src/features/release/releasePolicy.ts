@@ -240,6 +240,19 @@ async function fetchReleasesPage(fetchImpl: typeof fetch, page: number): Promise
   return fetchImpl(resolveSeenItApiUrl(`/api/update/releases?page=${page}`), init);
 }
 
+/**
+ * Le backend filtre les brouillons : une page filtrée peut compter moins de 100 entrées alors que
+ * d'autres pages existent. Il indique donc explicitement si la page GitHub d'origine était pleine.
+ */
+export const RELEASES_PAGE_FULL_HEADER = 'x-seenit-releases-page-full';
+
+function isLastReleasesPage(response: Response, payload: unknown[]): boolean {
+  const full = response.headers.get(RELEASES_PAGE_FULL_HEADER);
+  if (full === '1') return false;
+  if (full === '0') return true;
+  return payload.length < 100;
+}
+
 export async function resolveSeenItReleaseHistory(
   installedVersion: string,
   targetRelease: SeenItReleaseInfo,
@@ -265,7 +278,7 @@ export async function resolveSeenItReleaseHistory(
         const version = normalizeSemanticVersion((item as GitHubReleasePayload).tag_name);
         return Boolean(version && compareSemanticVersions(version, installedVersion) <= 0);
       });
-      if (reachedInstalledBoundary || payload.length < 100) {
+      if (reachedInstalledBoundary || isLastReleasesPage(response, payload)) {
         historyIsComplete = true;
         break;
       }
@@ -294,7 +307,7 @@ export async function resolveSeenItCompleteReleaseHistory(
       const payload = await response.json();
       if (!Array.isArray(payload)) break;
       collected.push(...payload);
-      if (payload.length < 100) break;
+      if (isLastReleasesPage(response, payload)) break;
     }
   } catch {
     // L'historique déjà validé reste consultable si une page tardive échoue.
