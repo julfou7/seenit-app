@@ -49,6 +49,8 @@ test('SEENIT-UX-019 #958 la fiche acteur range sa filmographie en frise par ann�
   assert.doesNotMatch(profile, /<h3>Bientôt<\/h3>/);
   assert.match(profile, /className="actor-timeline__year is-future"/);
   assert.match(profile, /className="actor-timeline__now"/);
+  // Revue #1119 : « Afficher plus » focalise le premier titre révélé, sans compter les cartes « Au cinéma ».
+  assert.match(profile, /useRevealFocus<HTMLElement>\('\.actor-timeline__year:not\(\.is-cinema\) \.actor-profile__card'\)/);
   assert.match(profile, /isMovieAtCinema\(\{ \.\.\.result\.value, id: credit\.id, media_type: 'movie'/);
   assert.equal(inCinemaWindow('2026-11-12', '2026-12-01'), true);
   assert.equal(inCinemaWindow('2026-09-01', '2026-12-01'), false, 'au-delà de 75 jours');

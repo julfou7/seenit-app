@@ -68,7 +68,7 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     window.addEventListener('app-close-modals', close);
     return () => window.removeEventListener('app-close-modals', close);
   }, [onClose]);
-  const filmographyReveal = useRevealFocus<HTMLElement>('.actor-timeline .actor-profile__card');
+  const filmographyReveal = useRevealFocus<HTMLElement>('.actor-timeline__year:not(.is-cinema) .actor-profile__card');
   const scroll = useRef<HTMLDivElement>(null), leaving = useRef(false);
   useEffect(() => {
     let current = true;
