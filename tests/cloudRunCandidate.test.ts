@@ -272,7 +272,8 @@ test('SEENIT-SECURITY-003 retire les credentials historiques en clair sans suppr
   );
   const prepared = prepareCandidateService(leaked, baseOptions);
   assert.doesNotMatch(prepared, /legacy-exposed-pat|legacy-webhook|postgres:\/\/legacy/);
-  assert.doesNotMatch(prepared, /name: GITHUB_PAT/);
+  // Dépôt privé (01/12/2026) : le PAT en clair est retiré, puis réinjecté uniquement par Secret Manager.
+  assert.match(prepared, /- name: GITHUB_PAT\n {10}valueFrom:\n {12}secretKeyRef:\n {14}key: latest\n {14}name: GITHUB_PAT/);
   assert.doesNotMatch(prepared, /name: WEBHOOK_SECRET|name: DATABASE_URL/);
 
   const secretBacked = exportedService.replace(

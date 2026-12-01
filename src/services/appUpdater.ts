@@ -53,7 +53,7 @@ export async function downloadAndInstallApk(
   // If running on web / preview
   if (!Capacitor.isNativePlatform()) {
     onProgress?.({ percent: 100, status: 'done', message: 'Ouverture du lien de téléchargement...' });
-    await openExternalUrl(apkUrl);
+    await openExternalUrl(apkDownloadCandidates(release)[0] || apkUrl);
     return { success: true };
   }
 

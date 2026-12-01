@@ -67,11 +67,20 @@ Les routes backend produit sont :
 - `GET /api/webhooks/config`, `POST /api/webhooks/config/rotate` et webhooks personnels : réception
   des événements Arr ; un `Download` prouve l'import Arr, puis l'APK vérifie localement Plex avant
   d'afficher « Disponible dans Plex » ;
-- `GET /api/update` : dernière release SeenIt officielle.
+- `GET /api/update` : dernière release SeenIt officielle ;
+- `GET /api/update/releases?page=N` (N de 1 à 10) : historique des releases officielles pour Nouveautés,
+  lu avec le `GITHUB_PAT` du backend depuis que le dépôt est privé (01/12/2026) ;
+- `GET /api/update/apk/X.Y.Z` : téléchargement de l'APK. N'accepte que la version exacte de
+  `releases/latest`, lit l'asset `SeenIt-vX.Y.Z.apk` par l'API GitHub authentifiée et répond par une
+  redirection 302 vers l'URL signée éphémère `https://*.githubusercontent.com` ; toute autre version
+  répond 404 et le jeton n'est jamais exposé.
 
 Toutes les routes métier privées exigent un jeton Firebase du compte. Le health-check, les
-métadonnées publiques de mise à jour et le signal post-release sans donnée utilisateur sont les exceptions
-prévues ; ce dernier n'accorde aucune confiance à l'appelant et exige les preuves GitHub officielles.
+métadonnées publiques de mise à jour (dernière release et historique), le téléchargement de l'APK de la
+dernière release et le signal post-release sans donnée utilisateur sont les exceptions prévues ; ce
+dernier n'accorde aucune confiance à l'appelant et exige les preuves GitHub officielles. Ces routes de
+mise à jour sont publiques parce que l'APK doit pouvoir se mettre à jour avant toute connexion ; elles ne
+servent que des releases officielles, avec un débit borné.
 
 ## 3. Compte, démarrage et synchronisation multi-appareils
 
