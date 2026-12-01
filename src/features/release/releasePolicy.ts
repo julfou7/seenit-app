@@ -1,4 +1,4 @@
-import { resolveSeenItApiUrl } from '../../lib/seenitApi.ts';
+import { resolveSeenItApiUrl, SEENIT_API_FALLBACK_ORIGIN, SEENIT_API_ORIGIN } from '../../lib/seenitApi.ts';
 
 export const SEENIT_GITHUB_REPOSITORY = 'julfou7/seenit-app';
 export const SEENIT_GITHUB_RELEASE_API = `https://api.github.com/repos/${SEENIT_GITHUB_REPOSITORY}/releases/latest`;
@@ -100,15 +100,27 @@ export function isTrustedSeenItApkFallbackUrl(input: unknown, version: string): 
 }
 
 /**
- * Liens à essayer, dans l'ordre : l'asset exact de la release, puis la route « latest » du même fichier.
- * La route de secours n'est proposée que si l'empreinte SHA-256 officielle est connue : le fichier reçu
- * est alors prouvé identique à l'asset publié avant toute installation (SEENIT-UPDATE-002).
+ * Dépôt GitHub privé (01/12/2026) : les liens `github.com/…/releases/download/…` répondent 404 sans
+ * jeton. Le backend SeenIt (`/api/update/apk/X.Y.Z`) résout avec son jeton l'URL signée de l'APK de
+ * la dernière release et y redirige. Lien absolu : l'APK n'a pas de backend en même origine.
+ */
+export function getBackendApkDownloadUrls(version: string): string[] {
+  if (!normalizeSemanticVersion(version)) return [];
+  const path = `/api/update/apk/${version}`;
+  return [`${SEENIT_API_ORIGIN}${path}`, `${SEENIT_API_FALLBACK_ORIGIN}${path}`];
+}
+
+/**
+ * Liens à essayer, dans l'ordre : le backend SeenIt (canonique puis secours Cloud Run), l'asset exact
+ * de la release, puis la route « latest » du même fichier. La route « latest » n'est proposée que si
+ * l'empreinte SHA-256 officielle est connue : le fichier reçu est alors prouvé identique à l'asset
+ * publié avant toute installation (SEENIT-UPDATE-002).
  */
 export function apkDownloadCandidates(release: Pick<SeenItReleaseInfo, 'version' | 'apkDownloadUrl' | 'apkSha256'>): string[] {
-  const candidates: string[] = [];
-  if (isTrustedSeenItApkUrl(release.apkDownloadUrl, release.version)) candidates.push(release.apkDownloadUrl);
+  if (!isTrustedSeenItApkUrl(release.apkDownloadUrl, release.version)) return [];
+  const candidates = [...getBackendApkDownloadUrls(release.version), release.apkDownloadUrl];
   const fallback = getLatestRouteApkUrl(release.version);
-  if (candidates.length && fallback && normalizeSha256Digest(release.apkSha256)) candidates.push(fallback);
+  if (fallback && normalizeSha256Digest(release.apkSha256)) candidates.push(fallback);
   return candidates;
 }
 

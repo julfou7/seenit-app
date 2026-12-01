@@ -2543,6 +2543,10 @@
           "contains": "SEENIT-UPDATE-003 valide la release officielle avant toute diffusion Android"
         },
         {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-003 dépôt privé : l’empreinte SHA-256 officielle est lue par l’API d’asset avec le jeton"
+        },
+        {
           "file": "tests/releaseUpdatePushBackend.test.ts",
           "contains": "SEENIT-UPDATE-003 rend la diffusion Android idempotente face aux replays et à la concurrence"
         },
@@ -2616,6 +2620,7 @@
       "id": "SEENIT-UPDATE-008",
       "title": "Téléchargement de mise à jour résistant aux pannes GitHub, vérifié par SHA-256",
       "targets": [
+        "backend",
         "apk"
       ],
       "tests": [
@@ -2630,6 +2635,18 @@
         {
           "file": "tests/updateDownloadFallback.test.ts",
           "contains": "SEENIT-UPDATE-008 un fichier de secours qui ne correspond pas au SHA-256 officiel n’est jamais installé"
+        },
+        {
+          "file": "tests/updateDownloadFallback.test.ts",
+          "contains": "SEENIT-UPDATE-008 dépôt privé : l’APK arrive d’abord par le backend SeenIt, vérifié puis installé"
+        },
+        {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-008 dépôt privé : le backend redirige vers l’URL signée de l’APK de la dernière release"
+        },
+        {
+          "file": "tests/privateRepoReleaseAssets.test.ts",
+          "contains": "SEENIT-UPDATE-008 le backend ne sert ni une autre version, ni une version invalide, ni sans jeton valide"
         }
       ]
     },

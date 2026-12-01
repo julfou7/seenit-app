@@ -1503,7 +1503,8 @@ pour le cache des sagas et univers.
 - **SEENIT-UPDATE-003** — Une notification de nouvelle version n'est éligible qu'après la publication
   réussie et la vérification indépendante d'une release immuable sur le `main` officiel : dépôt exact
   `julfou7/seenit-app`, tag sémantique `vX.Y.Z`, asset exact `SeenIt-vX.Y.Z.apk` et empreinte
-  SHA-256 officielle. La première version cible uniquement les installations Android enregistrées et
+  SHA-256 officielle. Le fichier `.sha256` est lu par l'API d'asset GitHub avec le jeton du backend,
+  le dépôt étant privé. La première version cible uniquement les installations Android enregistrées et
   autorisées ; la PWA n'est pas destinataire afin d'éviter un doublon sur le même compte.
 - **SEENIT-UPDATE-004** — Dans l'APK, un appui sur une notification de nouvelle version revient sur
   l'accueil « À voir », ferme la fiche éventuellement ouverte, force le contrôle canonique puis ouvre
@@ -1538,8 +1539,15 @@ pour le cache des sagas et univers.
   route de secours, liée au nom exact du fichier, et seulement quand l'empreinte SHA-256 officielle est
   connue : le fichier reçu est vérifié avant le Package Installer et un écart bloque l'installation. Sans
   empreinte, pas de secours. Les deux routes en panne donnent un message clair (« GitHub ne répond pas pour
-  le moment… »), jamais l'erreur brute du plugin ; le lien « Ouvrir dans le navigateur » pointe vers la
-  route de secours.
+  le moment… »), jamais l'erreur brute du plugin.
+  Depuis le 01/12/2026, le dépôt `julfou7/seenit-app` est **privé** : les liens GitHub répondent 404 sans
+  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.ai.studio/api/update/apk/X.Y.Z`
+  puis le même chemin sur l'origine Cloud Run de secours, avant les deux liens GitHub ci-dessus. Le backend
+  n'accepte que la version exacte de `releases/latest`, lit l'asset `SeenIt-vX.Y.Z.apk` par l'API GitHub
+  authentifiée (`GITHUB_PAT`) et redirige vers l'URL signée éphémère `https://*.githubusercontent.com`
+  fournie par GitHub ; toute autre version répond 404 et le jeton n'est jamais exposé. L'empreinte
+  SHA-256 reste vérifiée avant le Package Installer. Le lien « Ouvrir dans le navigateur » pointe vers
+  ce lien backend.
 - Après téléchargement et vérification, l'ouverture réussie du Package Installer est un succès
   observable nommé « Installeur lancé » à 100 %. Elle ne doit jamais être rendue comme une erreur,
   même si Android conserve SeenIt visible derrière sa boîte de dialogue système.

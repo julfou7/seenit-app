@@ -24,6 +24,7 @@ const isPlexOwned = (owned: unknown) => owned === true || owned === 1 || owned =
 const PLEX_DELTA_COLLECT_DEADLINE_MS = 40_000;
 import { processReleaseUpdateNotificationRequest } from "./src/features/release/releaseUpdatePushBackend.ts";
 import { isReleaseUpdatePushFailure } from "./src/features/release/releaseUpdatePushCore.ts";
+import { GithubReleaseAssetError, resolveLatestApkDownloadLocation } from "./src/features/release/githubReleaseAssetDownload.ts";
 import { DecodedIdToken } from "firebase-admin/auth";
 import dns from "node:dns/promises";
 import net from "node:net";
@@ -1178,7 +1179,7 @@ async function startServer() {
           pageOptions.onPage?.(items.length, page === 0 && Number.isFinite(pageTotal) ? pageTotal : undefined);
 
           if (stopAtTimestamp) {
-            const reachedCursor = items.some((item: any) => {
+            const reachedCursor = items.some((item: Partial<Record<'lastViewedAt' | 'viewedAt' | 'date' | 'createdAt' | 'updatedAt', unknown>>) => {
               const rawTimestamp = item.lastViewedAt || item.viewedAt || item.date || item.createdAt || item.updatedAt;
               if (!rawTimestamp) return false;
               const timestamp = Number(rawTimestamp) < 10000000000
@@ -2633,6 +2634,30 @@ async function startServer() {
       });
     }
     return res.status(result.status).json(body);
+  });
+
+  // Dépôt privé (01/12/2026) : l'APK ne se télécharge plus sans jeton depuis GitHub. Le backend
+  // résout, avec son GITHUB_PAT, l'URL signée éphémère de l'APK de la dernière release et y redirige.
+  app.get('/api/update/apk/:version', rateLimit('update-apk', 20, 60_000), async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const location = await resolveLatestApkDownloadLocation(String(req.params.version || ''), {
+        githubToken: process.env.GITHUB_PAT || ''
+      });
+      return res.redirect(302, location);
+    } catch (error: unknown) {
+      const status = error instanceof GithubReleaseAssetError ? error.status : 502;
+      const code = error instanceof GithubReleaseAssetError ? error.code : 'apk_download_failed';
+      if (status >= 500) {
+        emitOperationalEvent({
+          code: 'UPDATE_CHECK_BACKEND_FAILED',
+          context: { errorCode: `apk_${code}` },
+          domain: 'release',
+          level: 'warn'
+        });
+      }
+      return res.status(status).json({ error: code });
+    }
   });
 
   app.get('/api/update', async (req, res) => {
