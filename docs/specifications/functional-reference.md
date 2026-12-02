@@ -121,6 +121,8 @@ servent que des releases officielles, avec un débit borné.
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
 - Un listener Firestore maintient la bibliothèque à jour entre PWA et APK.
+- Au-delà de 40 000 lectures Firestore estimées dans la journée sur un appareil, les synchronisations
+  automatiques (métadonnées, Plex) s'y mettent en pause jusqu'à 9 h ; le journal nomme les sources (`SEENIT-COST-001`).
 - Le serveur gagne après le rendu de cache : un média supprimé sur un autre appareil ne doit pas être
   ressuscité par un cache ancien.
 - Les doublons de bibliothèque sont dédupliqués par `mediaType + tmdbId`, et l'ancien document est

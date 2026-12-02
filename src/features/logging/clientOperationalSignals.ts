@@ -44,6 +44,8 @@ export function classifyClientOperationalLog(
       )
       || text.startsWith('[showsStore] Realtime listener')
       || text.startsWith('[showsStore] Firestore quota exhausted')
+      // SEENIT-COST-001 (#23) : le frein des lectures remonte à l'auditeur pour qu'une boucle ne passe pas inaperçue.
+      || text.startsWith('[Firestore] Budget de lectures atteint')
     )
   ) {
     return 'FIRESTORE_CLIENT_SYNC_FAILED';

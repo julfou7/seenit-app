@@ -41,7 +41,10 @@ export const orderBy = (...args: unknown[]) => args;
 export const limit = (count: number) => count;
 export const getDocs = async () => ({ docs: [{ id: 'news-1', data: () => ({ showId: 'series-0', message: 'Nouvelle saison annoncée' }) }] });
 // #437 : la cloche écoute les actualités en direct ; même contenu que getDocs, livré une fois.
-export const onSnapshot = (_query: unknown, next: (snapshot: Awaited<ReturnType<typeof getDocs>>) => void) => {
+// SEENIT-COST-001 : les listeners mesurés passent des options avant le rappel (signature Firestore à trois arguments).
+export const onSnapshot = (_query: unknown, ...args: unknown[]) => {
+  const next = args.find((arg): arg is (snapshot: Awaited<ReturnType<typeof getDocs>>) => void => typeof arg === 'function');
+  if (!next) return () => {};
   let active = true;
   void getDocs().then(snapshot => { if (active) next(snapshot); });
   return () => { active = false; };

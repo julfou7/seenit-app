@@ -7,6 +7,7 @@ import { useSyncStore } from './syncStore';
 import { appLogger } from './logStore';
 import { getNextEpisodeNumber, checkIsUpToDate } from '../lib/utils';
 import { createLibraryCacheWriter } from '../features/shows/libraryCacheWriter';
+import { createListenerReadMeter, meterOneShotRead } from '../lib/firestoreReadMeter';
 import { invalidateServerConfirmedLibrary, recordAppliedLibrarySnapshot } from '../features/shows/serverConfirmedLibrary';
 import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
@@ -302,6 +303,7 @@ function deduplicateAndMergeShows(rawShows: Show[], currentLocalShows: Show[] = 
 export async function fetchAuthoritativeShowsForUser(userId: string): Promise<Show[]> {
   const showsRef = collection(db, 'users', userId, 'shows');
   const snapshot = await getDocsFromServer(query(showsRef));
+  meterOneShotRead(userId, 'shows:authoritative', snapshot);
   const remoteShows: Show[] = [];
   snapshot.forEach((docSnap) => {
     remoteShows.push({ ...docSnap.data(), id: String(docSnap.id) } as Show);
@@ -349,7 +351,9 @@ export function setupRealtimeShowsListener(userId: string) {
       applyMergedShowsState(userId, mergedShows);
     };
 
+    const meterReads = createListenerReadMeter(userId, 'shows:listener');
     const scheduleSnapshot = (snapshot: QuerySnapshot) => {
+      meterReads(snapshot);
       // Instantané de métadonnées seules (cache → serveur, écriture confirmée) : aucun document n'a changé depuis
       // l'instantané appliqué, donc pas de nouvelle fusion de la bibliothèque, seulement sa confirmation serveur.
       const nothingPending = coalesceHandle === null && cancelIdleWork === null;
@@ -477,7 +481,7 @@ export const useShowsStore = create<ShowsState>((set, get) => ({
             applyMergedShowsState(user.uid, mergedShows);
           }
         }
-      } catch (cacheErr: any) {
+      } catch {
         // Cache optionnel
       }
 
@@ -488,6 +492,7 @@ export const useShowsStore = create<ShowsState>((set, get) => ({
       } catch (e: any) {
         snapshot = await getDocs(q);
       }
+      meterOneShotRead(user.uid, 'shows:fetchShows', snapshot);
       
       const rawLoadedShows: Show[] = [];
       snapshot.forEach((doc) => {

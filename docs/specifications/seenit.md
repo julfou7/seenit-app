@@ -1991,7 +1991,13 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   redondant de la collection `shows` ; les lectures serveur complètes restent réservées aux parcours
   explicitement autoritatifs ou de récupération. Les documents de réglages suivis par `onSnapshot`
   n'effectuent pas en parallèle un `getDoc` initial sur la même référence : le snapshot initial hydrate
-  le store à lui seul. Les coûts courants sont suivis par l'audit FinOps et une dérive non nulle bloque
+  le store à lui seul. Chaque appareil estime ses lectures Firestore servies par le serveur, par source et par
+  jour de quota (minuit, heure du Pacifique) : un listener compte en entier son premier instantané serveur après
+  le cache (relecture refacturée après 30 minutes de déconnexion), puis les seuls documents modifiés ; une
+  lecture ponctuelle compte ses documents. À 20 000 lectures, le journal local signale les sources ; à 40 000,
+  sous le quota gratuit de 50 000, les synchronisations automatiques (métadonnées et Plex) s'arrêtent jusqu'au
+  jour de quota suivant et l'événement remonte à l'auditeur de journaux. Les actions de l'utilisateur et les
+  listeners restent actifs. Les coûts courants sont suivis par l'audit FinOps et une dérive non nulle bloque
   la clôture de #23. Après chaque déploiement runtime réussi, le workflow capture en lecture seule
   l'inventaire Firestore, Storage, Cloud SQL, Artifact Registry et Cloud Run ; une permission de lecture
   absente est signalée sans transformer l'inventaire en action destructive. Toutes les six heures,

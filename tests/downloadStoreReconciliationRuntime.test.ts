@@ -11,7 +11,7 @@ const runtime = await bundleDownloadRuntime(`export { useLiveDownloadStore } fro
   firebase: `export const auth={currentUser:{uid:'fixture'}};export const db={};`,
   'firebase/auth': `export const onAuthStateChanged=(_auth,callback)=>{globalThis.__downloadStoreFixture.onAuth=callback;return()=>{};};`,
   'firebase/firestore': `export const collection=()=>({});export const doc=(...args)=>args;
-    export const setDoc=async()=>{};export const onSnapshot=(_query,callback)=>{globalThis.__downloadStoreFixture.onSnapshot=callback;return()=>{};};
+    export const setDoc=async()=>{};export const onSnapshot=(_query,...args)=>{globalThis.__downloadStoreFixture.onSnapshot=args.find(arg=>typeof arg==='function');return()=>{};};
     export const deleteDoc=async value=>{globalThis.__downloadStoreFixture.retired.push(value)};`,
   '@capacitor/core': `export const Capacitor={isNativePlatform:()=>false};`,
   '@capacitor/app': `export const App={addListener:()=>{}};`,
