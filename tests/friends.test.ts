@@ -159,3 +159,10 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
   assert.match(store, /if \(!explicit && !sharing\) return true;/);
 });
+
+test('SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devient le dialogue actif', () => {
+  const layer = readFileSync('src/components/ui/DialogLayer.tsx', 'utf8');
+  assert.match(layer, /Math\.max\(parentDepth, \.\.\.dialogStack\.entries\(\)\.map\(entry => entry\.depth\)\)/);
+  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
+  assert.match(panels, /<DialogLayer label=\{label\} onDismiss=\{onClose\} aboveOpenDialogs/);
+});

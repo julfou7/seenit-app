@@ -248,7 +248,8 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
 }
 
 function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  return <DialogLayer label={label} onDismiss={onClose} className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60" onClick={() => closeTopDialog()}>
+  // Montée à la racine mais ouverte aussi depuis les Réglages ou une fiche : toujours au-dessus (revue #1128).
+  return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60" onClick={() => closeTopDialog()}>
     <section className="relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[26px] bg-[#111114] shadow-[0_-1px_0_rgba(255,255,255,0.08)]" onClick={event => event.stopPropagation()}>
       <div className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-zinc-700" aria-hidden="true" />
       <button type="button" onClick={() => closeTopDialog()} aria-label="Fermer" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400"><X size={20} /></button>

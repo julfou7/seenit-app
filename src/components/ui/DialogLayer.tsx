@@ -93,12 +93,19 @@ interface DialogLayerProps extends React.HTMLAttributes<HTMLDivElement> {
   historyMode?: 'local' | 'external';
   canDismiss?: boolean;
   blocking?: boolean;
+  /**
+   * Dialogue monté hors de l'arbre de celui qui l'ouvre (feuille d'un ami ouverte depuis les Réglages) : il se place
+   * au-dessus de tous les dialogues déjà ouverts, pour rester le dialogue actif et la cible de Retour.
+   */
+  aboveOpenDialogs?: boolean;
 }
 
 /** Chaque dialogue est un portail body, un niveau Retour et une frontière de focus. */
-export function DialogLayer({ onDismiss, label, historyMode = 'local', canDismiss = true, blocking = true, children, ref: forwardedRef, ...props }: DialogLayerProps) {
+export function DialogLayer({ onDismiss, label, historyMode = 'local', canDismiss = true, blocking = true, aboveOpenDialogs = false, children, ref: forwardedRef, ...props }: DialogLayerProps) {
   const parentDepth = useContext(DialogDepth);
-  const depth = parentDepth + 1;
+  const [depth] = useState(() => (aboveOpenDialogs
+    ? Math.max(parentDepth, ...dialogStack.entries().map(entry => entry.depth))
+    : parentDepth) + 1);
   const id = useId();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const [registered, setRegistered] = useState(false);
