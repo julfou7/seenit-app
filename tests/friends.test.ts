@@ -137,3 +137,15 @@ test('SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestor
     assert.ok(server.includes(route), route);
   }
 });
+
+test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une réponse d’un autre compte est ignorée', () => {
+  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
+  // Un set fusionné garderait l'entrée retirée dans Firestore (fusion récursive des maps).
+  assert.match(backend, /transaction\.update\(graphRef\(meUid\), linkFields\(me\)\)/);
+  assert.match(backend, /transaction\.update\(graphRef\(otherUid\), linkFields\(other\)\)/);
+  assert.doesNotMatch(backend, /incoming: \w+\.incoming, outgoing: \w+\.outgoing \}, \{ merge: true \}/);
+  const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
+  assert.match(store, /if \(!uid \|\| get\(\)\.uid !== uid\) return;/, 'accept vérifie le compte de la requête');
+  assert.match(store, /if \(get\(\)\.uid !== uid\) return \{ ok: false, message: '' \};/, 'mutate ignore la réponse si le compte a changé');
+  assert.match(store, /if \(published && current && get\(\)\.uid === uid\) accept\(\{ \.\.\.current, sharing \}, uid\);/, 'le partage ne change qu’après confirmation serveur');
+});

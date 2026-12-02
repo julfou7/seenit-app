@@ -125,6 +125,13 @@ export function FriendsSettingsPage() {
   const setEnabled = useFriendsStore(state => state.setEnabled);
   const sharing = useFriendsStore(state => state.overview?.sharing ?? true);
   const setSharing = useFriendsStore(state => state.setSharing);
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const toggleSharing = async () => {
+    setSharingBusy(true);
+    const ok = await setSharing(!sharing);
+    setSharingBusy(false);
+    if (!ok) useToastStore.getState().showToast('Partage non modifié : pas de connexion. Réessaie.', 'error');
+  };
   const openFriend = useFriendsStore(state => state.openFriend);
   useEffect(() => { if (enabled) void useFriendsStore.getState().refresh({ force: Date.now() - useFriendsStore.getState().loadedAt > 60_000 }); }, [enabled]);
   return <>
@@ -135,7 +142,7 @@ export function FriendsSettingsPage() {
     {enabled && <>
       <FriendsManager onOpenFriend={openFriend} />
       <SettingsGroup title="Ce que mes amis voient" foot="Séries et films suivis, où tu en es, tes notes. Jamais tes téléchargements, Plex ni tes appareils.">
-        <SettingsRow icon={Eye} label="Partager mon activité" sub={sharing ? 'Tes amis voient où tu en es' : 'Tes amis ne voient rien'} toggle={sharing} onClick={() => void setSharing(!sharing)} />
+        <SettingsRow icon={Eye} label="Partager mon activité" sub={sharing ? 'Tes amis voient où tu en es' : 'Tes amis ne voient rien'} toggle={sharing} busy={sharingBusy} disabled={sharingBusy} onClick={() => void toggleSharing()} />
       </SettingsGroup>
     </>}
   </>;

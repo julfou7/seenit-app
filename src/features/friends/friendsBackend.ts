@@ -62,6 +62,10 @@ export async function getFriendsOverview(uid: string, name: string): Promise<Fri
   return overviewFor(await ensureGraph(uid, name));
 }
 
+export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing'> {
+  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing };
+}
+
 /** Lit et réécrit les deux graphes dans une même transaction, pour qu'un lien ne soit jamais à moitié créé. */
 async function mutatePair(meUid: string, otherUid: string, mutate: (me: FriendGraph, other: FriendGraph | null) => void): Promise<FriendGraph> {
   return adminDb.runTransaction(async transaction => {
@@ -70,8 +74,9 @@ async function mutatePair(meUid: string, otherUid: string, mutate: (me: FriendGr
     if (!me) throw new FriendError('not_found', 'Profil ami introuvable.');
     const other = normalizeFriendGraph(otherSnapshot.data());
     mutate(me, other);
-    transaction.set(graphRef(meUid), { friends: me.friends, incoming: me.incoming, outgoing: me.outgoing }, { merge: true });
-    if (other) transaction.set(graphRef(otherUid), { friends: other.friends, incoming: other.incoming, outgoing: other.outgoing }, { merge: true });
+    // `update` remplace chaque map entière : un `set` fusionné garderait en base l'entrée retirée (revue #1128).
+    transaction.update(graphRef(meUid), linkFields(me));
+    if (other) transaction.update(graphRef(otherUid), linkFields(other));
     return me;
   });
 }

@@ -38,8 +38,9 @@ interface FriendsState {
   sendRequest: (code: string) => Promise<{ ok: boolean; message: string }>;
   accept: (uid: string) => Promise<boolean>;
   remove: (uid: string) => Promise<boolean>;
-  setSharing: (sharing: boolean) => Promise<void>;
-  publishCard: (shows: readonly Show[], options?: { force?: boolean }) => Promise<void>;
+  /** Vrai seulement quand le serveur a confirmé la carte avec ce partage. */
+  setSharing: (sharing: boolean) => Promise<boolean>;
+  publishCard: (shows: readonly Show[], options?: { force?: boolean; sharing?: boolean }) => Promise<boolean>;
   openFriend: (uid: string | null) => void;
   setListOpen: (open: boolean) => void;
 }
@@ -62,18 +63,22 @@ function isOverview(value: unknown): value is FriendsOverview {
 }
 
 export const useFriendsStore = create<FriendsState>((set, get) => {
-  const accept = (overview: FriendsOverview) => {
-    const uid = get().uid;
+  const accept = (overview: FriendsOverview, uid: string | null) => {
+    // Une réponse d'un autre compte (changement de compte pendant la requête) n'est jamais appliquée.
+    if (!uid || get().uid !== uid) return;
     const at = Date.now();
     set({ overview, loadedAt: at, status: 'ready', error: null });
-    if (uid) writeUserScopedJson(uid, OVERVIEW_FIELD, { at, overview } satisfies CachedOverview);
+    writeUserScopedJson(uid, OVERVIEW_FIELD, { at, overview } satisfies CachedOverview);
   };
   const mutate = async (path: string, payload: Record<string, unknown>): Promise<{ ok: boolean; message: string }> => {
+    const uid = get().uid;
+    if (!uid || auth.currentUser?.uid !== uid) return { ok: false, message: 'Reconnecte-toi pour gérer tes amis.' };
     try {
       const { ok, body } = await callFriends(path, { method: 'POST', body: JSON.stringify(payload) });
+      if (get().uid !== uid) return { ok: false, message: '' };
       const overview = (body.overview ?? body) as unknown;
       if (ok && isOverview(overview)) {
-        accept(overview);
+        accept(overview, uid);
         return { ok: true, message: '' };
       }
       return { ok: false, message: typeof body.error === 'string' ? body.error : 'Amis indisponibles pour le moment.' };
@@ -117,7 +122,7 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
         try {
           const { ok, body } = await callFriends('/api/friends');
           if (get().uid !== uid) return;
-          if (ok && isOverview(body)) accept(body);
+          if (ok && isOverview(body)) accept(body, uid);
           else set({ status: 'error', error: typeof body.error === 'string' ? body.error : 'Amis indisponibles pour le moment.' });
         } catch (error) {
           if (get().uid === uid) set({ status: 'error', error: 'Pas de connexion.' });
@@ -135,25 +140,31 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
     accept: async uid => (await mutate('/api/friends/accept', { uid })).ok,
     remove: async uid => (await mutate('/api/friends/remove', { uid })).ok,
     setSharing: async sharing => {
-      const { overview } = get();
-      if (overview) set({ overview: { ...overview, sharing } });
+      const { uid, overview } = get();
+      if (!uid || !overview) return false;
       const { useShowsStore } = await import('../../store/showsStore');
-      await get().publishCard(useShowsStore.getState().shows, { force: true });
+      // Le réglage n'est affiché comme appliqué qu'une fois la carte confirmée par le serveur (revue #1128).
+      const published = await get().publishCard(useShowsStore.getState().shows, { force: true, sharing });
+      const current = get().overview;
+      if (published && current && get().uid === uid) accept({ ...current, sharing }, uid);
+      return published;
     },
-    publishCard: async (shows, { force = false } = {}) => {
+    publishCard: async (shows, { force = false, sharing: requestedSharing } = {}) => {
       const { uid, enabled, overview } = get();
-      if (!uid || !enabled || !overview || auth.currentUser?.uid !== uid) return;
+      if (!uid || !enabled || !overview || auth.currentUser?.uid !== uid) return false;
       // Sans ami ni demande, personne ne lit la carte : aucune écriture.
-      if (!force && overview.friends.length === 0 && overview.outgoing.length === 0 && overview.incoming.length === 0) return;
-      const sharing = overview.sharing;
+      if (!force && overview.friends.length === 0 && overview.outgoing.length === 0 && overview.incoming.length === 0) return true;
+      const sharing = requestedSharing ?? overview.sharing;
       const items = sharing ? buildFriendCardItems(shows) : [];
       const signature = friendCardSignature(items, sharing);
-      if (!force && readUserScopedJson<string | null>(uid, PUBLISHED_FIELD, null) === signature) return;
+      if (!force && readUserScopedJson<string | null>(uid, PUBLISHED_FIELD, null) === signature) return true;
       try {
         const { ok } = await callFriends('/api/friends/card', { method: 'PUT', body: JSON.stringify({ sharing, items }) });
-        if (ok) writeUserScopedJson(uid, PUBLISHED_FIELD, signature);
+        if (ok && get().uid === uid) writeUserScopedJson(uid, PUBLISHED_FIELD, signature);
+        return ok;
       } catch (error) {
         appLogger.warn('sync', '[Amis] Publication de la carte impossible', { message: error instanceof Error ? error.message : String(error) });
+        return false;
       }
     },
     openFriend: uid => set({ openFriendUid: uid }),
