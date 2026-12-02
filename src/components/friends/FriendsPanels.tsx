@@ -245,7 +245,8 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
     {confirmRemove && <SettingsConfirm title={`Retirer ${friend.name} ?`} body="Vous ne verrez plus l’activité l’un de l’autre. Tu pourras l’ajouter à nouveau avec son code." confirmLabel="Retirer"
       onCancel={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); void remove(friend.uid).then(ok => {
         // Un échec garde la fiche ouverte et le dit, pour qu'on puisse réessayer (revue #1128).
-        if (ok) closeTopDialog();
+        // Seule la fiche de cet ami se ferme : fermer le sommet pourrait viser les Réglages ou la liste (revue #1128).
+        if (ok) { if (useFriendsStore.getState().openFriendUid === friend.uid) useFriendsStore.getState().openFriend(null); }
         else useToastStore.getState().showToast(`Impossible de retirer ${friend.name} pour le moment. Réessaie.`, 'error');
       }); }} />}
   </div>;

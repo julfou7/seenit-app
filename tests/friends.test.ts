@@ -150,7 +150,7 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
   assert.match(store, /if \(published && current && get\(\)\.uid === uid\) accept\(\{ \.\.\.current, sharing \}, uid\);/, 'le partage ne change qu’après confirmation serveur');
   const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
   // Un retrait raté garde la fiche ouverte et le signale.
-  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,160}if \(ok\) closeTopDialog\(\);\n\s+else useToastStore\.getState\(\)\.showToast\(/);
+  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,260}if \(ok\) \{ if \(useFriendsStore\.getState\(\)\.openFriendUid === friend\.uid\) useFriendsStore\.getState\(\)\.openFriend\(null\); \}\n\s+else useToastStore\.getState\(\)\.showToast\(/);
   assert.doesNotMatch(panels, /remove\(friend\.uid\)\.then\(\(\) => closeTopDialog\(\)\)/);
 });
 
