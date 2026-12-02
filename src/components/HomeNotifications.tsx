@@ -59,8 +59,8 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     const unsubscribeDismissed = subscribeUserScopedStorageField(uid, 'home_dismissed_notifications', refresh);
     // #437 : la cloche suit les actualités en direct ; hors ligne, la copie locale reste affichée.
     const meterReads = createListenerReadMeter(uid, 'news:bell');
-    const unsubscribeFeed = uid ? onSnapshot(query(collection(db, 'users', uid, 'news'), orderBy('createdAt', 'desc'), limit(50)), snapshot => {
-      meterReads(snapshot);
+    const unsubscribeFeed = uid ? onSnapshot(query(collection(db, 'users', uid, 'news'), orderBy('createdAt', 'desc'), limit(50)), { includeMetadataChanges: true }, snapshot => {
+      if (meterReads(snapshot)) return;
       if (!current) return;
       const items = snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as News);
       setNews(items); writeUserScopedJson(uid, 'home_news', items); setLoading(false);

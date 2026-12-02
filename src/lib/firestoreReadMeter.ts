@@ -27,8 +27,20 @@ export function meterOneShotRead(uid: string | null | undefined, source: string,
   meterFirestoreReads(uid, source, countOneShotServerReads(snapshot));
 }
 
-/** À appeler sur chaque instantané d'un listener ; un compteur par abonnement. */
-export function createListenerReadMeter(uid: string | null | undefined, source: string): (snapshot: ListenerSnapshot) => void {
+/**
+ * À appeler sur chaque instantané d'un listener ouvert avec `includeMetadataChanges: true` (un compteur par
+ * abonnement) : sans cette option, la confirmation serveur d'un cache inchangé n'est jamais émise et sa relecture
+ * facturée resterait invisible (revue Codex #1126). Renvoie vrai pour un instantané de métadonnées seules après le
+ * premier : l'appelant l'ignore, car aucun document n'a changé.
+ */
+export function createListenerReadMeter(uid: string | null | undefined, source: string): (snapshot: ListenerSnapshot) => boolean {
   const count = createListenerReadCounter();
-  return snapshot => meterFirestoreReads(uid, source, count(snapshot));
+  let delivered = false;
+  return snapshot => {
+    meterFirestoreReads(uid, source, count(snapshot));
+    // Sans métadonnées (doublure), rien ne prouve un instantané de métadonnées seules : il est traité.
+    const metadataOnly = delivered && Boolean(snapshot?.metadata) && snapshot.docChanges().length === 0;
+    delivered = true;
+    return metadataOnly;
+  };
 }

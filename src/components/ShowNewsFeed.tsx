@@ -211,8 +211,8 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
     // #437 : fil vivant — une actualité écrite pendant que l'écran est ouvert apparaît sans recharger.
     const q = query(newsRef, orderBy('createdAt', 'desc'), limit(NEWS_FEED_LIMIT));
     const meterReads = createListenerReadMeter(currentUser.uid, 'news:feed');
-    return onSnapshot(q, snapshot => {
-      meterReads(snapshot);
+    return onSnapshot(q, { includeMetadataChanges: true }, snapshot => {
+      if (meterReads(snapshot)) return;
       setNews(snapshot.docs.map(item => ({ ...item.data(), id: String(item.id) }) as ShowNews));
       setHasLoaded(true);
     }, err => {

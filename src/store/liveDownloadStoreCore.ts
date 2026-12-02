@@ -173,8 +173,9 @@ function startSharedDownloadRequestSync(uid: string) {
   const meterReads = createListenerReadMeter(uid, 'downloads:requests');
   sharedDownloadUnsubscribe = onSnapshot(
     collection(db, 'users', uid, 'downloadRequests'),
+    { includeMetadataChanges: true },
     snapshot => {
-      meterReads(snapshot);
+      if (meterReads(snapshot)) return;
       if (auth.currentUser?.uid !== uid) return;
       const now = Date.now();
       const removedRequestDocIds = new Set(

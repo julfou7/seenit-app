@@ -66,6 +66,14 @@ test('SEENIT-COST-001 compte les lectures des listeners et lectures complètes, 
   assert.match(read('src/components/HomeNotifications.tsx'), /createListenerReadMeter\(uid, 'news:bell'\)/);
   assert.match(read('src/components/ShowNewsFeed.tsx'), /createListenerReadMeter\(currentUser\.uid, 'news:feed'\)/);
   assert.match(read('src/store/liveDownloadStoreCore.ts'), /createListenerReadMeter\(uid, 'downloads:requests'\)/);
+  // Revue Codex #1126 : sans includeMetadataChanges, la confirmation serveur d'un cache inchangé n'est jamais émise
+  // et sa relecture facturée resterait invisible ; l'instantané de métadonnées seules est ensuite ignoré.
+  for (const file of ['src/components/HomeNotifications.tsx', 'src/components/ShowNewsFeed.tsx', 'src/store/liveDownloadStoreCore.ts']) {
+    const source = read(file);
+    assert.match(source, /\{ includeMetadataChanges: true \},?\s*\n?\s*snapshot => \{\n\s*if \(meterReads\(snapshot\)\) return;/, file);
+  }
+  const meterSource = read('src/lib/firestoreReadMeter.ts');
+  assert.match(meterSource, /const metadataOnly = delivered && Boolean\(snapshot\?\.metadata\) && snapshot\.docChanges\(\)\.length === 0;/);
 
   const meter = read('src/lib/firestoreReadMeter.ts');
   const brakeMessage = meter.match(/appLogger\.error\('sync', `(\[Firestore\] Budget de lectures atteint)/)?.[1];

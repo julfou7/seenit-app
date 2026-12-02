@@ -64,7 +64,7 @@ async function fixture(storage = new Map<string, string>()) {
     'firebase/auth': `${port}export const onAuthStateChanged=(_auth,callback)=>{s.onAuth=callback;return()=>{};};`,
     'firebase/firestore': `${port}export const collection=()=>({});export const doc=(...args)=>args;
       export const setDoc=async(_doc,value)=>{s.published.push(value)};
-      export const onSnapshot=(_query,callback)=>{s.onSnapshot=callback;return()=>{};};
+      export const onSnapshot=(_query,...args)=>{s.onSnapshot=args.find(arg=>typeof arg==='function');return()=>{};};
       export const deleteDoc=async value=>{
         s.onSnapshot?.({docs:[],docChanges:()=>[{type:'removed',doc:{id:value.at(-1)}}]});
         if(s.syncRefuse)throw Error('offline');s.retired.push(value);
