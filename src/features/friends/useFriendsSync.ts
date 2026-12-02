@@ -5,6 +5,8 @@ import { useFriendsStore } from './friendsStore';
 
 /** Délai avant de republier la carte après une série de coches : une écriture pour plusieurs épisodes. */
 const PUBLISH_DEBOUNCE_MS = 60_000;
+/** Nouveaux essais bornés après un échec de publication (revue #1128) ; le retour au premier plan réessaie aussi. */
+export const PUBLISH_RETRY_DELAYS_MS = [120_000, 300_000, 900_000, 1_800_000] as const;
 
 /**
  * SEENIT-SOCIAL-001 — Rafraîchit les amis à l'ouverture et au retour au premier plan (au plus toutes les 20 min)
@@ -29,7 +31,27 @@ export function useFriendsSync(): void {
 
   useEffect(() => {
     if (!uid || !enabled || audience < 0 || !initialized) return;
-    const timer = setTimeout(() => { void useFriendsStore.getState().publishCard(useShowsStore.getState().shows); }, PUBLISH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
+    let cancelled = false, pending = false, attempt = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const publish = async () => {
+      timer = undefined;
+      const ok = await useFriendsStore.getState().publishCard(useShowsStore.getState().shows);
+      if (cancelled) return;
+      pending = !ok;
+      // Échec : un nouvel essai est programmé, au plus quatre fois ; la signature évite toute écriture en double.
+      if (pending && attempt < PUBLISH_RETRY_DELAYS_MS.length) timer = setTimeout(() => { void publish(); }, PUBLISH_RETRY_DELAYS_MS[attempt++]);
+    };
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !pending || cancelled) return;
+      if (timer) clearTimeout(timer);
+      void publish();
+    };
+    timer = setTimeout(() => { void publish(); }, PUBLISH_DEBOUNCE_MS);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [uid, enabled, audience, initialized, shows]);
 }

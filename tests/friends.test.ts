@@ -162,6 +162,11 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
   assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
   assert.match(store, /if \(!explicit && !sharing\) return true;/);
+  // Une publication ratée est réessayée (délais bornés et retour au premier plan).
+  const sync = readFileSync('src/features/friends/useFriendsSync.ts', 'utf8');
+  assert.match(sync, /PUBLISH_RETRY_DELAYS_MS = \[120_000, 300_000, 900_000, 1_800_000\]/);
+  assert.match(sync, /if \(pending && attempt < PUBLISH_RETRY_DELAYS_MS\.length\) timer = setTimeout/);
+  assert.match(sync, /if \(document\.visibilityState !== 'visible' \|\| !pending \|\| cancelled\) return;/);
   // Consentement lu et carte écrite dans une même transaction.
   const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
   assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
