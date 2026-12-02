@@ -181,3 +181,11 @@ test('SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pa
   assert.match(store, /if \(inflight\?\.uid === uid\) return inflight\.promise;/);
   assert.match(store, /if \(inflight\?\.promise === promise\) inflight = null;/);
 });
+
+test('SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord les Réglages', () => {
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const open = app.slice(app.indexOf('const openFriendMedia'));
+  assert.match(open, /^const openFriendMedia = useCallback\(\(tmdbId: number, mediaType: 'tv' \| 'movie'\) => \{\n\s+window\.dispatchEvent\(new CustomEvent\('app-close-modals'\)\);/);
+  const profile = readFileSync('src/screens/ProfileScreen.tsx', 'utf8');
+  assert.match(profile, /const handleCloseModals = \(\) => setShowSettings\(false\);/, 'les Réglages se ferment sur app-close-modals');
+});

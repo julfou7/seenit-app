@@ -4532,6 +4532,10 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord les Réglages"
         }
       ]
     }

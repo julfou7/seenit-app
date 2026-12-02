@@ -309,7 +309,10 @@ function MainApp() {
   }, [openShowSmooth]);
 
   // SEENIT-SOCIAL-001 : un titre vu chez un ami s'ouvre sur ma fiche s'il est dans ma bibliothèque.
+  // Ouvert depuis Réglages > Amis, le parcours Réglages se ferme d'abord (comme un changement d'onglet) pour que la
+  // fiche devienne le dialogue actif et que Retour la cible (revue #1128).
   const openFriendMedia = useCallback((tmdbId: number, mediaType: 'tv' | 'movie') => {
+    window.dispatchEvent(new CustomEvent('app-close-modals'));
     const local = useShowsStore.getState().shows.find(show => show.mediaType === mediaType && Number(show.tmdbId) === tmdbId);
     if (local) openShowSmooth(local.id, 'local', mediaType);
     else openShowSmooth(String(tmdbId), 'tmdb', mediaType, tmdbId);
