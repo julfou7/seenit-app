@@ -153,8 +153,8 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
 test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un partage coupé', () => {
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
   assert.match(backend, /const explicit = typeof value\.sharing === 'boolean';/);
-  assert.match(backend, /explicit \? value\.sharing === true : normalizeFriendGraph\(\(await graphRef\(uid\)\.get\(\)\)\.data\(\)\)\?\.sharing \?\? true/);
-  assert.match(backend, /if \(explicit\) await graphRef\(uid\)\.set\(\{ sharing \}, \{ merge: true \}\);/);
+  assert.match(backend, /explicit \? value\.sharing === true : normalizeFriendGraph\(graphSnapshot\.data\(\)\)\?\.sharing \?\? true/);
+  assert.match(backend, /if \(explicit\) transaction\.set\(graphRef\(uid\), \{ sharing \}, \{ merge: true \}\);/);
   const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
   assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
   assert.match(store, /if \(!explicit && !sharing\) return true;/);
@@ -165,4 +165,19 @@ test('SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devie
   assert.match(layer, /Math\.max\(parentDepth, \.\.\.dialogStack\.entries\(\)\.map\(entry => entry\.depth\)\)/);
   const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
   assert.match(panels, /<DialogLayer label=\{label\} onDismiss=\{onClose\} aboveOpenDialogs/);
+});
+
+test('SEENIT-SOCIAL-001 le consentement est lu et la carte écrite dans une même transaction', () => {
+  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
+  const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
+  assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
+  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items \}\);/);
+  assert.doesNotMatch(publish, /await cardRef\(uid\)\.set|await graphRef\(uid\)\.(get|set)/, 'aucune lecture ni écriture hors transaction');
+});
+
+test('SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant', () => {
+  const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
+  assert.match(store, /let inflight: \{ uid: string; promise: Promise<void> \} \| null = null;/);
+  assert.match(store, /if \(inflight\?\.uid === uid\) return inflight\.promise;/);
+  assert.match(store, /if \(inflight\?\.promise === promise\) inflight = null;/);
 });

@@ -45,7 +45,8 @@ interface FriendsState {
   setListOpen: (open: boolean) => void;
 }
 
-let inflight: Promise<void> | null = null;
+/** Rafraîchissement en cours, lié à son compte : celui d'un autre compte ne dédoublonne jamais le nouveau (revue #1128). */
+let inflight: { uid: string; promise: Promise<void> } | null = null;
 
 async function callFriends(path: string, init: RequestInit = {}): Promise<{ ok: boolean; body: Record<string, unknown> }> {
   const response = await authenticatedFetch(path, {
@@ -116,9 +117,9 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
       const { uid, enabled, loadedAt } = get();
       if (!uid || !enabled || auth.currentUser?.uid !== uid) return;
       if (!force && Date.now() - loadedAt < FRIENDS_REFRESH_TTL_MS) return;
-      if (inflight) return inflight;
+      if (inflight?.uid === uid) return inflight.promise;
       set({ status: get().overview ? 'ready' : 'loading' });
-      inflight = (async () => {
+      const promise = (async () => {
         try {
           const { ok, body } = await callFriends('/api/friends');
           if (get().uid !== uid) return;
@@ -128,10 +129,11 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
           if (get().uid === uid) set({ status: 'error', error: 'Pas de connexion.' });
           appLogger.warn('sync', '[Amis] Rafraîchissement impossible', { message: error instanceof Error ? error.message : String(error) });
         } finally {
-          inflight = null;
+          if (inflight?.promise === promise) inflight = null;
         }
       })();
-      return inflight;
+      inflight = { uid, promise };
+      return promise;
     },
     sendRequest: async code => {
       const result = await mutate('/api/friends/request', { code });

@@ -116,16 +116,21 @@ export async function removeFriend(uid: string, otherUid: unknown): Promise<Frie
 /**
  * Publie la carte d'activité. Seul un changement explicite du réglage (`sharing` booléen) modifie le consentement ;
  * une publication automatique respecte le réglage confirmé en base, pour qu'un autre appareil au cache ancien ne
- * réactive jamais un partage coupé (revue #1128). Sans partage, la carte est vidée.
+ * réactive jamais un partage coupé (revue #1128). Sans partage, la carte est vidée. Lecture du consentement, écriture
+ * de la carte et du graphe se font dans une même transaction : un arrêt du partage concurrent ne peut pas être
+ * suivi d'une carte pleine (revue #1128).
  */
 export async function publishFriendCard(uid: string, name: string, body: unknown): Promise<{ sharing: boolean; count: number }> {
   const value = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const explicit = typeof value.sharing === 'boolean';
-  const sharing = explicit ? value.sharing === true : normalizeFriendGraph((await graphRef(uid).get()).data())?.sharing ?? true;
-  const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
-  await cardRef(uid).set({ name, sharing, updatedAt: Date.now(), items });
-  if (explicit) await graphRef(uid).set({ sharing }, { merge: true });
-  return { sharing, count: items.length };
+  return adminDb.runTransaction(async transaction => {
+    const graphSnapshot = await transaction.get(graphRef(uid));
+    const sharing = explicit ? value.sharing === true : normalizeFriendGraph(graphSnapshot.data())?.sharing ?? true;
+    const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
+    transaction.set(cardRef(uid), { name, sharing, updatedAt: Date.now(), items });
+    if (explicit) transaction.set(graphRef(uid), { sharing }, { merge: true });
+    return { sharing, count: items.length };
+  });
 }
 
 export { FriendError };

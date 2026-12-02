@@ -4524,6 +4524,14 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devient le dialogue actif"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 le consentement est lu et la carte écrite dans une même transaction"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant"
         }
       ]
     }
