@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.360",
+  "applicationVersion": "1.4.361",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {

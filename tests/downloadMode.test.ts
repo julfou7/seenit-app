@@ -82,7 +82,7 @@ test('SEENIT-DOWNLOAD-014 #879 le lancement garde les gardes de la popup et une 
   assert.match(launch, /await launch\(\{ \.\.\.media, config, mediaType: 'tv', season, episode,/);
   // La popup et le mode partagent le même lancement (demande durable, profil, pack de saison).
   assert.match(modal, /await launchArrDownload\(\{/);
-  assert.match(launch, /const requestId = beginDownloadRequest\(\{/);
+  assert.match(launch, /const requestId = existingRequestId \|\| beginDownloadRequest\(\{/);
   assert.match(launch, /await downloadEpisodeWithSeasonPackFallback\(\{/);
   assert.match(launch, /resolveEffectiveQualityProfileId\(profiles, qualityPreference\)/);
 });

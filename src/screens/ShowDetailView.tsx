@@ -250,22 +250,41 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
     setFilmMode(false);
     if (!effectiveTmdbId) return;
     const qualityLabel = quality === '4k' ? '4K' : '1080p';
-    const presence = await settledPresence('movie');
-    if (!presence) return;
-    // Comme la popup (alreadyAvailable) : un film déjà présent, même seulement dans Plex, n'est jamais relancé.
-    if (presence.radarrHasFile || presence.plexInfo?.available) { useToastStore.getState().showToast({ title, action: 'Déjà disponible : rien n’a été lancé.', posterPath: show?.posterPath }, 'info'); return; }
-    if (model.hasActiveDownloadInScope?.({ mediaType: 'movie', tmdbId: Number(effectiveTmdbId) })) { useToastStore.getState().showToast({ title, action: 'Déjà en cours de téléchargement.', posterPath: show?.posterPath }, 'info'); return; }
     if (!filmUpcoming) {
-      // Même voie que la popup (launchArrDownload) : profil Radarr configuré pour la qualité choisie,
-      // demande durable et échecs explicites ; présence vérifiée d'abord, un fichier n'est jamais remplacé.
+      // Retour terrain du 02/12 (Jumanji jamais apparu) : la demande est visible dès l'appui, pendant la vérification
+      // Plex/Radarr, et ne disparaît jamais sans le dire (`runFilmLaunch`). Même envoi que la popup ensuite.
       const config = useDownloadConfigStore.getState();
       const posterPath = show?.posterPath || tmdbDetails?.poster_path || undefined;
       const notify = (action: string, kind: 'download' | 'success' | 'error' | 'info' = 'download') => useToastStore.getState().showToast({ title, action, posterPath }, kind);
       if (!isDownloadFeatureEnabled(config) || !config.radarrUrl || !config.radarrApiKey) { notify('Configure Radarr dans les réglages des téléchargements.', 'error'); return; }
-      const { launchArrDownload } = await import('../features/downloads/downloadLaunch');
-      await launchArrDownload({ config, mediaType: 'movie', title, year: releaseYear || undefined, tmdbId: effectiveTmdbId, imdbId: tmdbDetails?.external_ids?.imdb_id || show?.imdbId, posterPath, qualityPreference: quality, notify });
+      const [{ runFilmLaunch }, lifecycle, { launchArrDownload }, { useLiveDownloadStore }] = await Promise.all([
+        import('../features/downloads/filmLaunch'), import('../features/downloads/downloadLifecycle'),
+        import('../features/downloads/downloadLaunch'), import('../store/liveDownloadStore')]);
+      const imdbId = tmdbDetails?.external_ids?.imdb_id || show?.imdbId;
+      await runFilmLaunch({
+        isBusy: () => Boolean(model.hasActiveDownloadInScope?.({ mediaType: 'movie', tmdbId: Number(effectiveTmdbId) })),
+        begin: () => lifecycle.beginDownloadRequest({ title, movieTitle: title, mediaType: 'movie', tmdbId: effectiveTmdbId, imdbId, posterPath,
+          downloadClient: 'Radarr', statusText: 'Demande prise en compte • vérification de la disponibilité…', releaseTitle: `${title} • ${qualityLabel}`, quality: qualityLabel }),
+        readPresence: async () => {
+          const presence = model.presence.loading
+            ? await (await import('../store/mediaPresenceStore')).waitForSettledPresence(effectiveTmdbId, 'movie')
+            : model.presence;
+          return presence && { radarrHasFile: presence.radarrHasFile, plexAvailable: presence.plexInfo?.available, plexServer: presence.plexInfo?.serverName };
+        },
+        // Revue Codex #1127 : « Annuler » garde la carte en `cancelled` ; seule une demande encore `submitting` part.
+        isStillRequested: requestId => useLiveDownloadStore.getState().downloads.some(item => item.id === requestId && item.status === 'submitting'),
+        fail: lifecycle.failDownloadRequest,
+        dismiss: lifecycle.dismissDownloadRequest,
+        notify,
+        launch: async requestId => { await launchArrDownload({ config: useDownloadConfigStore.getState(), mediaType: 'movie', title, year: releaseYear || undefined, tmdbId: effectiveTmdbId, imdbId, posterPath, qualityPreference: quality, notify, requestId }); }
+      });
       return;
     }
+    const presence = await settledPresence('movie');
+    if (!presence) return;
+    // Comme la popup (alreadyAvailable) : un film déjà présent, même seulement dans Plex, n'est jamais programmé.
+    if (presence.radarrHasFile || presence.plexInfo?.available) { useToastStore.getState().showToast({ title, action: 'Déjà disponible : rien n’a été lancé.', posterPath: show?.posterPath }, 'info'); return; }
+    if (model.hasActiveDownloadInScope?.({ mediaType: 'movie', tmdbId: Number(effectiveTmdbId) })) { useToastStore.getState().showToast({ title, action: 'Déjà en cours de téléchargement.', posterPath: show?.posterPath }, 'info'); return; }
     const { programArrMovie } = await import('../features/downloads/movieProgramming');
     const outcome = await programArrMovie({ title, tmdbId: effectiveTmdbId, imdbId: tmdbDetails?.external_ids?.imdb_id || show?.imdbId, year: releaseYear ? Number(releaseYear) : undefined, qualityPreference: quality, readConfig: () => useDownloadConfigStore.getState() });
     if (outcome.interrupted) return;
