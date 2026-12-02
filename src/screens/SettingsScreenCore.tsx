@@ -3,8 +3,10 @@ import { DialogLayer } from '../components/ui/DialogLayer';
 import { hydratePlatformPreferences } from '../features/providers/platformPreferenceHydration';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Cloud, LogIn, FileText, CheckCircle2, Bell, RefreshCw, Loader2, Terminal, Copy, Trash2, ChevronRight, Check, AlertCircle, Sparkles, Download, X, UploadCloud, DownloadCloud, LayoutGrid, Server, MonitorSmartphone, Package, HardDrive, Tv, Clock, Newspaper, Film, Smartphone, FlaskConical, Sun } from 'lucide-react';
+import { Cloud, LogIn, FileText, CheckCircle2, Bell, RefreshCw, Loader2, Terminal, Copy, Trash2, ChevronRight, Check, AlertCircle, Sparkles, Download, X, UploadCloud, DownloadCloud, LayoutGrid, Server, MonitorSmartphone, Package, HardDrive, Tv, Clock, Newspaper, Film, Smartphone, FlaskConical, Sun, Users } from 'lucide-react';
 import { DownloadMark } from '../components/SeenItLogo';
+import { FriendsSettingsPage, friendsSettingsSummary } from '../components/friends/FriendsPanels';
+import { useFriendsStore } from '../features/friends/friendsStore';
 import { auth, db, googleAuthProvider, requestNotificationPermission, revokeCurrentDeviceNotifications } from '../lib/firebase';
 import { doc, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { registerPlugin } from '@capacitor/core';
@@ -90,7 +92,7 @@ const ANDROID_ALERTS = [
   { channelId: 'seenit_updates', icon: Package, label: 'Mise à jour de SeenIt', sub: 'Nouvelle version disponible ou téléchargée' },
 ] as const;
 
-type SettingsPage = 'plats' | 'notifs' | 'plex' | 'devices' | 'compte' | 'app';
+type SettingsPage = 'plats' | 'notifs' | 'amis' | 'plex' | 'devices' | 'compte' | 'app';
 type NotificationPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 const PLEX_FRESH_MS = 24 * 60 * 60 * 1000;
 
@@ -102,6 +104,9 @@ type PlexAuthSession = Readonly<{
 export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
   const [animatedBadges, setAnimatedBadges] = useAnimatedBadges();
   const [page, setPage] = useState<SettingsPage | null>(null);
+  const friendsEnabled = useFriendsStore(state => state.enabled);
+  const friendRequests = useFriendsStore(state => state.overview?.incoming.length ?? 0);
+  const friendsSummary = friendsSettingsSummary(friendsEnabled, useFriendsStore(state => state.overview?.friends), friendRequests);
   const [confirm, setConfirm] = useState<'logout' | 'plexout' | null>(null);
   const [showCsvImport, setShowCsvImport] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<NotificationPermissionState>('unknown');
@@ -845,6 +850,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
     : { text: 'Synchronisation automatique', tone: 'ok' as const };
 
   const pages: Record<SettingsPage, { title: string; content: ReactNode }> = {
+    amis: { title: 'Amis', content: <FriendsSettingsPage /> },
     plats: {
       title: 'Mes plateformes',
       content: (
@@ -1060,6 +1066,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         <SettingsGroup>
           <SettingsRow icon={LayoutGrid} label="Mes plateformes" sub={platformSummary} onClick={() => setPage('plats')} />
           <SettingsRow icon={Bell} label="Notifications" sub={`${notificationSummary} · rappels à 09:00`} onClick={() => setPage('notifs')} />
+          <SettingsRow icon={Users} label="Amis" sub={friendsSummary} badge={friendsEnabled && friendRequests > 0 ? String(friendRequests) : undefined} onClick={() => setPage('amis')} />
         </SettingsGroup>
 
         {/* #404 : météo des services — chaque point vient d'un signal réel et daté, jamais d'un simple jeton. */}

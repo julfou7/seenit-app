@@ -48,6 +48,8 @@ import { createDownloadNotificationMediaResolver } from './src/features/download
 // Affiche et titre français de la fiche TMDB (SEENIT-NOTIFICATION-003, SEENIT-DOWNLOAD-022).
 const resolveDownloadNotificationMedia = createDownloadNotificationMediaResolver();
 import { processDownloadFailureNotification } from "./src/features/downloads/downloadFailureNotificationBackend.ts";
+import { FriendError, acceptFriend, getFriendsOverview, publishFriendCard, removeFriend, requestFriend } from "./src/features/friends/friendsBackend.ts";
+import { friendDisplayName } from "./src/features/friends/friendsCore.ts";
 import { supportsPlexAvailabilityBackgroundV1 } from "./src/features/notifications/notificationCapabilities.ts";
 import { normalizePlexAvailabilityTraceBatch } from "./src/features/notifications/plexAvailabilityDiagnostics.ts";
 import { executeIdempotentMutation, type TimedMutationResult } from "./src/features/downloads/downloadIdempotency.ts";
@@ -854,7 +856,6 @@ async function startServer() {
       const queryMatchesEndpoint = async (guid: string): Promise<any | null> => {
         const matchesUrl = `https://metadata.provider.plex.tv/library/metadata/matches?guid=${encodeURIComponent(guid)}&type=${plexType}`;
 
-        console.log(`[Plex Resolve Backend] [Étape 1] Recherche matches officielle : ${guid}`);
 
         try {
           const response = await fetch(matchesUrl, {
@@ -2954,6 +2955,24 @@ async function startServer() {
     });
     return res.status(result.accepted ? 200 : 400).json(result);
   });
+
+  // SEENIT-SOCIAL-001 — Amis : graphe réciproque et cartes d'activité, lus par le seul backend.
+  const friendsRoute = (handler: (uid: string, name: string, req: AuthRequest) => Promise<unknown>) => async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    try {
+      return res.json(await handler(uid, friendDisplayName(req.user?.name), req));
+    } catch (error) {
+      if (error instanceof FriendError) return res.status(error.code === 'limit' ? 429 : 400).json({ error: error.message, code: error.code });
+      // Le gestionnaire global journalise un événement opérationnel sans message ni identité.
+      return next(error);
+    }
+  };
+  app.get('/api/friends', requireAuth, rateLimit('friends-read', 30, 60_000), friendsRoute((uid, name) => getFriendsOverview(uid, name)));
+  app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code)));
+  app.post('/api/friends/accept', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => acceptFriend(uid, req.body?.uid)));
+  app.post('/api/friends/remove', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => removeFriend(uid, req.body?.uid)));
+  app.put('/api/friends/card', requireAuth, rateLimit('friends-card', 12, 60_000), friendsRoute((uid, name, req) => publishFriendCard(uid, name, req.body)));
 
   app.post('/api/webhooks/config/rotate', requireAuth, rateLimit('webhook-rotate', 5, 60_000), async (req: AuthRequest, res) => {
     const uid = req.user?.uid;

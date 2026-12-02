@@ -17,6 +17,7 @@ import { getFormattedProviderLogo, PLEX_LOGO_SVG } from '../utils/providerLogos'
 import { originalBroadcasterRow } from '../features/providers/passiveProviderState';
 import { openPlexWatchUrl } from '../features/plex/syncPlex';
 import { RedditSection } from '../components/community/RedditSection';
+import { FriendMediaCard } from '../components/friends/FriendBits';
 import { buildRedditMovieSearchQuery } from '../components/community/redditEpisodeSearch';
 import { getProviderLinkPresentation } from '../features/providers/providerLink';
 import { pickHeroProvider } from '../features/providers/heroProvider';
@@ -457,6 +458,8 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
           : <div className="flex gap-2">{movieCta}{heroProvider && providerTile(heroProvider)}{canUseFilmMode && !movieAvailable && <MovieDownloadButton state={filmState} progress={Number(filmItem?.progress) || 0} upcoming={filmUpcoming} onPress={pressFilmButton} />}</div>}
         {!isSeries && !hasSeenMedia && !isUnreleased && !isAtCinema && <MovieEndCard runtime={tmdbDetails?.runtime} />}
         {filmUndecided && <MovieUndecidedTrack onRemove={removeUndecidedFilm} />}
+        {/* SEENIT-SOCIAL-001 : où en sont les amis, sans spoiler. */}
+        <FriendMediaCard mediaType={isSeries ? 'tv' : 'movie'} tmdbId={effectiveTmdbId} title={title || show?.title || ''} myShow={show} totalEpisodes={isSeries ? totalEpisodes : undefined} />
         {canUseFilmMode && (filmState === 'active' || filmState === 'waiting' || filmState === 'programmed') && <div ref={filmTrackRef}><MovieDownloadTrack state={filmState} quality={filmItem?.quality} progress={Number(filmItem?.progress) || 0} timeleft={filmItem?.timeleft} waitingHint={filmItem ? availabilityHint(filmItem.availability) : undefined} onCancel={cancelFilm} /></div>}
 
         {tmdbDetails ? <DetailSynopsis text={tmdbDetails.overview || 'Aucun synopsis disponible.'} expanded={isSynopsisExpanded} onToggle={() => setIsSynopsisExpanded(!isSynopsisExpanded)} /> : <div className="space-y-2 animate-pulse" aria-hidden="true"><div className="h-3.5 w-full rounded bg-zinc-800/80" /><div className="h-3.5 w-4/5 rounded bg-zinc-800/80" /></div>}

@@ -29,6 +29,8 @@ import { useRemindersNotifier } from './hooks/useRemindersNotifier';
 import { useSyncStore } from './store/syncStore';
 import { useShows } from './hooks/useShows';
 import { useShowsStore } from './store/showsStore';
+import { useFriendsSync } from './features/friends/useFriendsSync';
+import { FriendsLayer } from './components/friends/FriendsPanels';
 import { useToastStore } from './store/toastStore';
 import { useUpdateStore } from './store/updateStore';
 import { consumeAppUpdateAvailablePush, handleAppUpdateAvailablePush, isAppUpdateAvailablePush } from './features/release/releaseUpdatePushClient';
@@ -222,6 +224,7 @@ function MainApp() {
 
   useDetailsSyncWorker();
   useRemindersNotifier();
+  useFriendsSync();
   const { currentTab, changeTab, selectedShow, openShow, closeShow } = useNavigation();
   const [mountedTabs, setMountedTabs] = useState<Set<string>>(() => new Set(['watchlist', currentTab]));
   const [shortcut, setShortcut] = useState<{ tab: RootNavigationTab; request: number } | null>(null);
@@ -303,6 +306,13 @@ function MainApp() {
 
   const openLocalMedia = useCallback((id: string | number, mediaType?: 'tv' | 'movie') => {
     openShowSmooth(id, 'local', mediaType);
+  }, [openShowSmooth]);
+
+  // SEENIT-SOCIAL-001 : un titre vu chez un ami s'ouvre sur ma fiche s'il est dans ma bibliothèque.
+  const openFriendMedia = useCallback((tmdbId: number, mediaType: 'tv' | 'movie') => {
+    const local = useShowsStore.getState().shows.find(show => show.mediaType === mediaType && Number(show.tmdbId) === tmdbId);
+    if (local) openShowSmooth(local.id, 'local', mediaType);
+    else openShowSmooth(String(tmdbId), 'tmdb', mediaType, tmdbId);
   }, [openShowSmooth]);
 
   const openLocalMediaImmediate = useCallback((id: string | number, mediaType?: 'tv' | 'movie') => {
@@ -776,6 +786,7 @@ function MainApp() {
         />
 
         {quickAccountOpen && <Suspense fallback={null}><QuickAccountSheet onClose={() => setQuickAccountOpen(false)} /></Suspense>}
+        <FriendsLayer onOpenMedia={openFriendMedia} />
 
         <ToastContainer />
         <CompletionCelebration />

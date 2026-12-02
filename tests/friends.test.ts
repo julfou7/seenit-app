@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  FRIEND_CARD_ITEM_LIMIT,
+  FriendError,
+  applyFriendAccept,
+  applyFriendRemoval,
+  applyFriendRequest,
+  buildFriendsOverview,
+  emptyFriendGraph,
+  formatFriendCode,
+  friendDisplayName,
+  generateFriendCode,
+  normalizeFriendCardItems,
+  normalizeFriendCode,
+  type FriendCard,
+} from '../src/features/friends/friendsCore.ts';
+import { buildFriendCardItems, friendCardSignature } from '../src/features/friends/friendCardBuilder.ts';
+import { describeFriendOnMedia, formatFriendAgo, friendsOnMedia } from '../src/features/friends/friendPresentation.ts';
+import type { Show } from '../src/types.ts';
+
+const NOW = Date.UTC(2026, 11, 2, 18, 0);
+
+function show(patch: Partial<Show>): Show {
+  return {
+    id: 'doc', userId: 'me', tmdbId: 100, title: 'Les Veilleurs', mediaType: 'tv', posterPath: '/poster.jpg', backdropPath: null,
+    status: 'watching', isArchived: false, updatedAt: NOW - 10_000, createdAt: 1, seenEpisodes: [], episodeRecords: {}, ...patch,
+  } as Show;
+}
+
+test('SEENIT-SOCIAL-001 une demande acceptée crée une amitié réciproque', () => {
+  const julian = emptyFriendGraph('Julian', 'AAAAAAAA');
+  const ludo = emptyFriendGraph('Ludo', 'BBBBBBBB');
+  assert.equal(applyFriendRequest('j', julian, 'l', ludo, NOW), false);
+  assert.deepEqual(Object.keys(julian.outgoing), ['l']);
+  assert.deepEqual(Object.keys(ludo.incoming), ['j']);
+  assert.equal(julian.friends.l, undefined, 'une demande seule ne donne accès à rien');
+  assert.throws(() => applyFriendRequest('j', julian, 'l', ludo, NOW), (error: unknown) => error instanceof FriendError && error.code === 'already_requested');
+
+  applyFriendAccept('l', ludo, 'j', julian, NOW + 1);
+  assert.deepEqual(Object.keys(julian.friends), ['l']);
+  assert.deepEqual(Object.keys(ludo.friends), ['j']);
+  assert.deepEqual([julian.outgoing, julian.incoming, ludo.outgoing, ludo.incoming], [{}, {}, {}, {}]);
+  assert.equal(julian.friends.l.name, 'Ludo');
+  assert.throws(() => applyFriendRequest('j', julian, 'l', ludo, NOW), (error: unknown) => error instanceof FriendError && error.code === 'already_friends');
+  assert.throws(() => applyFriendRequest('j', julian, 'j', julian, NOW), (error: unknown) => error instanceof FriendError && error.code === 'self');
+});
+
+test('SEENIT-SOCIAL-001 deux demandes croisées deviennent une amitié, et retirer un ami le retire des deux côtés', () => {
+  const julian = emptyFriendGraph('Julian', 'AAAAAAAA');
+  const marie = emptyFriendGraph('Marie', 'CCCCCCCC');
+  applyFriendRequest('m', marie, 'j', julian, NOW);
+  assert.equal(applyFriendRequest('j', julian, 'm', marie, NOW), true);
+  assert.ok(julian.friends.m && marie.friends.j);
+
+  applyFriendRemoval('j', julian, 'm', marie);
+  assert.deepEqual([julian.friends, marie.friends], [{}, {}]);
+
+  // Refuser une demande reçue ou annuler une demande envoyée passe par le même retrait.
+  applyFriendRequest('m', marie, 'j', julian, NOW);
+  applyFriendRemoval('j', julian, 'm', marie);
+  assert.deepEqual([julian.incoming, marie.outgoing], [{}, {}]);
+  assert.throws(() => applyFriendAccept('j', julian, 'm', marie, NOW), (error: unknown) => error instanceof FriendError && error.code === 'not_found');
+});
+
+test('SEENIT-SOCIAL-001 le code ami est court, sans caractère ambigu, et la saisie est tolérante', () => {
+  let seed = 7;
+  const code = generateFriendCode(max => (seed = (seed * 16807) % 2147483647) % max);
+  assert.match(code, /^[A-HJ-NP-Z2-9]{8}$/);
+  assert.equal(normalizeFriendCode(` ${code.slice(0, 4).toLowerCase()}-${code.slice(4)} `), code);
+  assert.equal(formatFriendCode('ABCD2345'), 'ABCD-2345');
+  for (const invalid of ['ABCD-234', 'ABCD-23450', 'ABCD-O0I1', 42, null]) assert.equal(normalizeFriendCode(invalid), null);
+  assert.equal(friendDisplayName('Ludovic Martin'), 'Ludovic');
+  assert.equal(friendDisplayName('ludo@example.com'), 'Ami SeenIt', 'jamais l’adresse e-mail');
+});
+
+test('SEENIT-SOCIAL-001 la carte partagée est bornée et ne transporte que les champs prévus', () => {
+  const many = Array.from({ length: FRIEND_CARD_ITEM_LIMIT + 20 }, (_, index) => ({ k: `tv:${index + 1}`, t: `Série ${index}`, st: 'watching', at: index, s: 1, e: 2, n: 2, tot: 10, plex: 'secret', downloadPath: '/data' }));
+  const items = normalizeFriendCardItems([...many, { k: 'tv:1', t: 'doublon', st: 'watching', at: 9e12 }, { k: '../x', t: 'x', st: 'watching', at: 1 }, { k: 'movie:5', t: 'Film', st: 'pirate', at: 1 }]);
+  assert.equal(items.length, FRIEND_CARD_ITEM_LIMIT);
+  assert.equal(items[0].k, `tv:${FRIEND_CARD_ITEM_LIMIT + 20}`, 'les plus récents d’abord');
+  for (const item of items) assert.deepEqual(Object.keys(item).sort(), ['at', 'e', 'k', 'n', 's', 'st', 't', 'tot']);
+  assert.throws(() => normalizeFriendCardItems('nope'), FriendError);
+  const movie = normalizeFriendCardItems([{ k: 'movie:9', t: 'Le Dernier Phare', st: 'completed', at: 1, s: 1, e: 1, r: 8, p: '/abc.jpg' }])[0];
+  assert.deepEqual(movie, { k: 'movie:9', t: 'Le Dernier Phare', st: 'completed', at: 1, p: '/abc.jpg', r: 8 });
+});
+
+test('SEENIT-SOCIAL-001 un ami qui ne partage plus garde sa place sans carte, et rien ne vient des demandes', () => {
+  const graph = emptyFriendGraph('Julian', 'AAAAAAAA');
+  graph.friends = { l: { name: 'Ludo', at: 1 }, m: { name: 'Marie', at: 2 } };
+  graph.outgoing = { s: { name: 'Sophie', at: 3 } };
+  const cards = new Map<string, FriendCard | null>([
+    ['l', { name: 'Ludo', sharing: true, updatedAt: 50, items: [{ k: 'tv:100', t: 'Les Veilleurs', st: 'watching', at: 40, s: 2, e: 8, n: 18 }] }],
+    ['m', { name: 'Marie', sharing: false, updatedAt: 60, items: [] }],
+  ]);
+  const overview = buildFriendsOverview(graph, cards);
+  assert.deepEqual(overview.friends.map(friend => [friend.uid, Boolean(friend.card)]), [['l', true], ['m', false]]);
+  assert.deepEqual(overview.outgoing.map(request => request.name), ['Sophie']);
+});
+
+test('SEENIT-SOCIAL-001 la carte d’activité vient de la bibliothèque sans détail privé', () => {
+  const items = buildFriendCardItems([
+    show({ seenEpisodes: ['1x1', '1x2', '2x1', '0x1', 'bad'], totalAiredEpisodes: 20, userRating: 9, episodeRecords: { '2x1': { watchedAt: NOW - 3_600_000 } } }),
+    show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', posterPath: 'https://evil/x.jpg', updatedAt: NOW - 50_000 }),
+    show({ id: 'x', tmdbId: 0, title: 'Sans identité' }),
+  ]);
+  assert.deepEqual(items, [
+    { k: 'tv:100', t: 'Les Veilleurs', st: 'watching', at: NOW - 3_600_000, p: '/poster.jpg', s: 2, e: 1, n: 3, tot: 20, r: 9 },
+    { k: 'movie:9', t: 'Le Dernier Phare', st: 'completed', at: NOW - 50_000 },
+  ].sort((a, b) => b.at - a.at));
+  assert.equal(friendCardSignature(items, true), friendCardSignature(buildFriendCardItems([show({ seenEpisodes: ['1x1', '1x2', '2x1', '0x1', 'bad'], totalAiredEpisodes: 20, userRating: 9, episodeRecords: { '2x1': { watchedAt: NOW - 3_600_000 } } }), show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', posterPath: 'https://evil/x.jpg', updatedAt: NOW - 50_000 })]), true));
+  assert.notEqual(friendCardSignature(items, true), friendCardSignature(items, false));
+});
+
+test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans titre d’épisode', () => {
+  const friend = { uid: 'l', name: 'Ludo', since: 1, card: { updatedAt: NOW, items: [
+    { k: 'tv:100', t: 'Les Veilleurs', st: 'watching' as const, at: NOW - 2 * 3_600_000, s: 2, e: 8, n: 18, tot: 20, r: 9 },
+    { k: 'movie:9', t: 'Le Dernier Phare', st: 'completed' as const, at: NOW - 26 * 3_600_000, r: 8 },
+  ] } };
+  const [series] = friendsOnMedia([friend], 'tv', 100);
+  const mine = show({ seenEpisodes: Array.from({ length: 15 }, (_, index) => index < 10 ? `1x${index + 1}` : `2x${index - 9}`) });
+  assert.deepEqual(describeFriendOnMedia(series, mine, NOW), { title: 'Ludo est 3 épisodes devant toi', detail: 'Vu il y a 2 h · il met ★ 9', talk: 'En parler' });
+  assert.equal(describeFriendOnMedia(series, show({ seenEpisodes: Array.from({ length: 18 }, (_, index) => `1x${index + 1}`) }), NOW).title, 'Ludo en est au même épisode');
+  assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S2 É8');
+  const [movie] = friendsOnMedia([friend], 'movie', '9');
+  assert.deepEqual(describeFriendOnMedia(movie, null, NOW), { title: 'Ludo l’a vu', detail: 'Vu hier · ★ 8', talk: 'En parler' });
+  assert.deepEqual(friendsOnMedia([friend], 'movie', 100), [], 'une série et un film de même identifiant TMDB ne se confondent pas');
+  assert.equal(formatFriendAgo(NOW - 9 * 24 * 3_600_000, NOW), 'le 23 nov.');
+});
+
+test('SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestore client ouverte', () => {
+  const rules = readFileSync('firestore.rules', 'utf8');
+  assert.doesNotMatch(rules, /friend/i, 'les collections amis restent interdites au client');
+  const server = readFileSync('server.ts', 'utf8');
+  for (const route of ["app.get('/api/friends', requireAuth", "app.post('/api/friends/request', requireAuth", "app.post('/api/friends/accept', requireAuth", "app.post('/api/friends/remove', requireAuth", "app.put('/api/friends/card', requireAuth"]) {
+    assert.ok(server.includes(route), route);
+  }
+});

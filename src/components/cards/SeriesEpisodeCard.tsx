@@ -44,6 +44,8 @@ interface Props {
   historyActions?: SeriesCardAction[];
   presentation?: SeriesCardPresentationOverride;
   layout?: 'rail' | 'list';
+  /** Contenu posé sur la barre de saison (amis), selon la saison affichée et son nombre d'épisodes. */
+  renderSeasonOverlay?: (season: number, totalEpisodes: number) => React.ReactNode;
 }
 
 const segmentNames: Record<SeasonSegmentState, string> = {
@@ -53,7 +55,7 @@ const segmentNames: Record<SeasonSegmentState, string> = {
 const BADGE_DETAIL = /^(?:🔥|🌟|🆕|🏁|⏳)/u;
 const REMAINING_DETAIL = /\brestant(?:s)?\b/i;
 
-export function SeriesEpisodeCard({ show, today: day, episode, context, detail, hideStatus = false, providerLogo, providerName, onOpen, onOpenSeries, onOpenEpisode, onProviderOpen, actions = [], historyActions, presentation, layout = 'list' }: Props) {
+export function SeriesEpisodeCard({ show, today: day, episode, context, detail, hideStatus = false, providerLogo, providerName, onOpen, onOpenSeries, onOpenEpisode, onProviderOpen, actions = [], historyActions, presentation, layout = 'list', renderSeasonOverlay }: Props) {
   const [animatedBadges] = useAnimatedBadges();
   const posterCandidates = seriesCardPosterCandidates(show);
   const posterCandidatesKey = posterCandidates.join('\u0000');
@@ -221,6 +223,7 @@ export function SeriesEpisodeCard({ show, today: day, episode, context, detail, 
         <div className={`series-8f__segments${visibleProgress.continuous ? ' series-8f__segments--continuous' : ''}`} role="img" aria-label={visibleProgress.description}>
           {visibleProgress.segments.map((segment, index) => <span key={`${index}-${feedback?.sequence || 0}`} className={`series-8f__segment series-8f__segment--${segment.state}${feedback && feedback.season === episode?.season_number && (segment.episode === feedback.episode || visibleProgress.continuous && segment.state === 'seen') ? ' series-8f__segment--pop' : ''}`} style={{ flexGrow: segment.count }} title={`${segment.episode ? `Épisode ${segment.episode} : ` : ''}${segmentNames[segment.state]}`} />)}
           {visibleProgress.unknownTail && <><span className="series-8f__unknown-tail" aria-hidden="true" /><span className="series-8f__unknown-mark" aria-hidden="true" title="Nombre d'épisodes encore inconnu">?</span></>}
+          {renderSeasonOverlay && episode && renderSeasonOverlay(episode.season_number, visibleProgress.segments.reduce((sum, segment) => sum + segment.count, 0))}
         </div>
         {providerLogo && (
           <button

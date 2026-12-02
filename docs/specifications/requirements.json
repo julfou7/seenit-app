@@ -4471,6 +4471,49 @@
           "contains": "SEENIT-PROFILE-005 animations une fois à l’entrée, sur transform et opacity seulement, coupées en mouvement réduit"
         }
       ]
+    },
+    {
+      "id": "SEENIT-SOCIAL-001",
+      "title": "Amis réciproques et carte d'activité partagée, économe en lectures",
+      "targets": [
+        "backend",
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 une demande acceptée crée une amitié réciproque"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 deux demandes croisées deviennent une amitié, et retirer un ami le retire des deux côtés"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 le code ami est court, sans caractère ambigu, et la saisie est tolérante"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 la carte partagée est bornée et ne transporte que les champs prévus"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 un ami qui ne partage plus garde sa place sans carte, et rien ne vient des demandes"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 la carte d’activité vient de la bibliothèque sans détail privé"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans titre d’épisode"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestore client ouverte"
+        }
+      ]
     }
   ]
 }

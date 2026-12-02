@@ -23,7 +23,7 @@ test('Réglages · cinq lignes avec leur état, déconnexion confirmée en bas',
 });
 
 test('Réglages · un écran par sujet, un niveau Retour chacun', () => {
-  assert.match(core, /type SettingsPage = 'plats' \| 'notifs' \| 'plex' \| 'devices' \| 'compte' \| 'app'/);
+  assert.match(core, /type SettingsPage = 'plats' \| 'notifs' \| 'amis' \| 'plex' \| 'devices' \| 'compte' \| 'app'/);
   assert.match(core, /<SettingsSubscreen title=\{pages\[page\]\.title\} onClose=\{\(\) => setPage\(null\)\}>/);
   assert.match(ui, /<DialogLayer\s+label=\{title\}\s+onDismiss=\{onClose\}\s+historyMode="local"/);
   assert.match(ui, /event\.stopPropagation\(\)/, 'le swipe du sous-écran ne referme pas tous les Réglages');
