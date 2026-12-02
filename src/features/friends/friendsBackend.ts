@@ -113,13 +113,18 @@ export async function removeFriend(uid: string, otherUid: unknown): Promise<Frie
   return overviewFor(graph);
 }
 
-/** Publie la carte d'activité : une seule écriture, aucune lecture. Sans partage, la carte est vidée. */
+/**
+ * Publie la carte d'activité. Seul un changement explicite du réglage (`sharing` booléen) modifie le consentement ;
+ * une publication automatique respecte le réglage confirmé en base, pour qu'un autre appareil au cache ancien ne
+ * réactive jamais un partage coupé (revue #1128). Sans partage, la carte est vidée.
+ */
 export async function publishFriendCard(uid: string, name: string, body: unknown): Promise<{ sharing: boolean; count: number }> {
   const value = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const sharing = value.sharing !== false;
+  const explicit = typeof value.sharing === 'boolean';
+  const sharing = explicit ? value.sharing === true : normalizeFriendGraph((await graphRef(uid).get()).data())?.sharing ?? true;
   const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
   await cardRef(uid).set({ name, sharing, updatedAt: Date.now(), items });
-  if (typeof value.sharing === 'boolean') await graphRef(uid).set({ sharing }, { merge: true });
+  if (explicit) await graphRef(uid).set({ sharing }, { merge: true });
   return { sharing, count: items.length };
 }
 

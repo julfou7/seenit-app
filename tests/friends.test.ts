@@ -149,3 +149,13 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
   assert.match(store, /if \(get\(\)\.uid !== uid\) return \{ ok: false, message: '' \};/, 'mutate ignore la réponse si le compte a changé');
   assert.match(store, /if \(published && current && get\(\)\.uid === uid\) accept\(\{ \.\.\.current, sharing \}, uid\);/, 'le partage ne change qu’après confirmation serveur');
 });
+
+test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un partage coupé', () => {
+  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
+  assert.match(backend, /const explicit = typeof value\.sharing === 'boolean';/);
+  assert.match(backend, /explicit \? value\.sharing === true : normalizeFriendGraph\(\(await graphRef\(uid\)\.get\(\)\)\.data\(\)\)\?\.sharing \?\? true/);
+  assert.match(backend, /if \(explicit\) await graphRef\(uid\)\.set\(\{ sharing \}, \{ merge: true \}\);/);
+  const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
+  assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
+  assert.match(store, /if \(!explicit && !sharing\) return true;/);
+});

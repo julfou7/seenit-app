@@ -154,14 +154,22 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
       if (!uid || !enabled || !overview || auth.currentUser?.uid !== uid) return false;
       // Sans ami ni demande, personne ne lit la carte : aucune écriture.
       if (!force && overview.friends.length === 0 && overview.outgoing.length === 0 && overview.incoming.length === 0) return true;
-      const sharing = requestedSharing ?? overview.sharing;
+      const explicit = typeof requestedSharing === 'boolean';
+      const sharing = explicit ? requestedSharing : overview.sharing;
+      // Partage coupé : aucune publication automatique, seul le réglage explicite écrit la carte vide.
+      if (!explicit && !sharing) return true;
       const items = sharing ? buildFriendCardItems(shows) : [];
       const signature = friendCardSignature(items, sharing);
       if (!force && readUserScopedJson<string | null>(uid, PUBLISHED_FIELD, null) === signature) return true;
       try {
-        const { ok } = await callFriends('/api/friends/card', { method: 'PUT', body: JSON.stringify({ sharing, items }) });
-        if (ok && get().uid === uid) writeUserScopedJson(uid, PUBLISHED_FIELD, signature);
-        return ok;
+        // Une publication automatique n'envoie pas `sharing` : le serveur applique le réglage confirmé en base.
+        const payload = explicit ? { sharing, items } : { items };
+        const { ok, body } = await callFriends('/api/friends/card', { method: 'PUT', body: JSON.stringify(payload) });
+        if (!ok || get().uid !== uid) return false;
+        writeUserScopedJson(uid, PUBLISHED_FIELD, signature);
+        const current = get().overview;
+        if (!explicit && body.sharing === false && current) accept({ ...current, sharing: false }, uid);
+        return true;
       } catch (error) {
         appLogger.warn('sync', '[Amis] Publication de la carte impossible', { message: error instanceof Error ? error.message : String(error) });
         return false;

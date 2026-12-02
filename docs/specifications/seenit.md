@@ -233,7 +233,8 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   personne (ami ou demande) peut la lire.
   Réglages > Amis porte l'interrupteur « Activer les amis », activé par défaut et mémorisé par appareil et par
   UID (désactivé : rien n'est affiché ni chargé), les demandes, la liste d'amis, le code ami et « Partager mon
-  activité » (désactivé : la carte publiée est vidée). Les amis apparaissent sans prendre de place : avatar sur la
+  activité » (désactivé : la carte publiée est vidée ; seul ce réglage explicite change le consentement, une
+  publication automatique d'un autre appareil applique le réglage enregistré côté serveur). Les amis apparaissent sans prendre de place : avatar sur la
   barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté, bouton Amis dans l'en-tête d'À voir dès
   qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, note,
   « En parler » qui partage un message sans spoiler), pastille dans la liste des épisodes, et feuille d'activité

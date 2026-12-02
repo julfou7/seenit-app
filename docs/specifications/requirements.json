@@ -4516,6 +4516,10 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une réponse d’un autre compte est ignorée"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un partage coupé"
         }
       ]
     }
