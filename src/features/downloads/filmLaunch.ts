@@ -20,7 +20,7 @@ export interface FilmLaunchSteps {
   begin: () => string;
   /** Présence Plex/Radarr réglée ; `null` si personne n'a répondu à temps. */
   readPresence: () => Promise<FilmPresence | null>;
-  /** La demande est-elle encore là (pas annulée pendant la vérification) ? */
+  /** La demande est-elle encore en attente d'envoi (ni retirée, ni annulée — carte `cancelled` — pendant la vérification) ? */
   isStillRequested: (requestId: string) => boolean;
   fail: (requestId: string, message: string) => void;
   dismiss: (requestId: string, message: string) => void;

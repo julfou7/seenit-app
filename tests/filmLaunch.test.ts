@@ -13,7 +13,7 @@ function harness(presence: () => Promise<FilmPresence | null>, busy = false) {
     isBusy: () => busy || [...requests.values()].some(request => request.status === 'submitting'),
     begin: () => { const id = `opt_${++next}`; requests.set(id, { status: 'submitting' }); return id; },
     readPresence: presence,
-    isStillRequested: id => requests.has(id),
+    isStillRequested: id => requests.get(id)?.status === 'submitting',
     fail: (id, message) => requests.set(id, { status: 'error', message }),
     dismiss: id => requests.delete(id),
     notify: (action, kind) => toasts.push({ action, kind }),
@@ -60,10 +60,11 @@ test('demande annulée pendant la vérification : rien n’est envoyé ; demande
   let release: (value: FilmPresence | null) => void = () => {};
   const cancelled = harness(() => new Promise(resolve => { release = resolve; }));
   const run = runFilmLaunch(cancelled.steps);
-  cancelled.requests.clear();
+  // Comme le store de production (revue Codex #1127) : « Annuler » garde la carte, en `cancelled`.
+  cancelled.requests.set('opt_1', { status: 'cancelled' });
   release({});
   assert.equal(await run, 'cancelled');
-  assert.equal(cancelled.launched.length, 0);
+  assert.equal(cancelled.launched.length, 0, 'une demande annulée pendant la vérification n’est jamais envoyée');
 
   const busy = harness(async () => ({}), true);
   assert.equal(await runFilmLaunch(busy.steps), 'busy');
@@ -76,6 +77,7 @@ test('câblage : la fiche film passe par runFilmLaunch et launchArrDownload repr
   const launchFilm = view.slice(view.indexOf('const launchFilm = async'), view.indexOf('const cancelFilm = async'));
   assert.match(launchFilm, /begin: \(\) => lifecycle\.beginDownloadRequest\(/);
   assert.match(launchFilm, /fail: lifecycle\.failDownloadRequest/);
+  assert.match(launchFilm, /isStillRequested: requestId => useLiveDownloadStore\.getState\(\)\.downloads\.some\(item => item\.id === requestId && item\.status === 'submitting'\)/);
   assert.match(launchFilm, /qualityPreference: quality, notify, requestId \}\)/);
   const launch = readFileSync('src/features/downloads/downloadLaunch.ts', 'utf8');
   assert.match(launch, /const requestId = existingRequestId \|\| beginDownloadRequest\(\{/);

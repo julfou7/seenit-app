@@ -271,7 +271,8 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
             : model.presence;
           return presence && { radarrHasFile: presence.radarrHasFile, plexAvailable: presence.plexInfo?.available, plexServer: presence.plexInfo?.serverName };
         },
-        isStillRequested: requestId => useLiveDownloadStore.getState().downloads.some(item => item.id === requestId),
+        // Revue Codex #1127 : « Annuler » garde la carte en `cancelled` ; seule une demande encore `submitting` part.
+        isStillRequested: requestId => useLiveDownloadStore.getState().downloads.some(item => item.id === requestId && item.status === 'submitting'),
         fail: lifecycle.failDownloadRequest,
         dismiss: lifecycle.dismissDownloadRequest,
         notify,
