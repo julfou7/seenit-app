@@ -4536,6 +4536,10 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord les Réglages"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 un retrait d’ami raté garde la fiche ouverte et le signale"
         }
       ]
     }

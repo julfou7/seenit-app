@@ -243,7 +243,11 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
     </section>}
     <button type="button" onClick={() => setConfirmRemove(true)} className="self-start text-[13px] font-bold text-zinc-500 underline-offset-2 hover:underline">Retirer {friend.name} de mes amis</button>
     {confirmRemove && <SettingsConfirm title={`Retirer ${friend.name} ?`} body="Vous ne verrez plus l’activité l’un de l’autre. Tu pourras l’ajouter à nouveau avec son code." confirmLabel="Retirer"
-      onCancel={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); void remove(friend.uid).then(() => closeTopDialog()); }} />}
+      onCancel={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); void remove(friend.uid).then(ok => {
+        // Un échec garde la fiche ouverte et le dit, pour qu'on puisse réessayer (revue #1128).
+        if (ok) closeTopDialog();
+        else useToastStore.getState().showToast(`Impossible de retirer ${friend.name} pour le moment. Réessaie.`, 'error');
+      }); }} />}
   </div>;
 }
 

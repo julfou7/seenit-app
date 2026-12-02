@@ -189,3 +189,9 @@ test('SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord 
   const profile = readFileSync('src/screens/ProfileScreen.tsx', 'utf8');
   assert.match(profile, /const handleCloseModals = \(\) => setShowSettings\(false\);/, 'les Réglages se ferment sur app-close-modals');
 });
+
+test('SEENIT-SOCIAL-001 un retrait d’ami raté garde la fiche ouverte et le signale', () => {
+  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
+  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,160}if \(ok\) closeTopDialog\(\);\n\s+else useToastStore\.getState\(\)\.showToast\(/);
+  assert.doesNotMatch(panels, /remove\(friend\.uid\)\.then\(\(\) => closeTopDialog\(\)\)/);
+});
