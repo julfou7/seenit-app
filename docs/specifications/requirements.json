@@ -4527,19 +4527,11 @@
         },
         {
           "file": "tests/friends.test.ts",
-          "contains": "SEENIT-SOCIAL-001 le consentement est lu et la carte écrite dans une même transaction"
-        },
-        {
-          "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant"
         },
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord les Réglages"
-        },
-        {
-          "file": "tests/friends.test.ts",
-          "contains": "SEENIT-SOCIAL-001 un retrait d’ami raté garde la fiche ouverte et le signale"
         }
       ]
     }

@@ -148,6 +148,10 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
   assert.match(store, /if \(!uid \|\| get\(\)\.uid !== uid\) return;/, 'accept vérifie le compte de la requête');
   assert.match(store, /if \(get\(\)\.uid !== uid\) return \{ ok: false, message: '' \};/, 'mutate ignore la réponse si le compte a changé');
   assert.match(store, /if \(published && current && get\(\)\.uid === uid\) accept\(\{ \.\.\.current, sharing \}, uid\);/, 'le partage ne change qu’après confirmation serveur');
+  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
+  // Un retrait raté garde la fiche ouverte et le signale.
+  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,160}if \(ok\) closeTopDialog\(\);\n\s+else useToastStore\.getState\(\)\.showToast\(/);
+  assert.doesNotMatch(panels, /remove\(friend\.uid\)\.then\(\(\) => closeTopDialog\(\)\)/);
 });
 
 test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un partage coupé', () => {
@@ -158,6 +162,11 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
   assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
   assert.match(store, /if \(!explicit && !sharing\) return true;/);
+  // Consentement lu et carte écrite dans une même transaction.
+  const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
+  assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
+  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items \}\);/);
+  assert.doesNotMatch(publish, /await cardRef\(uid\)\.set|await graphRef\(uid\)\.(get|set)/, 'aucune lecture ni écriture hors transaction');
 });
 
 test('SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devient le dialogue actif', () => {
@@ -165,14 +174,6 @@ test('SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devie
   assert.match(layer, /Math\.max\(parentDepth, \.\.\.dialogStack\.entries\(\)\.map\(entry => entry\.depth\)\)/);
   const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
   assert.match(panels, /<DialogLayer label=\{label\} onDismiss=\{onClose\} aboveOpenDialogs/);
-});
-
-test('SEENIT-SOCIAL-001 le consentement est lu et la carte écrite dans une même transaction', () => {
-  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
-  const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
-  assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
-  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items \}\);/);
-  assert.doesNotMatch(publish, /await cardRef\(uid\)\.set|await graphRef\(uid\)\.(get|set)/, 'aucune lecture ni écriture hors transaction');
 });
 
 test('SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant', () => {
@@ -188,10 +189,4 @@ test('SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord 
   assert.match(open, /^const openFriendMedia = useCallback\(\(tmdbId: number, mediaType: 'tv' \| 'movie'\) => \{\n\s+window\.dispatchEvent\(new CustomEvent\('app-close-modals'\)\);/);
   const profile = readFileSync('src/screens/ProfileScreen.tsx', 'utf8');
   assert.match(profile, /const handleCloseModals = \(\) => setShowSettings\(false\);/, 'les Réglages se ferment sur app-close-modals');
-});
-
-test('SEENIT-SOCIAL-001 un retrait d’ami raté garde la fiche ouverte et le signale', () => {
-  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
-  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,160}if \(ok\) closeTopDialog\(\);\n\s+else useToastStore\.getState\(\)\.showToast\(/);
-  assert.doesNotMatch(panels, /remove\(friend\.uid\)\.then\(\(\) => closeTopDialog\(\)\)/);
 });
