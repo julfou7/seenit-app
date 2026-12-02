@@ -317,9 +317,23 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
   };
 
   // #664 : « Relancer la recherche » d'une demande en attente, par le chemin de lancement de la fiche.
-  const handleRetryWaiting = async (item: LiveDownloadItem) => {
+  // Revue Codex #1127 : un film n'est relancé qu'après une présence Plex/Radarr relue à l'instant (même garde que la fiche).
+  const filmRetryAllowed = async (item: LiveDownloadItem) => {
+    if (item.mediaType !== 'movie') return true;
+    const [{ checkFilmBeforeRetry }, { useMediaPresenceStore }] = await Promise.all([
+      import('../features/downloads/filmLaunch'), import('../store/mediaPresenceStore')]);
+    const check = await checkFilmBeforeRetry(async () => {
+      const presence = await useMediaPresenceStore.getState().checkPresence({ tmdbId: item.tmdbId, imdbId: item.imdbId, mediaType: 'movie', forceRefresh: true });
+      return presence.loading ? null : { radarrHasFile: presence.radarrHasFile, plexAvailable: presence.plexInfo?.available, plexServer: presence.plexInfo?.serverName };
+    });
+    if ('message' in check) showToast({ title: item.movieTitle || item.title, action: check.message, posterPath: item.posterPath }, check.kind);
+    return check.ok;
+  };
+
+  const handleRetryWaiting = async (item: LiveDownloadItem, presenceChecked = false) => {
     const launch = waitingRetryLaunch(item);
     if (!launch) return;
+    if (!presenceChecked && !(await filmRetryAllowed(item))) return;
     const { launchArrDownload } = await import('../features/downloads/downloadLaunch');
     await launchArrDownload({ ...launch, config: useDownloadConfigStore.getState(), notify: (action, toastType = 'download') => showToast({ title: launch.title, action, posterPath: item.posterPath }, toastType) });
   };
@@ -393,8 +407,10 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
   // est retirée (aucun transfert à supprimer), puis la recherche repart avec la même qualité.
   const handleRetryFailed = async (item: LiveDownloadItem) => {
     if (!waitingRetryLaunch(item)) return;
+    // Vérifiée avant le retrait : une vérification sans réponse ou un film déjà là laisse la carte en place.
+    if (!(await filmRetryAllowed(item))) return;
     if (item.status !== 'waiting' && !(await removeDownload(item))) { showToast({ title: item.movieTitle || item.seriesTitle || item.title, action: 'Relance impossible : réessaie dans un instant.', posterPath: item.posterPath }, 'error'); return; }
-    await handleRetryWaiting(item);
+    await handleRetryWaiting(item, true);
   };
 
   // Revue Codex #1054 : les épisodes en attente d'une même série sont relancés en lot par saison (même mécanisme que

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FILM_PRESENCE_UNVERIFIED, filmAvailableMessage, runFilmLaunch, type FilmLaunchSteps, type FilmPresence } from '../src/features/downloads/filmLaunch.ts';
+import { FILM_PRESENCE_UNVERIFIED, checkFilmBeforeRetry, filmAvailableMessage, runFilmLaunch, type FilmLaunchSteps, type FilmPresence } from '../src/features/downloads/filmLaunch.ts';
 
 /** Faux store de demandes : ce que l'onglet Téléchargements afficherait. */
 function harness(presence: () => Promise<FilmPresence | null>, busy = false) {
@@ -79,4 +79,18 @@ test('câblage : la fiche film passe par runFilmLaunch et launchArrDownload repr
   assert.match(launchFilm, /qualityPreference: quality, notify, requestId \}\)/);
   const launch = readFileSync('src/features/downloads/downloadLaunch.ts', 'utf8');
   assert.match(launch, /const requestId = existingRequestId \|\| beginDownloadRequest\(\{/);
+});
+
+test('Revue Codex #1127 : « Relancer » un film repasse par la vérification Plex/Radarr avant de retirer la carte', async () => {
+  assert.deepEqual(await checkFilmBeforeRetry(async () => ({ plexAvailable: true, plexServer: 'Salon' })),
+    { ok: false, message: 'Déjà disponible sur Plex (Salon) : rien n’a été lancé.', kind: 'info' }, 'un film seulement sur Plex n’est jamais téléchargé par une relance');
+  assert.equal((await checkFilmBeforeRetry(async () => null)).ok, false, 'vérification sans réponse : rien n’est relancé');
+  assert.equal((await checkFilmBeforeRetry(async () => { throw new Error('réseau'); })).ok, false);
+  assert.deepEqual(await checkFilmBeforeRetry(async () => ({ radarrHasFile: false, plexAvailable: false })), { ok: true });
+
+  const screen = readFileSync('src/screens/DownloadsScreenCore.tsx', 'utf8');
+  const retryFailed = screen.slice(screen.indexOf('const handleRetryFailed = async'), screen.indexOf('const handleRetryWaitingGroup = async'));
+  assert.ok(retryFailed.indexOf('await filmRetryAllowed(item)') > 0 && retryFailed.indexOf('await filmRetryAllowed(item)') < retryFailed.indexOf('removeDownload(item)'), 'présence vérifiée avant le retrait de la carte « À régler »');
+  assert.match(screen, /if \(!presenceChecked && !\(await filmRetryAllowed\(item\)\)\) return;\n[\s\S]*?await launchArrDownload\(/, 'une attente relancée depuis Programmés est vérifiée elle aussi');
+  assert.match(screen, /checkPresence\(\{ tmdbId: item\.tmdbId, imdbId: item\.imdbId, mediaType: 'movie', forceRefresh: true \}\)/);
 });

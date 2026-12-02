@@ -64,3 +64,22 @@ export async function runFilmLaunch(steps: FilmLaunchSteps): Promise<FilmLaunchO
   await steps.launch(requestId);
   return 'launched';
 }
+
+/**
+ * Revue Codex #1127 : « Relancer » une demande de film (À régler, attente) repasse par la même vérification Plex/Radarr
+ * que la fiche, avant de retirer l'ancienne carte : un film disponible seulement sur Plex n'est jamais téléchargé par
+ * une relance, et une vérification sans réponse laisse la carte en place.
+ */
+export type FilmRetryCheck = { ok: true } | { ok: false; message: string; kind: 'info' | 'error' };
+
+export async function checkFilmBeforeRetry(readPresence: () => Promise<FilmPresence | null>): Promise<FilmRetryCheck> {
+  let presence: FilmPresence | null;
+  try {
+    presence = await readPresence();
+  } catch {
+    presence = null;
+  }
+  if (!presence) return { ok: false, message: 'Vérification impossible : Plex et Radarr n’ont pas répondu. Rien n’a été relancé.', kind: 'error' };
+  if (presence.radarrHasFile || presence.plexAvailable) return { ok: false, message: filmAvailableMessage(presence), kind: 'info' };
+  return { ok: true };
+}
