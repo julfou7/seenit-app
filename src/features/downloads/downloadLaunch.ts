@@ -41,6 +41,8 @@ export interface ArrDownloadLaunch {
   packEpisodes?: number[];
   notify: (action: string, toastType?: 'download' | 'success' | 'error' | 'info') => void;
   onStarted?: () => void;
+  /** Demande durable déjà créée par l'appelant (fiche film, retour du 02/12) : elle est reprise, jamais doublée. */
+  requestId?: string;
 }
 
 /**
@@ -49,7 +51,7 @@ export interface ArrDownloadLaunch {
  * le pack de saison et échecs explicites. Les gardes d'appel (configuration, demande active dans le même
  * périmètre, fichier présent) restent à la charge de l'appelant, avant tout lancement.
  */
-export async function launchArrDownload({ config, mediaType, title, year, tmdbId, tvdbId, imdbId, posterPath, season, episode, qualityPreference, replaceExisting = false, packEpisodes, notify, onStarted }: ArrDownloadLaunch): Promise<number[]> {
+export async function launchArrDownload({ config, mediaType, title, year, tmdbId, tvdbId, imdbId, posterPath, season, episode, qualityPreference, replaceExisting = false, packEpisodes, notify, onStarted, requestId: existingRequestId }: ArrDownloadLaunch): Promise<number[]> {
   const isTv = mediaType === 'tv';
   const scopeMode: 'all' | 'season' | 'episode' = !isTv || season === undefined ? 'all' : episode === undefined ? 'season' : 'episode';
   const client = isTv ? 'Sonarr' : 'Radarr';
@@ -63,7 +65,9 @@ export async function launchArrDownload({ config, mediaType, title, year, tmdbId
     : 'Film';
   const displayTitle = isTv ? `${title} (${targetLabel})` : title;
 
-  const requestId = beginDownloadRequest({
+  const preparingText = 'Demande prise en compte • préparation du téléchargement…';
+  if (existingRequestId) updateDownloadRequest(existingRequestId, { statusText: preparingText });
+  const requestId = existingRequestId || beginDownloadRequest({
     title: displayTitle,
     seriesTitle: isTv ? title : undefined,
     movieTitle: !isTv ? title : undefined,
@@ -75,7 +79,7 @@ export async function launchArrDownload({ config, mediaType, title, year, tmdbId
     episodeNumber: episode,
     posterPath,
     downloadClient: client,
-    statusText: 'Demande prise en compte • préparation du téléchargement…',
+    statusText: preparingText,
     releaseTitle: `${displayTitle} • ${qualityLabel}`,
     quality: qualityLabel
   });
