@@ -1,0 +1,2 @@
+/* SEENIT-SOCIAL-001 : l'avatar d'un ami remplace la tuile d'icône d'une ligne de réglages. */
+.reg-row-icon.friend-row-avatar { background: transparent; box-shadow: none; }

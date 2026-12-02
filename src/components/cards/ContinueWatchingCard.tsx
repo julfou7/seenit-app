@@ -7,6 +7,7 @@ import { hasAiredEpisodeEvidence } from '../../features/watchlist/watchAvailabil
 import { seriesCardStaleDetail, type SeriesCardEpisode } from '../../features/watchlist/seriesCardPresentation';
 import { resolveWatchCardResume } from '../../features/watchlist/watchCardResume';
 import { SeriesEpisodeCard, type SeriesCardAction } from './SeriesEpisodeCard';
+import { FriendSeasonMarkers } from '../friends/FriendBits';
 
 interface Props {
   key?: React.Key;
@@ -73,6 +74,7 @@ function ContinueWatchingCardContent({ show, today, onShowClick, onEpisodeClick,
       providerLogo={getFormattedProviderLogo(providerLogo, providerName)} providerName={providerName}
       onOpen={() => { if (onShowClick) onShowClick(show.id, 'tv'); else openEpisode?.(); }}
       onOpenEpisode={openEpisode} actions={actions} layout={layout}
+      renderSeasonOverlay={(season, total) => <FriendSeasonMarkers tmdbId={show.tmdbId} season={season} total={total} />}
     />
   </div>;
 }

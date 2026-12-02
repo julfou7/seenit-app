@@ -1,0 +1,136 @@
+import { randomInt } from 'node:crypto';
+import { adminDb } from '../../lib/firebase-admin';
+import {
+  FriendError,
+  applyFriendAccept,
+  applyFriendRemoval,
+  applyFriendRequest,
+  buildFriendsOverview,
+  emptyFriendGraph,
+  generateFriendCode,
+  normalizeFriendCard,
+  normalizeFriendCardItems,
+  normalizeFriendCode,
+  normalizeFriendGraph,
+  type FriendCard,
+  type FriendGraph,
+  type FriendsOverview,
+} from './friendsCore.ts';
+
+// Collections serveur : les règles Firestore par défaut interdisent tout accès client (SEENIT-SOCIAL-001).
+const graphRef = (uid: string) => adminDb.collection('friendGraph').doc(uid);
+const codeRef = (code: string) => adminDb.collection('friendCodes').doc(code);
+const cardRef = (uid: string) => adminDb.collection('friendCards').doc(uid);
+
+async function ensureGraph(uid: string, name: string): Promise<FriendGraph> {
+  const existing = normalizeFriendGraph((await graphRef(uid).get()).data());
+  if (existing) {
+    if (existing.name !== name) {
+      existing.name = name;
+      await graphRef(uid).set({ name }, { merge: true });
+    }
+    return existing;
+  }
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const code = generateFriendCode(randomInt);
+    const created = await adminDb.runTransaction(async transaction => {
+      const [graphSnapshot, codeSnapshot] = await Promise.all([transaction.get(graphRef(uid)), transaction.get(codeRef(code))]);
+      const raced = normalizeFriendGraph(graphSnapshot.data());
+      if (raced) return raced;
+      if (codeSnapshot.exists) return null;
+      const graph = emptyFriendGraph(name, code);
+      transaction.set(codeRef(code), { uid });
+      transaction.set(graphRef(uid), { ...graph, createdAt: Date.now() });
+      return graph;
+    });
+    if (created) return created;
+  }
+  throw new Error('Impossible de créer un code ami unique.');
+}
+
+async function overviewFor(graph: FriendGraph): Promise<FriendsOverview> {
+  const uids = Object.keys(graph.friends);
+  const cards = new Map<string, FriendCard | null>();
+  if (uids.length) {
+    const snapshots = await adminDb.getAll(...uids.map(cardRef));
+    snapshots.forEach((snapshot, index) => cards.set(uids[index], normalizeFriendCard(snapshot.data())));
+  }
+  return buildFriendsOverview(graph, cards);
+}
+
+export async function getFriendsOverview(uid: string, name: string): Promise<FriendsOverview> {
+  return overviewFor(await ensureGraph(uid, name));
+}
+
+export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing'> {
+  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing };
+}
+
+/** Lit et réécrit les deux graphes dans une même transaction, pour qu'un lien ne soit jamais à moitié créé. */
+async function mutatePair(meUid: string, otherUid: string, mutate: (me: FriendGraph, other: FriendGraph | null) => void): Promise<FriendGraph> {
+  return adminDb.runTransaction(async transaction => {
+    const [meSnapshot, otherSnapshot] = await Promise.all([transaction.get(graphRef(meUid)), transaction.get(graphRef(otherUid))]);
+    const me = normalizeFriendGraph(meSnapshot.data());
+    if (!me) throw new FriendError('not_found', 'Profil ami introuvable.');
+    const other = normalizeFriendGraph(otherSnapshot.data());
+    mutate(me, other);
+    // `update` remplace chaque map entière : un `set` fusionné garderait en base l'entrée retirée (revue #1128).
+    transaction.update(graphRef(meUid), linkFields(me));
+    if (other) transaction.update(graphRef(otherUid), linkFields(other));
+    return me;
+  });
+}
+
+export async function requestFriend(uid: string, name: string, rawCode: unknown): Promise<{ overview: FriendsOverview; becameFriends: boolean }> {
+  const code = normalizeFriendCode(rawCode);
+  if (!code) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
+  await ensureGraph(uid, name);
+  const targetUid = (await codeRef(code).get()).data()?.uid;
+  if (typeof targetUid !== 'string' || !targetUid) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
+  let becameFriends = false;
+  const graph = await mutatePair(uid, targetUid, (me, target) => {
+    if (!target) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
+    becameFriends = applyFriendRequest(uid, me, targetUid, target, Date.now());
+  });
+  return { overview: await overviewFor(graph), becameFriends };
+}
+
+export async function acceptFriend(uid: string, requesterUid: unknown): Promise<FriendsOverview> {
+  if (typeof requesterUid !== 'string' || !requesterUid) throw new FriendError('invalid', 'Demande invalide.');
+  const graph = await mutatePair(uid, requesterUid, (me, requester) => {
+    if (!requester) {
+      applyFriendRemoval(uid, me, requesterUid, null);
+      throw new FriendError('not_found', 'Cette demande n’existe plus.');
+    }
+    applyFriendAccept(uid, me, requesterUid, requester, Date.now());
+  });
+  return overviewFor(graph);
+}
+
+export async function removeFriend(uid: string, otherUid: unknown): Promise<FriendsOverview> {
+  if (typeof otherUid !== 'string' || !otherUid) throw new FriendError('invalid', 'Ami invalide.');
+  const graph = await mutatePair(uid, otherUid, (me, other) => applyFriendRemoval(uid, me, otherUid, other));
+  return overviewFor(graph);
+}
+
+/**
+ * Publie la carte d'activité. Seul un changement explicite du réglage (`sharing` booléen) modifie le consentement ;
+ * une publication automatique respecte le réglage confirmé en base, pour qu'un autre appareil au cache ancien ne
+ * réactive jamais un partage coupé (revue #1128). Sans partage, la carte est vidée. Lecture du consentement, écriture
+ * de la carte et du graphe se font dans une même transaction : un arrêt du partage concurrent ne peut pas être
+ * suivi d'une carte pleine (revue #1128).
+ */
+export async function publishFriendCard(uid: string, name: string, body: unknown): Promise<{ sharing: boolean; count: number }> {
+  const value = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const explicit = typeof value.sharing === 'boolean';
+  return adminDb.runTransaction(async transaction => {
+    const graphSnapshot = await transaction.get(graphRef(uid));
+    const sharing = explicit ? value.sharing === true : normalizeFriendGraph(graphSnapshot.data())?.sharing ?? true;
+    const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
+    transaction.set(cardRef(uid), { name, sharing, updatedAt: Date.now(), items });
+    if (explicit) transaction.set(graphRef(uid), { sharing }, { merge: true });
+    return { sharing, count: items.length };
+  });
+}
+
+export { FriendError };

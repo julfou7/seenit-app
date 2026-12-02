@@ -1304,6 +1304,12 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
 - **Mes plateformes** (noms choisis) → tuiles Netflix, Prime Video, Disney+, Canal+, Apple TV+,
   Paramount+, Max, France TV et Arte avec leur vrai logo (logos connus, puis catalogue public TMDB France
   gardé 30 jours ; pastille de secours si un logo manque), un toucher par plateforme ;
+- **Amis** (prénoms des amis, nombre de demandes reçues ou « Désactivé ») → « Activer les amis » (activé par
+  défaut, par appareil), demandes reçues (Accepter / Refuser) et envoyées (Annuler), « Mes amis », « Ajouter un
+  ami » (son code ami à envoyer ou copier, champ pour le code d'un ami) et « Partager mon activité »
+  (`SEENIT-SOCIAL-001`). Un ami se voit aussi sur À voir (avatar sur la barre de saison de la carte, bouton Amis
+  de l'en-tête dès qu'il y a un ami ou une demande), sur les fiches série et film (où il en est par rapport à
+  moi, sa note, « En parler ») et dans la liste des épisodes ; toucher un ami ouvre sa feuille d'activité ;
 - **Notifications** (nombre activé, rappels à 09:00) → état réel de l'autorisation sur l'appareil avec
   « Autoriser les notifications », interrupteurs Séries (nouvel épisode, nouvelle saison J-7,
   actualités) et Films (cinéma, DVD/VOD) en PWA, puis **Autres alertes** réglées par le navigateur ;

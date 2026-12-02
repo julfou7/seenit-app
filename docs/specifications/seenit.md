@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.361**
+Version applicative : **1.4.362**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -213,6 +213,33 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   partager les secrets ou caches avec un autre UID.
 - La déconnexion arrête les listeners, polls et abonnements, révoque l'appareil de notification
   courant et purge l'état mémoire du compte précédent.
+
+### 3.1 Amis
+
+- **SEENIT-SOCIAL-001** — Décision du 02/12/2026 : un utilisateur voit où en sont ses amis SeenIt, pour en parler.
+  L'amitié est réciproque et naît d'une demande acceptée : chacun a un code ami de 8 caractères sans caractère
+  ambigu (affiché `ABCD-2345`) ; entrer le code d'un autre lui envoie une demande, qu'il accepte ou refuse ; deux
+  demandes croisées deviennent une amitié. Retirer un ami, refuser une demande ou annuler une demande envoyée
+  supprime le lien des deux côtés. Une demande seule ne donne accès à rien. Au plus 50 amis et 50 demandes en
+  attente. Le prénom affiché vient du compte Google, jamais de l'adresse e-mail.
+  Chaque utilisateur publie une **carte d'activité** unique (`friendCards/{uid}`) : au plus 300 titres, les plus
+  récents, avec titre, affiche TMDB, statut, dernier épisode vu, nombre d'épisodes vus et diffusés, note et date
+  de dernière activité. Jamais de téléchargement, Plex, appareil ni historique détaillé. Le graphe d'amitié
+  (`friendGraph/{uid}`, `friendCodes/{code}`) et les cartes sont des collections serveur : les règles Firestore
+  restent fermées au client et tout passe par `/api/friends` authentifié, qui ne renvoie que les cartes des amis
+  réciproques qui partagent leur activité. Coût : une lecture du graphe plus une par ami et par rafraîchissement,
+  au plus toutes les 20 minutes (ou à l'ouverture de Réglages > Amis) ; la carte n'est republiée qu'une minute
+  après la dernière modification de la bibliothèque, seulement si son contenu a changé et qu'au moins une
+  personne (ami ou demande) peut la lire.
+  Réglages > Amis porte l'interrupteur « Activer les amis », activé par défaut et mémorisé par appareil et par
+  UID (désactivé : rien n'est affiché ni chargé), les demandes, la liste d'amis, le code ami et « Partager mon
+  activité » (désactivé : la carte publiée est vidée ; seul ce réglage explicite change le consentement, une
+  publication automatique d'un autre appareil applique le réglage enregistré côté serveur). Les amis apparaissent sans prendre de place : avatar sur la
+  barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté, bouton Amis dans l'en-tête d'À voir dès
+  qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, note,
+  « En parler » qui partage un message sans spoiler), pastille dans la liste des épisodes, et feuille d'activité
+  d'un ami (en ce moment, récemment, adoré mais pas encore vu par moi). Seul le code d'épisode est montré,
+  jamais le titre d'un épisode qu'un ami a vu.
 
 ## 4. Identité des médias
 
