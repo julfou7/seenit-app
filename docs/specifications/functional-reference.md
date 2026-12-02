@@ -596,6 +596,12 @@ un bouton ⬇ de 56 px suit le bouton principal ; il ouvre la même barre (✕, 
 sortie » : Radarr le surveille sans recherche immédiate). Le bouton montre ensuite un anneau « 42 % » ou une
 horloge bleue, et la fiche affiche le suivi (téléchargement, « Pas encore trouvé » ou « Programmé pour sa
 sortie ») avec **Annuler** (confirmé sur place pour un téléchargement ; déprogrammer ne supprime rien).
+Depuis le retour terrain du 02/12/2026 (film lancé jamais apparu), 1080p ou 4K d'un film sorti crée la demande
+dès l'appui : elle est visible dans Téléchargements et sur la fiche pendant la vérification Plex/Radarr
+(« vérification de la disponibilité… »), et un second appui dit « Déjà en cours de téléchargement. ». Une
+vérification sans réponse laisse la demande dans « À régler » avec sa raison et « Relancer la recherche » ; un
+film déjà présent ferme la demande et le dit avec sa source (« Déjà disponible dans Radarr » ou « sur Plex
+(serveur) ») ; une demande annulée pendant la vérification n'envoie rien.
 Chaque pastille de saison montre sa part vue en mini-barre et, avec
 Téléchargements activé, un point bleu quand un téléchargement de cette saison est actif. Un épisode
 présent dans Sonarr est reconnu comme téléchargé dans la fiche et la popup. Dans la liste d'une saison, un épisode vu
@@ -1147,7 +1153,8 @@ se rechargent quand un téléchargement change d'état ou que l'app revient au p
   même périmètre et même qualité qu'au lancement depuis la fiche ; la nouvelle demande remplace l'attente,
   qui revient avec sa raison exacte si rien n'est trouvé. Depuis la v1.4.317, une carte « À régler » sans
   transfert (recherche impossible, timeout…) propose aussi « Relancer la recherche » : la carte en échec est
-  retirée, puis la recherche repart avec la même qualité.
+  retirée, puis la recherche repart avec la même qualité. Pour un film, la relance relit d'abord la présence
+  Plex/Radarr : déjà disponible ou vérification sans réponse, rien n'est relancé et la carte reste en place.
 - Une carte terminale ou en attente possédant un TMDB exact propose « Chercher une autre release ». Le dialogue
   consulte les releases du média déjà présent dans Arr, sans ajout ni lancement automatique. Il expose
   audio VFF/VFQ/MULTI, qualité, taille, seeders et refus, avec filtre audio et scope TV exact. Depuis la v1.4.325
