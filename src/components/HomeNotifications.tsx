@@ -4,6 +4,7 @@ import { Bell } from 'lucide-react';
 import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, setDoc, arrayUnion } from 'firebase/firestore';
 import type { Show } from '../types';
 import { auth, db } from '../lib/firebase';
+import { createListenerReadMeter } from '../lib/firestoreReadMeter';
 import { readUserScopedJson, writeUserScopedJson, subscribeUserScopedStorageField } from '../lib/userIsolation';
 import { usePlexAvailabilityStore, getPlexMediaKey } from '../features/plex/plexAvailability';
 import { useDownloadConfigStore } from '../store/downloadConfigStore';
@@ -57,7 +58,9 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     const unsubscribeNews = subscribeUserScopedStorageField(uid, 'read_news_ids', refresh);
     const unsubscribeDismissed = subscribeUserScopedStorageField(uid, 'home_dismissed_notifications', refresh);
     // #437 : la cloche suit les actualités en direct ; hors ligne, la copie locale reste affichée.
+    const meterReads = createListenerReadMeter(uid, 'news:bell');
     const unsubscribeFeed = uid ? onSnapshot(query(collection(db, 'users', uid, 'news'), orderBy('createdAt', 'desc'), limit(50)), snapshot => {
+      meterReads(snapshot);
       if (!current) return;
       const items = snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as News);
       setNews(items); writeUserScopedJson(uid, 'home_news', items); setLoading(false);

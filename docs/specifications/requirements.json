@@ -1798,6 +1798,18 @@
           "contains": "SEENIT-COST-001 n’effectue pas de getDoc avant le listener downloadConfig"
         },
         {
+          "file": "tests/firestoreReadBudget.test.ts",
+          "contains": "SEENIT-COST-001 freine les synchronisations automatiques au-delà du budget de lectures Firestore du jour"
+        },
+        {
+          "file": "tests/firestoreReadBudget.test.ts",
+          "contains": "SEENIT-COST-001 estime les lectures serveur sans jamais compter le cache"
+        },
+        {
+          "file": "tests/firestoreReadBudget.test.ts",
+          "contains": "SEENIT-COST-001 compte les lectures des listeners et lectures complètes, et le frein remonte à l’auditeur"
+        },
+        {
           "file": "tests/backendDeploymentWorkflow.test.ts",
           "contains": "SEENIT-COST-001 capture un inventaire GCP en lecture seule après la purge"
         },

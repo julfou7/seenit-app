@@ -10,6 +10,8 @@ import { buildSeasonProgressEvidence, needsSeasonProgressRefresh, hasSeasonRelea
 import { readEffectiveNotificationPreferences } from '../features/notifications/notificationPreferences.ts';
 import { readUserScopedJson } from '../lib/userIsolation';
 import { lastAutoSyncRun, writeAutoSyncRun } from '../lib/autoSyncThrottle';
+import { isFirestoreReadBrakeEngaged } from '../lib/firestoreReadBudget';
+import { meterOneShotRead } from '../lib/firestoreReadMeter';
 import { db, auth, sendNativeNotification } from '../lib/firebase';
 import { doc, updateDoc, getDoc, getDocs, collection, addDoc } from 'firebase/firestore';
 import { tmdb } from '../features/shows/tmdb';
@@ -22,6 +24,9 @@ import { PLEX_AUTO_SYNC_INTERVAL_MS, PLEX_AUTO_SYNC_RETRY_MS } from '../features
 import { buildNewsNotificationVisual } from '../features/notifications/newsNotificationVisual';
 
 /** `complete: false` : au moins une série n'a pas pu être lue (fournisseur indisponible, quota) ; le passage sera retenté. */
+/** Saison TMDB détaillée gardée pendant une synchro : seuls ces champs sont lus avant l'écriture. */
+type TmdbSeasonPayload = { season_number: number; episode_count: number; episodes?: Array<{ episode_number: number; air_date?: string | null; episode_type?: string | null; name?: string; runtime?: number | null; still_path?: string | null }> } & Record<string, unknown>;
+
 export async function performDetailsSync(forceAll = false): Promise<{ success: boolean; syncedCount: number; complete?: boolean; error?: string }> {
   const setSyncStatus = useSyncStore.getState().setSyncStatus;
   const setQuotaExceeded = useSyncStore.getState().setQuotaExceeded;
@@ -49,6 +54,7 @@ export async function performDetailsSync(forceAll = false): Promise<{ success: b
   try {
     // Fetch shows ONCE for sync purposes instead of depending on the live store
     const showsSnap = await getDocs(collection(db, 'users', userUid, 'shows'));
+    meterOneShotRead(userUid, 'shows:detailsSync', showsSnap);
     if (showsSnap.empty) {
       setSyncStatus(null);
       return { success: true, syncedCount: 0 };
@@ -207,7 +213,7 @@ export async function performDetailsSync(forceAll = false): Promise<{ success: b
         const seasons = (details.seasons || []).filter((s: { season_number: number }) => s.season_number > 0);
 
         // 2. Fetch details for each season to populate the episodes list
-        const seasonsCache: any[] = [];
+        const seasonsCache: TmdbSeasonPayload[] = [];
         for (const season of seasons) {
           await new Promise(resolve => setTimeout(resolve, 200));
           const seasonDetailsRes = await tmdb.getSeasonDetails(tmdbIdNum, season.season_number, true);
@@ -556,6 +562,8 @@ export function useDetailsSyncWorker() {
     const runSync = () => {
       const uid = auth.currentUser?.uid;
       if (!uid || !visible() || runningDetailsRef.current.has(uid)) return;
+      // SEENIT-COST-001 (#23) : au-delà du budget de lectures du jour, la synchro automatique attend le lendemain.
+      if (isFirestoreReadBrakeEngaged(uid)) return;
       // Retour terrain v1.4.308 : le dernier passage est mémorisé par compte, pas seulement pour la session.
       const now = Date.now(), last = lastAutoSyncRun(uid, 'details', lastRunRef.current.get(uid));
       if (last !== undefined && now - last < 60_000) return;
@@ -567,7 +575,7 @@ export function useDetailsSyncWorker() {
     };
     const runPlexSync = () => {
       const uid = auth.currentUser?.uid;
-      if (!uid || !visible() || !getStoredPlexToken(uid) || getPlexSyncRetryAt(uid)) return;
+      if (!uid || !visible() || !getStoredPlexToken(uid) || getPlexSyncRetryAt(uid) || isFirestoreReadBrakeEngaged(uid)) return;
       const now = Date.now(), lastSuccess = getPlexLastSyncTimestamp(uid), lastAttempt = lastAutoSyncRun(uid, 'plex', lastPlexRunRef.current.get(uid));
       if (lastSuccess && now - lastSuccess < PLEX_AUTO_SYNC_INTERVAL_MS) return;
       if (lastAttempt !== undefined && now - lastAttempt < PLEX_AUTO_SYNC_RETRY_MS) return;

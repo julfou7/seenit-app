@@ -17,6 +17,7 @@ import {
 import { appLogger } from './logStore';
 import { useShowsStore } from './showsStore';
 import { auth, db } from '../lib/firebase';
+import { createListenerReadMeter } from '../lib/firestoreReadMeter';
 import {
   canAttachRecentOptimisticRequest,
   findMatchingShowForDownload,
@@ -169,9 +170,11 @@ function stopSharedDownloadRequestSync() {
 
 function startSharedDownloadRequestSync(uid: string) {
   stopSharedDownloadRequestSync();
+  const meterReads = createListenerReadMeter(uid, 'downloads:requests');
   sharedDownloadUnsubscribe = onSnapshot(
     collection(db, 'users', uid, 'downloadRequests'),
     snapshot => {
+      meterReads(snapshot);
       if (auth.currentUser?.uid !== uid) return;
       const now = Date.now();
       const removedRequestDocIds = new Set(

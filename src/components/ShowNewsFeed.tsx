@@ -11,6 +11,7 @@ import { tmdb } from '../features/shows/tmdb';
 import { TrailerModal } from './TrailerModal';
 import { readUserScopedJson, writeUserScopedJson } from '../lib/userIsolation';
 import { appLogger } from '../store/logStore';
+import { createListenerReadMeter } from '../lib/firestoreReadMeter';
 
 /** #437 : borne du fil en direct (lectures Firestore maîtrisées). */
 export const NEWS_FEED_LIMIT = 50;
@@ -68,7 +69,7 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
         }
       }
     }).catch((err) => {
-      console.warn('News preferences fetch error:', err);
+      appLogger.warn('sync', '[News] Préférences des actualités indisponibles', err instanceof Error ? err.message : String(err));
     });
   }, [currentUser]);
 
@@ -209,7 +210,9 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
     const newsRef = collection(db, 'users', currentUser.uid, 'news');
     // #437 : fil vivant — une actualité écrite pendant que l'écran est ouvert apparaît sans recharger.
     const q = query(newsRef, orderBy('createdAt', 'desc'), limit(NEWS_FEED_LIMIT));
+    const meterReads = createListenerReadMeter(currentUser.uid, 'news:feed');
     return onSnapshot(q, snapshot => {
+      meterReads(snapshot);
       setNews(snapshot.docs.map(item => ({ ...item.data(), id: String(item.id) }) as ShowNews));
       setHasLoaded(true);
     }, err => {
