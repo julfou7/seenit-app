@@ -58,3 +58,7 @@ test('#467 Réglages en deux volets : la liste reste utilisable quand un réglag
   assert.match(read('src/components/settings/SettingsUi.tsx'), /blocking=\{false\}\s+data-settings-layer=""\s+data-settings-subscreen=""/);
   assert.match(read('src/screens/ProfileScreen.tsx'), /data-settings-root=""/);
 });
+
+test('#467 changer de shell resynchronise les surfaces inertes (revue Codex #1130)', () => {
+  assert.match(read('src/components/ui/DialogLayer.tsx'), /new MutationObserver\(\(\) => syncBackground\(\)\)\.observe\(document\.documentElement, \{ attributes: true, attributeFilter: \['data-shell'\] \}\);/);
+});

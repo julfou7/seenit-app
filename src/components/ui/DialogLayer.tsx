@@ -13,6 +13,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     skipOrphanedDialogEntry(window.history.state, id => surfaces.has(id), () => window.history.back());
   });
+  // #467 : passer du shell mobile au desktop (ou l'inverse) change les surfaces inertes, sans attendre l'ouverture d'un dialogue.
+  new MutationObserver(() => syncBackground()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-shell'] });
 }
 
 function activeSurface() {
