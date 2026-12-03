@@ -50,3 +50,11 @@ test('#467 fiche média : deux colonnes sur desktop, ordre mobile inchangé', ()
   assert.match(view, /<div className="mdx-desktop__main">\{detailLead\}\{detailSynopsis\}\{detailSeasons\}\{detailTail\}<\/div>/);
   assert.match(view, /<aside className="mdx-desktop__aside" aria-label="Suivi et visionnage">\{detailActions\}\{detailWhere\}<\/aside>/);
 });
+
+test('#467 Réglages en deux volets : la liste reste utilisable quand un réglage est ouvert (revue Codex #1130)', () => {
+  const layer = read('src/components/ui/DialogLayer.tsx');
+  // Seul un sous-écran Réglages non bloquant épargne la liste des Réglages, et seulement sur grand écran : le mobile reste inchangé.
+  assert.match(layer, /if \(active\.dataset\.dialogBlocking === 'false' && active\.hasAttribute\('data-settings-subscreen'\) && child\.hasAttribute\('data-settings-root'\)\s+&& document\.documentElement\.dataset\.shell === 'desktop'\) continue;/);
+  assert.match(read('src/components/settings/SettingsUi.tsx'), /blocking=\{false\}\s+data-settings-layer=""\s+data-settings-subscreen=""/);
+  assert.match(read('src/screens/ProfileScreen.tsx'), /data-settings-root=""/);
+});
