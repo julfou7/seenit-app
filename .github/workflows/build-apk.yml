@@ -163,9 +163,13 @@ jobs:
           echo "[Validate Change] ✅ Documentation/processus stricte : workflows, SPEC et Changelog vérifiés."
           echo "Aucun code runtime, script, workflow, catalogue JSON ou dépendance n'est modifié."
 
-      - name: Run PWA Browser Quality Gate
+      - name: Await PWA Browser Quality Gate
         if: steps.proof.outputs.skip_browser != 'true'
-        run: node scripts/pwa-browser-smoke.cjs
+        # Le smoke tourne en parallèle dans le job « PWA Browser Quality Gate » (runner privé à 2 vCPU) ;
+        # Validate Change n'est vert que si son étape de smoke a réellement tourné et réussi.
+        run: node scripts/await-browser-gate.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish Validated Tree Proof
         if: success() && (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch') && steps.proof.outputs.tree != ''
@@ -282,7 +286,22 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Resolve Node Cache Identity
+        id: runtime
+        run: |
+          # Même clé que la validation : la release réutilise le node_modules sauvegardé par le push de main.
+          echo "node_version=$(node -p 'process.versions.node.split(".")[0] + "-abi" + process.versions.modules')" >> "$GITHUB_OUTPUT"
+          echo "deps_hash=$(node scripts/dependency-cache-key.cjs)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Exact node_modules Cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: seenit-node-modules-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.runtime.outputs.node_version }}-${{ steps.runtime.outputs.deps_hash }}
+
       - name: Install Dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Materialize SeenIt Release Keystore
@@ -351,7 +370,19 @@ jobs:
       - name: Build Web Assets
         run: npm run build
 
+      - name: Use Preinstalled JDK 21
+        id: preinstalled_jdk
+        run: |
+          # Le JDK 21 de l'image du runner évite ~10 s de téléchargement ; sinon setup-java prend le relais.
+          if [ -x "${JAVA_HOME_21_X64:-}/bin/java" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            "$JAVA_HOME_21_X64/bin/java" -version
+          fi
+
       - name: Set up JDK 21
+        if: steps.preinstalled_jdk.outputs.found != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: 'zulu'
@@ -720,3 +751,121 @@ jobs:
             echo "- release_run_id : ${{ github.run_id }}"
             echo "- release_head_sha : ${{ github.sha }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  browser:
+    name: PWA Browser Quality Gate
+    # Même périmètre que Validate Change, sur un second runner : le smoke (~2 min) ne s'ajoute plus
+    # à TypeScript, aux tests et au build. Mêmes décisions de preuve, donc même saut éventuel.
+    if: github.event_name != 'workflow_dispatch' || inputs.release_apk != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22 with npm cache
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Resolve Trusted Staging Proof
+        id: staging_proof
+        if: github.event_name == 'pull_request'
+        run: node scripts/staging-validation-proof.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SEENIT_VALIDATE_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          SEENIT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+      - name: Resolve strict documentation scope
+        id: scope
+        if: steps.staging_proof.outputs.reused != 'true'
+        run: node scripts/validation-scope.cjs
+        env:
+          SEENIT_VALIDATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+      - name: Resolve Node Cache Identity
+        if: steps.staging_proof.outputs.reused != 'true' && steps.scope.outputs.docs_only != 'true'
+        id: runtime
+        run: |
+          echo "node_version=$(node -p 'process.versions.node.split(".")[0] + "-abi" + process.versions.modules')" >> "$GITHUB_OUTPUT"
+          echo "deps_hash=$(node scripts/dependency-cache-key.cjs)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Exact node_modules Cache
+        if: steps.staging_proof.outputs.reused != 'true' && steps.scope.outputs.docs_only != 'true'
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: seenit-node-modules-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.runtime.outputs.node_version }}-${{ steps.runtime.outputs.deps_hash }}
+
+      - name: Install Dependencies on Cache Miss
+        if: steps.staging_proof.outputs.reused != 'true' && steps.scope.outputs.docs_only != 'true' && steps.node_modules_cache.outputs.cache-hit != 'true'
+        run: npm ci --prefer-offline --no-audit --no-fund
+
+      - name: Resolve Validated Tree Proof
+        id: proof
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        run: node scripts/validated-tree-proof.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SEENIT_VALIDATE_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          SEENIT_STAGING_PROOF_REUSED: ${{ steps.staging_proof.outputs.reused }}
+          SEENIT_STAGING_PROOF_URL: ${{ steps.staging_proof.outputs.proof_url }}
+          SEENIT_DOCS_ONLY: ${{ steps.scope.outputs.docs_only }}
+
+      - name: Build Web Assets for Browser Smoke
+        if: steps.proof.outputs.skip_browser != 'true'
+        run: npx vite build
+
+      - name: Run PWA Browser Quality Gate
+        if: steps.proof.outputs.skip_browser != 'true'
+        run: node scripts/pwa-browser-smoke.cjs
+
+      - name: Publish Browser Quality Gate Evidence
+        if: always() && steps.proof.outputs.skip_browser != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: SeenIt-Quality-Gates-Browser-${{ github.run_id }}
+          path: quality-reports
+          if-no-files-found: warn
+          retention-days: 30
+
+  auto_release:
+    name: Auto-release prepared APK
+    # Décision du 3/12/2026 : une version préparée et non publiée part en release terrain dès que la
+    # validation du push de main est verte, sans attente ni relance manuelle. `Release: complète` l'en exclut.
+    needs: validate
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.validate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Dispatch terrain release of prepared version
+        run: node scripts/auto-release-on-merge.cjs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

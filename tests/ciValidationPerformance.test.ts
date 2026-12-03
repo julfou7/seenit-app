@@ -92,3 +92,21 @@ test('SEENIT-QUALITY-008 la clé du cache suit l’ABI Node, pas le patch de l�
     assert.doesNotMatch(source, /node -p 'process\.versions\.node'\)/, `${file} : un patch Node ne doit plus changer la clé`);
   }
 });
+
+test('SEENIT-QUALITY-008 les tests unitaires occupent les deux cœurs d’un runner privé et la release réutilise le cache exact', () => {
+  // Dépôt privé depuis le 2/12/2026 : runner à 2 vCPU, où Node ne lance par défaut qu’un fichier de test à la fois.
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };
+  assert.match(pkg.scripts['test:unit'], /^node --test --test-concurrency=4 tests\/\*\.test\.ts$/);
+
+  const build = workflow.slice(buildStart, workflow.indexOf('\n  android12_upgrade_smoke:', buildStart));
+  const restore = build.indexOf('- name: Restore Exact node_modules Cache');
+  const install = build.indexOf('- name: Install Dependencies');
+  assert.ok(restore >= 0 && restore < install, 'la release restaure le cache exact avant toute installation');
+  assert.match(build, /uses: actions\/cache\/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9/);
+  assert.doesNotMatch(build, /actions\/cache\/save/, 'seul le push de main alimente le cache de référence');
+  assert.match(build, /- name: Install Dependencies\n {8}if: steps\.node_modules_cache\.outputs\.cache-hit != 'true'\n {8}run: npm ci/);
+  assert.match(build, /-node-\$\{\{ steps\.runtime\.outputs\.node_version \}\}-\$\{\{ steps\.runtime\.outputs\.deps_hash \}\}/);
+  // JDK 21 de l’image du runner ; setup-java seulement s’il manque.
+  assert.match(build, /if \[ -x "\$\{JAVA_HOME_21_X64:-\}\/bin\/java" \]; then/);
+  assert.match(build, /- name: Set up JDK 21\n {8}if: steps\.preinstalled_jdk\.outputs\.found != 'true'/);
+});

@@ -9,7 +9,7 @@ const WORKFLOW_WRITE_PERMISSIONS = Object.freeze({
   'agent-remote-validate.yml': new Set([]),
   'audit-gcp-finops.yml': new Set(['id-token', 'issues']),
   'audit-structured-logs.yml': new Set(['id-token', 'issues']),
-  'build-apk.yml': new Set(['contents']),
+  'build-apk.yml': new Set(['actions', 'contents']),
   'cleanup-tv-track-offline.yml': new Set(['id-token', 'issues']),
   'codex-review-triage.yml': new Set(['issues']),
   'deploy-backend.yml': new Set(['id-token']),

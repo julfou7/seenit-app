@@ -2114,8 +2114,11 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   `CURRENT_APP_VERSION` et `X-Plex-Version`. `versionCode = major*100000 + minor*1000 + patch` et
   doit être strictement supérieur à la dernière release installable.
 - **SEENIT-RELEASE-002** — La CI est un contrôleur, jamais un auteur de code : elle ne commit ni ne
-  pousse sur `main`. Chaque push/PR exécute une validation rapide avec cache npm, tests et build, sans
-  publier automatiquement d'APK. Le contrat Android n'est exécuté sur un push que si le diff affecte
+  pousse sur `main`. Chaque push/PR exécute une validation rapide avec cache npm, tests et build. Un
+  push sur `main` ne publie une APK que s'il porte une version préparée et non publiée (prochain patch) :
+  après `Validate Change` vert dans ce même run, le job `Auto-release prepared APK` déclenche la release
+  terrain avec les garde-fous du contrôleur #102 (SHA exact, immuabilité, aucun run actif) ; un commit
+  portant `Release: complète` l'en exclut au profit de `/release-apk` (décision du 3/12/2026). Le contrat Android n'est exécuté sur un push que si le diff affecte
   l'APK. L'audit des dépendances de production est limité aux changements de dépendances, au contrôle
   périodique et aux releases. Le runtime natif Capacitor est également audité, même déclaré dans
   `devDependencies` : une alerte high/critical Android/iOS ou un rapport invalide bloque la livraison.
@@ -2342,7 +2345,12 @@ Le détail opérationnel des triggers, classes et jobs est maintenu dans `docs/p
   En CI, une étape rouge publie sa cause exacte en annotation `::error` (lignes `❌`, `not ok`, `ERR_…`,
   `error TS…`), lisible sans log par `GET …/check-runs/<job_id>/annotations`. Une erreur levée par
   l'orchestrateur lui-même (preuve d'arbre invalide, option inconnue) est annotée aussi, une seule
-  fois (#841) ; la procédure de lecture est AGENTS §0.3b.
+  fois (#841) ; la procédure de lecture est AGENTS §0.3b. Les tests unitaires s'exécutent avec une
+  concurrence explicite de 4 fichiers : sur le runner à 2 vCPU d'un dépôt privé, la valeur par défaut de
+  Node (cœurs − 1) n'en lançait qu'un à la fois. La release APK restaure le même cache exact en lecture
+  seule (installation seulement s'il manque) et utilise le JDK 21 de l'image du runner quand il existe.
+  Le smoke PWA tourne dans le job parallèle `PWA Browser Quality Gate` avec les mêmes décisions de
+  preuve ; `Validate Change` attend son verdict et n'est vert que si l'étape du smoke a tourné et réussi.
 - **SEENIT-QUALITY-009** — Un correctif ciblé dont l'issue, la cause racine et le périmètre sont déjà
   établis suit une intervention bornée : l'agent lit la carte fonctionnelle et les sections canoniques
   directement concernées, conserve l'accès aux index complets sans reconstruire l'historique global,

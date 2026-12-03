@@ -253,8 +253,18 @@ de sortie inattendu, un rapport JSON invalide ou une erreur du registre bloque l
 un diagnostic borné : code technique reconnu et explication contrôlée, sans sortie brute ni secret.
 Les avis natifs high/critical restent bloquants, indépendamment des acceptations de production.
 
-Un push sur `main` **ne publie jamais automatiquement une APK**. La poursuite automatique vers
-`/release-terrain` vient du mandat du chantier utilisateur, pas d'un déclencheur aveugle à chaque merge.
+Un push sur `main` ne publie une APK que s'il porte une **version préparée et non publiée** (décision du
+propriétaire du 3/12/2026, `USR-2026-12-03-003`) : le job `Auto-release prepared APK` attend que
+`Validate Change` de ce même run soit vert, puis déclenche lui-même la release terrain avec les contrôles
+de `/release-terrain` (SHA exact de `main`, prochain patch, immuabilité, aucun run actif). Un merge sans
+préparation de version ne publie rien. Une version qui exige la release complète (signature, identité,
+installation ou mise à jour) porte la ligne `Release: complète` dans un de ses commits : rien n'est
+déclenché et l'opérateur lance `/release-apk`.
+
+Depuis le passage du dépôt en privé (runners à 2 vCPU), le smoke PWA tourne dans le job parallèle
+`PWA Browser Quality Gate`, avec les mêmes décisions de preuve que `Validate Change`. Ce dernier attend son
+verdict (`scripts/await-browser-gate.cjs`) et n'est vert que si l'étape du smoke a réellement tourné et
+réussi ; la preuve d'arbre n'est publiée qu'après ce verdict.
 
 ### TNR du chemin rapide
 
@@ -594,6 +604,10 @@ aux autres octets. Une candidate qui reformate massivement le catalogue est inva
 
 Une fois les checks requis de la PR verts, fusionner selon les protections du dépôt puis relancer
 `release:status`. L'état attendu est alors `dispatch`.
+
+Une version préparée dans la PR part seule à la fusion (job `Auto-release prepared APK`, voir
+« Validation continue ») : il n'y a rien à déclencher, seulement le run de release à suivre. Les voies
+ci-dessous restent pour une release complète ou une version préparée avant cette automatisation.
 
 Une demande explicite « Publie l'APK », « Lance la release » ou équivalent vaut mandat opérationnel pour
 une release complète. Un correctif explicitement destiné au terrain vaut mandat opérationnel pour
