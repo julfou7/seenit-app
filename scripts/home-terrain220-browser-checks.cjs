@@ -53,9 +53,9 @@ async function testTerrain220Harness(client, root) {
 
     await evaluate(client,'window.__homeAVoir.examples()');
     await click(client,'#home-tab-upcoming');
-    await check(client,'document.querySelector("[data-series-id=upcoming-count-1] .series-8f__unknown-mark") && !document.querySelector("[data-series-id=upcoming-count-6] .series-8f__unknown-mark") && document.querySelectorAll("[data-series-id=upcoming-count-6] .series-8f__segment").length===6','adaptateur À venir : Harry inconnu et Knight six confirmés');
-    await evaluate(client,'document.querySelector("[data-series-id=upcoming-collection]").scrollIntoView({block:"center",behavior:"instant"})');
-    await check(client,'document.querySelectorAll("[data-series-id=upcoming-collection] .series-8f__segment").length===3','collection TMDB : trois barres pour le troisième film');
+    await check(client,'document.querySelector("#home-panel-upcoming [data-series-id=upcoming-count-1] .series-8f__unknown-mark") && !document.querySelector("#home-panel-upcoming [data-series-id=upcoming-count-6] .series-8f__unknown-mark") && document.querySelectorAll("#home-panel-upcoming [data-series-id=upcoming-count-6] .series-8f__segment").length===6','adaptateur À venir : Harry inconnu et Knight six confirmés');
+    await evaluate(client,'document.querySelector("#home-panel-upcoming [data-series-id=upcoming-collection]").scrollIntoView({block:"center",behavior:"instant"})');
+    await check(client,'document.querySelectorAll("#home-panel-upcoming [data-series-id=upcoming-collection] .series-8f__segment").length===3','collection TMDB : trois barres pour le troisième film');
     await client.send('Page.navigate',{url:'http://127.0.0.1:4173/__seenit-watch-next.html'});
     await check(client,'window.__watch18c && document.querySelector("#home-series-1 [data-series-id=news-only]")','vraie nouveauté non vue');
     await evaluate(client,'window.__watch18c.telemetry.holdNext=true');

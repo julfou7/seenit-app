@@ -359,7 +359,7 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
   };
   return <section className="watch-next-18c home-watch" aria-label="À regarder">
     {renderSeriesGroup(0)}
-    <ComingBackRail shows={allShows} today={today} onOpen={onOpen} onUpcoming={onUpcoming} />
+    <ComingBackRail shows={allShows} today={today} onOpen={onOpen} onEpisode={onEpisode} actions={actions} onUpcoming={onUpcoming} />
     {renderSeriesGroup(1)}
     {orderedMovies.length > 0 && <>
       <div className="home-section-heading"><h2><span className="home-section-name">Films à voir</span><span className="home-count">{movies.length}</span></h2><HomeLayoutSwitch label="Films" list={movieList} onChange={switchMovies} /></div>

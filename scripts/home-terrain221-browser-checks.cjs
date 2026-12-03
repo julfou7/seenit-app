@@ -35,10 +35,10 @@ async function testTerrain221Harness(client, root) {
       const heading=tab==='watch_next'?'.home-section-heading h2':tab==='upcoming'?'.home-upcoming-group h2':'.history-period__heading';
       await check(client,`getComputedStyle(document.querySelector(${JSON.stringify(heading)})).fontSize===${JSON.stringify(headingFont)}`,'typographie commune des trois panneaux');
       if(tab==='upcoming') {
-        await evaluate(client,`(()=>{const el=document.querySelector('[data-series-id=upcoming-2] h3');el.style.fontFamily='Arial, sans-serif'})()`);
-        await check(client,`(()=>{const a=document.querySelector('[data-series-id=upcoming-2]'),h=a.querySelector('h3'),t=a.querySelector('.series-8f__text'),p=t.querySelector('p'),bar=a.querySelector('.series-8f__season');window.__terrainMeasure={upcoming:{title:h.textContent,titleHeight:h.clientHeight,titleScroll:h.scrollHeight,textWidth:t.clientWidth,font:getComputedStyle(h).font,titleWidth:h.clientWidth,textBottom:t.getBoundingClientRect().bottom,episodeBottom:p.getBoundingClientRect().bottom,barTop:bar.getBoundingClientRect().top}};return h.scrollHeight<=h.clientHeight+1 && p.getBoundingClientRect().bottom<=bar.getBoundingClientRect().top+1})()`,'Seigneur des anneaux en entier et espace pour le code/épisode');
-        await evaluate(client,`document.querySelector('[data-series-id=upcoming-2] h3').style.removeProperty('font-family')`);
-        await check(client,`(()=>{const h=document.querySelector('[data-series-id=upcoming-2] h3');return h.scrollHeight<=h.clientHeight+1})()`,'titre long avec la police de production également');
+        await evaluate(client,`(()=>{const el=document.querySelector('#home-panel-upcoming [data-series-id=upcoming-2] h3');el.style.fontFamily='Arial, sans-serif'})()`);
+        await check(client,`(()=>{const a=document.querySelector('#home-panel-upcoming [data-series-id=upcoming-2]'),h=a.querySelector('h3'),t=a.querySelector('.series-8f__text'),p=t.querySelector('p'),bar=a.querySelector('.series-8f__season');window.__terrainMeasure={upcoming:{title:h.textContent,titleHeight:h.clientHeight,titleScroll:h.scrollHeight,textWidth:t.clientWidth,font:getComputedStyle(h).font,titleWidth:h.clientWidth,textBottom:t.getBoundingClientRect().bottom,episodeBottom:p.getBoundingClientRect().bottom,barTop:bar.getBoundingClientRect().top}};return h.scrollHeight<=h.clientHeight+1 && p.getBoundingClientRect().bottom<=bar.getBoundingClientRect().top+1})()`,'Seigneur des anneaux en entier et espace pour le code/épisode');
+        await evaluate(client,`document.querySelector('#home-panel-upcoming [data-series-id=upcoming-2] h3').style.removeProperty('font-family')`);
+        await check(client,`(()=>{const h=document.querySelector('#home-panel-upcoming [data-series-id=upcoming-2] h3');return h.scrollHeight<=h.clientHeight+1})()`,'titre long avec la police de production également');
       }
       if(tab==='history') {
         await click(client,'#home-panel-history .home-load-more');
@@ -56,7 +56,7 @@ async function testTerrain221Harness(client, root) {
     // The real reminder handler is suspended before token registration: appearance must
     // change now, and success/storage must wait for durable acknowledgement.
     await click(client,'#home-tab-upcoming');
-    const button='[data-series-id=upcoming-0] .series-8f__days';
+    const button='#home-panel-upcoming [data-series-id=upcoming-0] .series-8f__days';
     await evaluate(client,`window.__homeAVoir.clear();window.__homeAVoir.reminderControl.holdPermission=true;window.__homeAVoir.telemetry.writes.length=0;const b=document.querySelector('${button}');b.click();b.click();`);
     await check(client,`document.querySelector('${button}').getAttribute('aria-pressed')==='true' && document.querySelector('${button}').disabled && window.__homeAVoir.reminderControl.permissionCalls===1 && !window.__homeAVoir.telemetry.writes.some(w=>w.path.includes('reminders'))`,'cloche immédiatement active pendant le transport, sans double écriture');
     await evaluate(client,'window.__homeAVoir.reminderControl.release()');

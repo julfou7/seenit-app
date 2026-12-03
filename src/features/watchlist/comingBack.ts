@@ -159,21 +159,3 @@ export function selectComingBack(shows: readonly Show[], today: string, limit = 
     .sort((a, b) => a.days - b.days || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.show.title.localeCompare(b.show.title, 'fr'))
     .slice(0, limit);
 }
-
-export interface ComingBackCountdown {
-  /** Sous une semaine, le compte à rebours en grand ; au-delà, la date. */
-  near: boolean;
-  headline: string;
-  detail: string;
-  /** Jours déjà écoulés de la semaine qui mène à la sortie (barre de sept segments). */
-  elapsed: number;
-}
-
-export function comingBackCountdown(airDate: string, days: number): ComingBackCountdown {
-  const date = new Date(`${airDate}T12:00:00`);
-  if (days <= 7) {
-    return { near: true, headline: `J-${days}`, detail: new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(date), elapsed: 7 - days };
-  }
-  const weekday = new Intl.DateTimeFormat('fr-FR', { weekday: 'long' }).format(date);
-  return { near: false, headline: new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(date), detail: `${weekday} · J-${days}`, elapsed: 0 };
-}

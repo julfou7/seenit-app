@@ -98,15 +98,21 @@ interface Props {
   actions?: SeriesCardAction[];
   compact?: boolean;
   ensureTracked?: () => Promise<Show>;
+  /** Épisode imposé (« Ça revient ») au lieu du prochain épisode calculé. */
+  episode?: UpcomingEpisodeInfo;
+  /** Carrousel de l'accueil ou liste (onglet À venir). */
+  layout?: 'rail' | 'list';
+  /** Mention ajoutée après la date (« 8 à rattraper » dans « Ça revient »). */
+  note?: string;
 }
 
-export const UpcomingShowCard = React.memo(function UpcomingShowCard({ show, onShowClick, onEpisodeClick, actions, compact, ensureTracked }: Props) {
-  const ep = compact && show.firstAirDate ? { season_number: 1, episode_number: 1, air_date: show.firstAirDate, name: 'Épisode 1' } : getUpcomingEpisodeInfo(show);
+export const UpcomingShowCard = React.memo(function UpcomingShowCard({ show, onShowClick, onEpisodeClick, actions, compact, ensureTracked, episode, layout, note }: Props) {
+  const ep = episode ?? (compact && show.firstAirDate ? { season_number: 1, episode_number: 1, air_date: show.firstAirDate, name: 'Épisode 1' } : getUpcomingEpisodeInfo(show));
   if (!ep) return null;
-  return <UpcomingShowCardContent key={`${show.mediaType}:${show.tmdbId}:${ep.season_number}x${ep.episode_number}`} show={show} ep={ep} onShowClick={onShowClick} onEpisodeClick={onEpisodeClick} actions={actions} compact={compact} ensureTracked={ensureTracked} />;
+  return <UpcomingShowCardContent key={`${show.mediaType}:${show.tmdbId}:${ep.season_number}x${ep.episode_number}`} show={show} ep={ep} onShowClick={onShowClick} onEpisodeClick={onEpisodeClick} actions={actions} compact={compact} ensureTracked={ensureTracked} layout={layout} note={note} />;
 });
 
-function UpcomingShowCardContent({ show, ep, onShowClick, onEpisodeClick, actions, compact, ensureTracked }: Props & { ep: UpcomingEpisodeInfo }) {
+function UpcomingShowCardContent({ show, ep, onShowClick, onEpisodeClick, actions, compact, ensureTracked, layout, note }: Props & { ep: UpcomingEpisodeInfo }) {
   // Même état que les autres cloches : les rappels réels de la série (décision du 09/11, #910).
   const [isReminderSet, setIsReminderSet] = useState<boolean>(() => readEpisodeReminder(show, ep));
   // Revue Codex #1099 : une cloche basculée ailleurs (fiche série, fiche épisode) se relit ici.
@@ -206,10 +212,10 @@ function UpcomingShowCardContent({ show, ep, onShowClick, onEpisodeClick, action
   return <div ref={cardRef} className="series-8f-host">
     <SeriesEpisodeCard show={{ ...show, backdropPath: ep.still_path || show.backdropPath }} episode={movie ? null : ep}
       context={{ kind: 'upcoming', days: diffDays, reminder: displayedReminder, pending: loadingReminder, onToggleReminder: toggleReminder }}
-      detail={movie ? undefined : capitalizedShortDate}
+      detail={movie ? undefined : note ? `${capitalizedShortDate} · ${note}` : capitalizedShortDate}
       presentation={movie ? { code: 'Film · salle', subtitle: capitalizedShortDate, progress: collectionProgress || { label: 'Sortie', description: 'Date de sortie du film', continuous: false, totalUnknown: false, unknownTail: false, knownEpisodes: 0, availableUnseen: 0, segments: [] } } : undefined}
       providerLogo={networkLogo} providerName={providerName}
       onOpen={() => { if (!movie) onEpisodeClick(show, ep.season_number, ep.episode_number); else onShowClick?.(show.id, 'movie'); }}
-      onOpenEpisode={movie ? undefined : () => onEpisodeClick(show, ep.season_number, ep.episode_number)} actions={actions} />
+      onOpenEpisode={movie ? undefined : () => onEpisodeClick(show, ep.season_number, ep.episode_number)} actions={actions} layout={layout} />
   </div>;
 }

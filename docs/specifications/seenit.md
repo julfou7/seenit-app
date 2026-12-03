@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.362**
+Version applicative : **1.4.363**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -301,17 +301,18 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   **retour** (épisode 1 d'une saison 2 ou plus, la saison précédente vue en entier — par son total prouvé,
   sinon parce qu'il ne reste rien de sorti à voir), **première** (épisode 1 de la saison 1, aucun épisode vu) ou
   **finale** (dernier épisode, prouvé, d'une saison dont tous les épisodes précédents sont vus). La sortie la plus
-  proche d'abord, huit cartes au plus (`SEENIT-UX-025`) ; section masquée si vide. Chaque carte porte son étiquette (« Retour ·
-  saison N », « Première », « Finale · saison N »), la cloche de cet épisode (`SEENIT-NOTIFICATION-009`), le compte
-  « J-N » et sa semaine en segments sous sept jours (sinon la date), et la raison (« Saison 1 vue en entier »,
-  « À jour · N saisons vues », « Dans ta liste », « À jour · N épisodes vus ») ; elle ouvre la fiche série, et
-  « Tout À venir » ouvre l'onglet À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
+  proche d'abord, huit cartes au plus (`SEENIT-UX-025`) ; section masquée si vide. Depuis le retour terrain du 03/12 (`USR-2026-12-03-001`), la
+  section a la présentation des autres sections d'À regarder (titre, compteur, bascule carrousel / liste) et
+  chaque carte est celle de l'onglet À venir, de même gabarit que Continuer à regarder : affiche, code de
+  l'épisode qui revient et sa date, progression de la saison, et « J-N » qui porte la cloche de cet épisode
+  (`SEENIT-NOTIFICATION-009`) ; la carte ouvre cet épisode, et la tuile de fin « Tout À venir » ouvre l'onglet
+  À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
   ci-dessus (Nouveautés ou Continuer à regarder).
 - **SEENIT-UX-025** — **Ça revient, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est
   commencée mais pas finie, ou une **finale** d'une saison commencée où il reste des épisodes sortis, entre aussi,
-  avec pour raison « N épisodes à rattraper » (en or, sans l'anneau Vu) — seulement quand le total de la saison est
+  avec « N à rattraper » après la date de la carte — seulement quand le total de la saison est
   prouvé. Toujours la sortie la plus proche d'abord, désormais **huit cartes** au plus.
 - **Pas vu depuis un moment** contient les séries candidates qui ne sont ni dans « Nouveautés » ni dans
   « Continuer à regarder ». Pour une série déjà commencée, cela correspond donc à un dernier visionnage
