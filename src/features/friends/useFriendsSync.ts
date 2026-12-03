@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { auth } from '../../lib/firebase';
 import { useShowsStore } from '../../store/showsStore';
 import { useFriendsStore } from './friendsStore';
+import { FRIEND_PUSH_EVENT } from './friendPresentation';
 
 /** Délai avant de republier la carte après une série de coches : une écriture pour plusieurs épisodes. */
 const PUBLISH_DEBOUNCE_MS = 60_000;
@@ -30,8 +31,10 @@ export function useFriendsSync(): void {
     if (!uid) return;
     void useFriendsStore.getState().refresh();
     const onVisible = () => { if (document.visibilityState === 'visible') void useFriendsStore.getState().refresh(); };
+    const onFriendPush = () => void useFriendsStore.getState().refresh({ force: true });
     document.addEventListener('visibilitychange', onVisible);
-    return () => document.removeEventListener('visibilitychange', onVisible);
+    window.addEventListener(FRIEND_PUSH_EVENT, onFriendPush);
+    return () => { document.removeEventListener('visibilitychange', onVisible); window.removeEventListener(FRIEND_PUSH_EVENT, onFriendPush); };
   }, [uid]);
 
   useEffect(() => {

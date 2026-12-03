@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { auth } from '../../lib/firebase';
 import { authenticatedFetch } from '../../lib/apiAuth';
 import { createDownloadFailureOutbox, type DownloadFailureReceipt } from './downloadFailureNotification';
+import { FRIEND_PUSH_EVENT } from '../friends/friendPresentation';
 
 const STORAGE_KEY = 'seenit-download-failure-outbox-v1';
 let memory: DownloadFailureReceipt[] = [];
@@ -45,6 +46,8 @@ if (typeof window !== 'undefined') {
       if (!supported) return;
       onMessage(getMessaging(), payload => {
         const data = payload.data;
+        // Seul `onMessage` Web de l'appli : un push d'ami reçu au premier plan fait relire les amis (Notifications, badge).
+        if (/^FRIEND_/.test(data?.type ?? '')) { window.dispatchEvent(new CustomEvent(FRIEND_PUSH_EVENT)); return; }
         if (data?.notificationKind !== 'download_failure' || Notification.permission !== 'granted') return;
         void navigator.serviceWorker.ready.then(registration => registration.showNotification(data.title, {
           body: data.body, tag: data.tag, icon: '/icon-192.png', data
