@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.362",
+  "applicationVersion": "1.4.363",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -4432,7 +4432,7 @@
         },
         {
           "file": "tests/comingBack.test.ts",
-          "contains": "SEENIT-UX-024 compte à rebours : « J-N » et sa semaine sous sept jours, sinon la date"
+          "contains": "SEENIT-UX-024 compte à rebours : « J-N » et la cloche de la carte À venir, en jours calendaires"
         },
         {
           "file": "tests/comingBack.test.ts",

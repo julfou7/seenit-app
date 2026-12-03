@@ -112,11 +112,11 @@ servent que des releases officielles, avec un débit borné.
   une série de Nouveautés à Continuer la ramène aussitôt dans Nouveautés (`SEENIT-UX-018`).
 - Sous Continuer à regarder, « Ça revient » montre jusqu'à huit séries de ta liste qui reviennent dans les 45
   jours : nouvelle saison d'une série dont tu as vu toute la saison précédente, saison 1 d'une série pas encore
-  commencée, ou finale d'une saison où tu es à jour. Chaque carte donne le compte à rebours (« J-3 » et sa
-  semaine, ou la date), la cloche de l'épisode et la raison ; elle ouvre la fiche, « Tout À venir » ouvre
-  l'onglet À venir, et le jour de la sortie la série passe dans Nouveautés ou Continuer (`SEENIT-UX-024`).
+  commencée, ou finale d'une saison où tu es à jour. Ses cartes sont celles de l'onglet À venir (affiche,
+  épisode, date, « J-N » avec la cloche de l'épisode), en carrousel ou en liste comme les autres sections ;
+  une carte ouvre l'épisode, « Tout À venir » ouvre l'onglet À venir, et le jour de la sortie la série passe dans Nouveautés ou Continuer (`SEENIT-UX-024`).
   Un retour où tu es à jour s'y annonce jusqu'à 120 jours, et sous 45 jours un retour ou une finale d'une saison
-  commencée y figure avec « N épisodes à rattraper » ; huit cartes au plus (`SEENIT-UX-025`).
+  commencée y figure avec « N à rattraper » après la date ; huit cartes au plus (`SEENIT-UX-025`).
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
