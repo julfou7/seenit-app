@@ -5,7 +5,7 @@ import { DESKTOP_SHELL_QUERY, desktopNavigationTabIds, resolveShellMode } from '
 
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
-test('#467 shell desktop : uniquement la PWA Web sur grand écran, jamais l’APK', () => {
+test('SEENIT-UX-026 #467 shell desktop : uniquement la PWA Web sur grand écran, jamais l’APK', () => {
   assert.equal(DESKTOP_SHELL_QUERY, '(min-width: 1024px)');
   assert.equal(resolveShellMode({ native: false, wide: true }), 'desktop');
   assert.equal(resolveShellMode({ native: false, wide: false }), 'mobile');
@@ -14,7 +14,7 @@ test('#467 shell desktop : uniquement la PWA Web sur grand écran, jamais l’AP
   assert.equal(resolveShellMode({ native: true, wide: false }), 'mobile');
 });
 
-test('#467 barre latérale : ordre du contrat et Téléchargements conditionnel', () => {
+test('SEENIT-UX-026 #467 barre latérale : ordre du contrat et Téléchargements conditionnel', () => {
   assert.deepEqual(desktopNavigationTabIds(true), ['watchlist', 'discover', 'downloads', 'profile']);
   assert.deepEqual(desktopNavigationTabIds(false), ['watchlist', 'discover', 'profile']);
   const nav = read('src/components/DesktopSideNav.tsx');
@@ -23,14 +23,14 @@ test('#467 barre latérale : ordre du contrat et Téléchargements conditionnel'
   assert.match(nav, /aria-label="Navigation principale"/);
 });
 
-test('#467 l’appli monte soit la barre latérale, soit la barre basse', () => {
+test('SEENIT-UX-026 #467 l’appli monte soit la barre latérale, soit la barre basse', () => {
   const app = read('src/App.tsx');
   assert.match(app, /const desktopShell = usePublishedShellMode\(\) === 'desktop';/);
   assert.match(app, /\{desktopShell \? <DesktopSideNav[\s\S]*?\/> : <BottomNav[\s\S]*?\/>\}/);
   assert.match(app, /className="app-frame w-full max-w-md /);
 });
 
-test('#467 styles desktop : toute adaptation d’écran dépend de html[data-shell=desktop]', () => {
+test('SEENIT-UX-026 #467 styles desktop : toute adaptation d’écran dépend de html[data-shell=desktop]', () => {
   const css = read('src/components/desktopShell.css').replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].trim());
   assert.ok(selectors.length > 20);
@@ -44,14 +44,14 @@ test('#467 styles desktop : toute adaptation d’écran dépend de html[data-she
   }
 });
 
-test('#467 fiche média : deux colonnes sur desktop, ordre mobile inchangé', () => {
+test('SEENIT-UX-026 #467 fiche média : deux colonnes sur desktop, ordre mobile inchangé', () => {
   const view = read('src/screens/ShowDetailView.tsx');
   assert.match(view, /: <>\{detailLead\}\{detailActions\}\{detailSynopsis\}\{detailSeasons\}\{detailWhere\}\{detailTail\}<\/>\}/);
   assert.match(view, /<div className="mdx-desktop__main">\{detailLead\}\{detailSynopsis\}\{detailSeasons\}\{detailTail\}<\/div>/);
   assert.match(view, /<aside className="mdx-desktop__aside" aria-label="Suivi et visionnage">\{detailActions\}\{detailWhere\}<\/aside>/);
 });
 
-test('#467 Réglages en deux volets : la liste reste utilisable quand un réglage est ouvert (revue Codex #1130)', () => {
+test('SEENIT-UX-026 #467 Réglages en deux volets : la liste reste utilisable quand un réglage est ouvert (revue Codex #1130)', () => {
   const layer = read('src/components/ui/DialogLayer.tsx');
   // Seul un sous-écran Réglages non bloquant épargne la liste des Réglages, et seulement sur grand écran : le mobile reste inchangé.
   assert.match(layer, /if \(active\.dataset\.dialogBlocking === 'false' && active\.hasAttribute\('data-settings-subscreen'\) && child\.hasAttribute\('data-settings-root'\)\s+&& document\.documentElement\.dataset\.shell === 'desktop'\) continue;/);
@@ -59,11 +59,11 @@ test('#467 Réglages en deux volets : la liste reste utilisable quand un réglag
   assert.match(read('src/screens/ProfileScreen.tsx'), /data-settings-root=""/);
 });
 
-test('#467 changer de shell resynchronise les surfaces inertes (revue Codex #1130)', () => {
+test('SEENIT-UX-026 #467 changer de shell resynchronise les surfaces inertes (revue Codex #1130)', () => {
   assert.match(read('src/components/ui/DialogLayer.tsx'), /new MutationObserver\(\(\) => syncBackground\(\)\)\.observe\(document\.documentElement, \{ attributes: true, attributeFilter: \['data-shell'\] \}\);/);
 });
 
-test('#467 le compte de la barre latérale ouvre toujours les Réglages, même avec « Moi » déjà monté (revue Codex #1130)', () => {
+test('SEENIT-UX-026 #467 le compte de la barre latérale ouvre toujours les Réglages, même avec « Moi » déjà monté (revue Codex #1130)', () => {
   // changeTab ferme les superpositions (app-close-modals) avant ; l'ouverture explicite arrive ensuite.
   assert.match(read('src/App.tsx'), /onOpenSettings=\{\(\) => \{ handleTabChange\('settings'\); requestAnimationFrame\(\(\) => window\.dispatchEvent\(new CustomEvent\('profile-open-settings'\)\)\); \}\}/);
   assert.match(read('src/screens/ProfileScreen.tsx'), /const open = \(\) => setShowSettings\(true\);\s+window\.addEventListener\('profile-open-settings', open\);/);
