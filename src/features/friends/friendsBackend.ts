@@ -22,9 +22,13 @@ import {
 /** Push envoyé à un ami (demande, acceptation, recommandation) ; best effort, jamais bloquant. */
 export type FriendNotifier = (uid: string, notification: { title: string; body: string }, data: Record<string, string>) => Promise<unknown>;
 
-function notifySafely(notify: FriendNotifier | undefined, uid: string, notification: { title: string; body: string }, data: Record<string, string>): void {
+/**
+ * Attendu avant la réponse HTTP : Cloud Run (cpu-throttling, minScale 0) peut geler un envoi détaché après la réponse
+ * (revue #1133). Un échec reste absorbé : l'action de l'ami est déjà enregistrée.
+ */
+async function notifySafely(notify: FriendNotifier | undefined, uid: string, notification: { title: string; body: string }, data: Record<string, string>): Promise<void> {
   if (!notify) return;
-  void Promise.resolve().then(() => notify(uid, notification, data)).catch(() => undefined);
+  await Promise.resolve().then(() => notify(uid, notification, data)).catch(() => undefined);
 }
 
 // Collections serveur : les règles Firestore par défaut interdisent tout accès client (SEENIT-SOCIAL-001).
@@ -102,7 +106,7 @@ export async function requestFriend(uid: string, name: string, rawCode: unknown,
     if (!target) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
     becameFriends = applyFriendRequest(uid, me, targetUid, target, Date.now());
   });
-  notifySafely(notify, targetUid, becameFriends
+  await notifySafely(notify, targetUid, becameFriends
     ? { title: `${name} et toi êtes amis`, body: 'Vous voyez maintenant où vous en êtes, sans spoiler.' }
     : { title: `${name} veut être ton ami`, body: 'Accepte sa demande pour voir où vous en êtes.' }, { type: becameFriends ? 'FRIEND_ACCEPTED' : 'FRIEND_REQUEST' });
   return { overview: await overviewFor(graph), becameFriends };
@@ -117,7 +121,7 @@ export async function acceptFriend(uid: string, requesterUid: unknown, notify?: 
     }
     applyFriendAccept(uid, me, requesterUid, requester, Date.now());
   });
-  notifySafely(notify, requesterUid, { title: `${graph.name} a accepté ta demande`, body: 'Vous voyez maintenant où vous en êtes, sans spoiler.' }, { type: 'FRIEND_ACCEPTED' });
+  await notifySafely(notify, requesterUid, { title: `${graph.name} a accepté ta demande`, body: 'Vous voyez maintenant où vous en êtes, sans spoiler.' }, { type: 'FRIEND_ACCEPTED' });
   return overviewFor(graph);
 }
 
@@ -164,7 +168,7 @@ export async function recommendToFriend(uid: string, name: string, body: unknown
     return created;
   });
   const [mediaType, tmdbId] = reco.k.split(':');
-  notifySafely(notify, friendUid, { title: `${name} te recommande ${reco.t}`, body: mediaType === 'movie' ? 'Un film à voir, d’après ton ami.' : 'Une série à voir, d’après ton ami.' },
+  await notifySafely(notify, friendUid, { title: `${name} te recommande ${reco.t}`, body: mediaType === 'movie' ? 'Un film à voir, d’après ton ami.' : 'Une série à voir, d’après ton ami.' },
     { type: 'FRIEND_RECOMMENDATION', tmdbId, mediaType });
   return { ok: true };
 }

@@ -275,6 +275,8 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   assert.equal(['FRIEND_REQUEST', 'FRIEND_ACCEPTED', 'FRIEND_RECOMMENDATION'].every(type => coldStart.capture({ type })), true, 'un push d’ami ouvert à froid sur Android est rejoué');
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
   assert.match(backend, /title: `\$\{name\} te recommande \$\{reco\.t\}`/);
+  assert.equal(backend.match(/\n  notifySafely\(/g), null, 'le push est attendu avant la réponse (Cloud Run gèle le travail détaché)');
+  assert.equal(backend.match(/await notifySafely\(/g)?.length, 3);
   assert.match(backend, /title: `\$\{name\} veut être ton ami`/);
   assert.match(backend, /type: 'FRIEND_RECOMMENDATION', tmdbId, mediaType/);
   const server = readFileSync('server.ts', 'utf8');
