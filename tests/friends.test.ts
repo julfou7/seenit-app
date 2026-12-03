@@ -283,6 +283,7 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   const notifications = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
   assert.match(notifications, /detail: `\$\{reco\.name\} te le recommande`/);
   assert.match(notifications, /detail: 'Veut être ton ami'/);
+  assert.match(notifications, /if \(friendsEnabled && lastFriendPushAt > friendsLoadedAt\) void useFriendsStore\.getState\(\)\.refresh\(\{ force: true \}\);/, 'un push d’ami reçu relit les amis');
   // PWA : le clic sur un push d'ami garde son type, appli ouverte comme fermée.
   const sw = readFileSync('public/firebase-messaging-sw.js', 'utf8');
   assert.match(sw, /const messageType = data\.type \|\| 'NAVIGATE_SHOW';/);

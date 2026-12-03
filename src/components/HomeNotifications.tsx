@@ -32,6 +32,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const [open, setOpen] = useState(false);
   const friendsEnabled = useFriendsStore(state => state.enabled);
   const friendOverview = useFriendsStore(state => state.overview);
+  const friendsLoadedAt = useFriendsStore(state => state.loadedAt);
   const [received, setReceived] = useState<InboxNotification[]>([]);
   const [news, setNews] = useState<News[]>([]);
   const [read, setRead] = useState<string[]>([]);
@@ -141,6 +142,11 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     for (const request of friendOverview?.incoming ?? []) notices.push({ id: `friend-request:${request.uid}:${request.at}`, title: request.name, detail: 'Veut être ton ami', receivedAt: request.at,
       onOpen: () => useFriendsStore.getState().setListOpen(true) });
   }
+  // Un push d'ami arrivé après la dernière lecture des amis la relit : sa carte (masquée ci-dessous) y apparaît alors.
+  const lastFriendPushAt = received.reduce((latest, item) => String(item.data.type || '').startsWith('FRIEND_') ? Math.max(latest, Number(item.receivedAt) || 0) : latest, 0);
+  useEffect(() => {
+    if (friendsEnabled && lastFriendPushAt > friendsLoadedAt) void useFriendsStore.getState().refresh({ force: true });
+  }, [friendsEnabled, lastFriendPushAt, friendsLoadedAt]);
   for (const item of received) {
     if (String(item.data.type || '').startsWith('FRIEND_')) continue;
     const show = userShows.find(show => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
