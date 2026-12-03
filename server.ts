@@ -2969,7 +2969,12 @@ async function startServer() {
   };
   app.get('/api/friends', requireAuth, rateLimit('friends-read', 30, 60_000), friendsRoute((uid, name) => getFriendsOverview(uid, name)));
   // Demandes, acceptations et recommandations préviennent l'ami par un push (retour du 03/12).
-  const notifyFriend: FriendNotifier = (uid, notification, data) => sendPushToUserDevices(uid, notification, data);
+  // Comme l'échec de téléchargement : notification visible pour Android, data-only pour le Web, dont le service worker
+  // affiche lui-même le push (sinon Firebase l'afficherait une seconde fois).
+  const notifyFriend: FriendNotifier = (uid, notification, data) => Promise.all([
+    sendPushToUserDevices(uid, notification, data, { platform: 'android' }),
+    sendPushToUserDevices(uid, null, { ...data, title: notification.title, body: notification.body }, { platform: 'web' }),
+  ]);
   app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code, notifyFriend)));
   app.post('/api/friends/accept', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => acceptFriend(uid, req.body?.uid, notifyFriend)));
   app.post('/api/friends/recommend', requireAuth, rateLimit('friends-recommend', 20, 60_000), friendsRoute((uid, name, req) => recommendToFriend(uid, name, req.body, notifyFriend)));

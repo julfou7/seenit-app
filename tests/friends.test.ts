@@ -280,6 +280,7 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   const server = readFileSync('server.ts', 'utf8');
   assert.match(server, /app\.post\('\/api\/friends\/recommend', requireAuth, rateLimit\('friends-recommend', 20, 60_000\)/);
   assert.match(server, /requestFriend\(uid, name, req\.body\?\.code, notifyFriend\)/);
+  assert.match(server, /sendPushToUserDevices\(uid, notification, data, \{ platform: 'android' \}\),\n\s+sendPushToUserDevices\(uid, null, \{ \.\.\.data, title: notification\.title, body: notification\.body \}, \{ platform: 'web' \}\),/, 'push d’ami : un seul affichage sur le Web');
   const notifications = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
   assert.match(notifications, /detail: `\$\{reco\.name\} te le recommande`/);
   assert.match(notifications, /detail: 'Veut être ton ami'/);
