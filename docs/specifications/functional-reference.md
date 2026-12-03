@@ -1331,7 +1331,11 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
   ami » (son code ami à envoyer ou copier, champ pour le code d'un ami) et « Partager mon activité »
   (`SEENIT-SOCIAL-001`). Un ami se voit aussi sur À voir (avatar sur la barre de saison de la carte, bouton Amis
   de l'en-tête dès qu'il y a un ami ou une demande), sur les fiches série et film (où il en est par rapport à
-  moi, sa note, « En parler ») et dans la liste des épisodes ; toucher un ami ouvre sa feuille d'activité ;
+  moi, sa note, « En parler ») et dans la liste des épisodes ; toucher un ami ouvre sa feuille d'activité, qui
+  masque la liste « Amis » (Retour la fait réapparaître). Ouvrir la liste ou la feuille d'un ami recharge ses
+  données si elles ont plus de 30 s. Un ami qui n'a encore rien envoyé affiche « Activité pas encore reçue »
+  (son activité arrive dès sa prochaine ouverture de SeenIt) ; « Ne partage pas son activité » est réservé à un
+  ami qui a coupé « Partager mon activité » ;
 - **Notifications** (nombre activé, rappels à 09:00) → état réel de l'autorisation sur l'appareil avec
   « Autoriser les notifications », interrupteurs Séries (nouvel épisode, nouvelle saison J-7,
   actualités) et Films (cinéma, DVD/VOD) en PWA, puis **Autres alertes** réglées par le navigateur ;
