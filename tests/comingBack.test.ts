@@ -141,5 +141,8 @@ test('SEENIT-UX-025 retour ou finale d’une saison commencée : le nombre d’�
   assert.equal(classifyComingBack(series({ ...singapura, nextEpisodeToAir: next(1, 5, 3) }), today), null, 'un épisode du milieu de saison n’entre pas');
 
   const card = readFileSync(new URL('../src/components/cards/ComingBackRail.tsx', import.meta.url), 'utf8');
-  assert.match(card, /data-behind=\{item\.behind \|\| undefined\}/, 'la carte garde le nombre d’épisodes à rattraper');
+  // Revue Codex #1129 : le retard reste visible à côté de la date (« 4 déc. · 8 à rattraper »).
+  assert.match(card, /note=\{item\.behind \? `\$\{item\.behind\} à rattraper` : undefined\}/, 'la carte affiche le nombre d’épisodes à rattraper');
+  const upcoming = readFileSync(new URL('../src/components/cards/UpcomingShowCard.tsx', import.meta.url), 'utf8');
+  assert.match(upcoming, /note \? `\$\{capitalizedShortDate\} · \$\{note\}` : capitalizedShortDate/);
 });

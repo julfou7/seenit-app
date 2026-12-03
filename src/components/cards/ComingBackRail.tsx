@@ -32,7 +32,7 @@ export function ComingBackRail({ shows, today, onOpen, onEpisode, actions, onUpc
     </header>
     <div className={list ? 'home-series-list' : 'home-series-rail'} id="home-series-coming-back">
       {items.map(item => <div key={item.show.id} data-coming-back={item.kind} data-behind={item.behind || undefined}>
-        <UpcomingShowCard show={item.show} episode={item.episode} layout={list ? 'list' : 'rail'} onShowClick={onOpen} onEpisodeClick={onEpisode} actions={actions(item.show)} />
+        <UpcomingShowCard show={item.show} episode={item.episode} layout={list ? 'list' : 'rail'} note={item.behind ? `${item.behind} à rattraper` : undefined} onShowClick={onOpen} onEpisodeClick={onEpisode} actions={actions(item.show)} />
       </div>)}
       {!list && all}
     </div>

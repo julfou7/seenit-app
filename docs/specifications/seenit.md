@@ -312,7 +312,7 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est
   commencée mais pas finie, ou une **finale** d'une saison commencée où il reste des épisodes sortis, entre aussi,
-  avec pour raison « N épisodes à rattraper » (en or, sans l'anneau Vu) — seulement quand le total de la saison est
+  avec « N à rattraper » après la date de la carte — seulement quand le total de la saison est
   prouvé. Toujours la sortie la plus proche d'abord, désormais **huit cartes** au plus.
 - **Pas vu depuis un moment** contient les séries candidates qui ne sont ni dans « Nouveautés » ni dans
   « Continuer à regarder ». Pour une série déjà commencée, cela correspond donc à un dernier visionnage
