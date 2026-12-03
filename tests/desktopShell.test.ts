@@ -62,3 +62,10 @@ test('#467 Réglages en deux volets : la liste reste utilisable quand un réglag
 test('#467 changer de shell resynchronise les surfaces inertes (revue Codex #1130)', () => {
   assert.match(read('src/components/ui/DialogLayer.tsx'), /new MutationObserver\(\(\) => syncBackground\(\)\)\.observe\(document\.documentElement, \{ attributes: true, attributeFilter: \['data-shell'\] \}\);/);
 });
+
+test('#467 le compte de la barre latérale ouvre toujours les Réglages, même avec « Moi » déjà monté (revue Codex #1130)', () => {
+  // changeTab ferme les superpositions (app-close-modals) avant ; l'ouverture explicite arrive ensuite.
+  assert.match(read('src/App.tsx'), /onOpenSettings=\{\(\) => \{ handleTabChange\('settings'\); requestAnimationFrame\(\(\) => window\.dispatchEvent\(new CustomEvent\('profile-open-settings'\)\)\); \}\}/);
+  assert.match(read('src/screens/ProfileScreen.tsx'), /const open = \(\) => setShowSettings\(true\);\s+window\.addEventListener\('profile-open-settings', open\);/);
+  assert.match(read('src/features/navigation/useNavigation.ts'), /const changeTab = useCallback\(\(tab: AppTab\) => \{\s+window\.dispatchEvent\(new CustomEvent\('app-close-modals'\)\);/);
+});

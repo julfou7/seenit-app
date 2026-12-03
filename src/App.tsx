@@ -790,7 +790,7 @@ function MainApp() {
           onActiveTabClick={handleActiveTabClick}
           onActiveTabDoubleClick={handleActiveTabDoubleClick}
           onLongPress={handleNavigationLongPress}
-          onOpenSettings={() => handleTabChange('settings')}
+          onOpenSettings={() => { handleTabChange('settings'); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('profile-open-settings'))); }}
         /> : <BottomNav
           currentTab={currentTab}
           onTabChange={handleTabChange}

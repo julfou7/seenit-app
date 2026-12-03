@@ -185,6 +185,13 @@ export const ProfileScreen = React.memo(function ProfileScreen({
     };
   }, [backHome, page.kind, selectedPersonId, showSettings, showToast]);
 
+  // #467 : le compte de la barre latérale desktop ouvre les Réglages même si « Moi » est déjà monté (revue Codex #1130).
+  useEffect(() => {
+    const open = () => setShowSettings(true);
+    window.addEventListener('profile-open-settings', open);
+    return () => window.removeEventListener('profile-open-settings', open);
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') return;
