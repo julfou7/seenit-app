@@ -398,6 +398,19 @@ function MainApp() {
       if (!window.location.search || window.location.search.length <= 1) return;
 
       const urlParams = new URLSearchParams(window.location.search);
+      // Clic sur le push d'un ami alors que la PWA était fermée : même écran que l'appli ouverte.
+      const friendNotif = urlParams.get('friendNotif');
+      if (friendNotif === 'FRIEND_RECOMMENDATION' || friendNotif === 'FRIEND_REQUEST' || friendNotif === 'FRIEND_ACCEPTED') {
+        window.history.replaceState({ tab: 'watchlist' }, '', window.location.pathname);
+        const friendTmdbId = Number(urlParams.get('tmdbId'));
+        if (friendNotif === 'FRIEND_RECOMMENDATION') {
+          if (friendTmdbId > 0) openFriendMedia(friendTmdbId, urlParams.get('mediaType') === 'movie' ? 'movie' : 'tv');
+        } else {
+          handleTabChange('watchlist');
+          useFriendsStore.getState().setListOpen(true);
+        }
+        return;
+      }
       const showId = urlParams.get('showId');
       const tmdbId = urlParams.get('tmdbId');
       const action = urlParams.get('action');

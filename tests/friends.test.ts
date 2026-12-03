@@ -244,6 +244,15 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   assert.deepEqual(bothWaiting(mineList, items, '2026-12-02').map(entry => entry.title), ['Silo']);
   // Son historique vient de mes heures réelles, jamais d'un horaire deviné.
   assert.deepEqual(buildFriendCardHistory(mineList), [{ k: 'movie:9', at: NOW - 2 * H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 30 * H }]);
+  const guessed = [
+    show({ seenEpisodes: ['1x1', '1x2'], episodeRecords: { '1x1': { watchedAt: NOW - 3 * H, watchedTimeKnown: false }, '1x2': { watchedAt: '2026-12-01' as unknown as number } } }),
+    show({ id: 'm2', tmdbId: 10, mediaType: 'movie', seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - H, watchedTimeKnown: false } } }),
+  ];
+  assert.deepEqual(buildFriendCardHistory(guessed), [], 'import Plex ou date sans heure : pas d’heure réelle, pas d’entrée');
+  // « Recommander à » écarte tous les amis qui ont déjà le titre, même au-delà des 4 affichés.
+  const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
+  assert.match(bits, /const entries = onMedia\.slice\(0, 4\);/);
+  assert.match(bits, /filter\(friend => !onMedia\.some\(entry => entry\.friend\.uid === friend\.uid\)\)/);
 });
 
 test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon, annoncé par un push', () => {
@@ -269,4 +278,10 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   const notifications = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
   assert.match(notifications, /detail: `\$\{reco\.name\} te le recommande`/);
   assert.match(notifications, /detail: 'Veut être ton ami'/);
+  // PWA : le clic sur un push d'ami garde son type, appli ouverte comme fermée.
+  const sw = readFileSync('public/firebase-messaging-sw.js', 'utf8');
+  assert.match(sw, /const messageType = data\.type \|\| 'NAVIGATE_SHOW';/);
+  assert.equal(sw.match(/type: messageType,/g)?.length, 2);
+  assert.match(sw, /\/\?friendNotif=\$\{friendType\}/);
+  assert.match(readFileSync('src/App.tsx', 'utf8'), /const friendNotif = urlParams\.get\('friendNotif'\);/);
 });

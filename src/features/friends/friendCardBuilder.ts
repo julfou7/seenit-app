@@ -84,15 +84,17 @@ export function buildFriendCardHistory(shows: readonly Show[]): FriendViewing[] 
     if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) continue;
     if (show.mediaType === 'movie') {
       if (!(show.seenEpisodes || []).includes('movie')) continue;
-      const timing = resolveHistoryTimestamp(show.episodeRecords?.movie?.watchedAt);
-      if (timing) viewings.push({ k: `movie:${tmdbId}`, at: timing.watchedAt });
+      const record = show.episodeRecords?.movie;
+      const timing = resolveHistoryTimestamp(record?.watchedAt);
+      if (timing?.timeKnown && record?.watchedTimeKnown !== false) viewings.push({ k: `movie:${tmdbId}`, at: timing.watchedAt });
       continue;
     }
     if (show.mediaType !== 'tv') continue;
     for (const { key, record } of historyEpisodeEntries(show)) {
       const match = /^(\d+)x(\d+)$/.exec(key);
       const timing = resolveHistoryTimestamp(record?.watchedAt);
-      if (!match || !timing || Number(match[1]) <= 0) continue;
+      // Un horaire reconstitué (import Plex, épisode marqué sans heure) n'est pas une heure réelle : on ne le montre pas.
+      if (!match || !timing?.timeKnown || record?.watchedTimeKnown === false || Number(match[1]) <= 0) continue;
       viewings.push({ k: `tv:${tmdbId}`, s: Number(match[1]), e: Number(match[2]), at: timing.watchedAt });
     }
   }

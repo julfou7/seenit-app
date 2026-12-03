@@ -66,14 +66,15 @@ function lastSeenCode(show: Show | null | undefined): string {
  * parler. Aucun titre d'épisode n'est affiché, seulement le code, pour ne rien divulgâcher.
  */
 export function FriendMediaCard({ mediaType, tmdbId, title, myShow, totalEpisodes, posterPath }: { mediaType: 'tv' | 'movie'; tmdbId: number | string | null | undefined; title: string; myShow: Show | null | undefined; totalEpisodes?: number; posterPath?: string | null }) {
-  const entries = useFriendsOnMedia(mediaType, tmdbId).slice(0, 4);
+  const onMedia = useFriendsOnMedia(mediaType, tmdbId);
+  const entries = onMedia.slice(0, 4);
   const openFriend = useFriendsStore(state => state.openFriend);
   const enabled = useFriendsStore(state => state.enabled);
   const friends = useFriendsStore(state => state.overview?.friends);
   const recommend = useFriendsStore(state => state.recommend);
   const [sent, setSent] = useState<string[]>([]);
   // Retour du 03/12 : recommander un titre à un ami qui ne l'a pas ; il reçoit une notification (push).
-  const others = enabled && Number(tmdbId) > 0 && title ? (friends ?? []).filter(friend => !entries.some(entry => entry.friend.uid === friend.uid)).slice(0, 6) : [];
+  const others = enabled && Number(tmdbId) > 0 && title ? (friends ?? []).filter(friend => !onMedia.some(entry => entry.friend.uid === friend.uid)).slice(0, 6) : [];
   const send = async (uid: string, name: string) => {
     if (sent.includes(uid)) return;
     setSent(previous => [...previous, uid]);
