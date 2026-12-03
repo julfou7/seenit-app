@@ -72,8 +72,8 @@ export async function getFriendsOverview(uid: string, name: string): Promise<Fri
   return overviewFor(await ensureGraph(uid, name));
 }
 
-export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing'> {
-  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing };
+export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing' | 'recos'> {
+  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing, recos: graph.recos };
 }
 
 /** Lit et réécrit les deux graphes dans une même transaction, pour qu'un lien ne soit jamais à moitié créé. */

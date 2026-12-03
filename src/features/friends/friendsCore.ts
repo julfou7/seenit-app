@@ -184,10 +184,13 @@ export function applyFriendRemoval(meUid: string, me: FriendGraph, otherUid: str
   delete me.friends[otherUid];
   delete me.incoming[otherUid];
   delete me.outgoing[otherUid];
+  // Une amitié qui cesse efface ses recommandations des deux côtés : elles ne reviennent pas si le lien se refait.
+  me.recos = me.recos.filter(reco => reco.from !== otherUid);
   if (!other) return;
   delete other.friends[meUid];
   delete other.incoming[meUid];
   delete other.outgoing[meUid];
+  other.recos = other.recos.filter(reco => reco.from !== meUid);
 }
 
 const MEDIA_KEY = /^(tv|movie):[1-9]\d{0,9}$/;

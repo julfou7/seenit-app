@@ -18,6 +18,7 @@ import {
   normalizeFriendHistory,
   type FriendCard,
 } from '../src/features/friends/friendsCore.ts';
+import { createMediaNotificationColdStartBuffer } from '../src/features/notifications/mediaNotificationActionColdStart.ts';
 import { buildFriendCardHistory, buildFriendCardItems, friendCardSignature, friendPosterPath } from '../src/features/friends/friendCardBuilder.ts';
 import { describeFriendOnMedia, formatFriendAgo, friendsOnMedia } from '../src/features/friends/friendPresentation.ts';
 import { bothWaiting, friendHistoryRows, friendSameEpisode, friendTogether, recommendableTitles } from '../src/features/friends/friendPage.ts';
@@ -268,6 +269,10 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   assert.equal(buildFriendsOverview(ludo, new Map()).recommendations.length, 1);
   applyFriendRemoval('l', ludo, 'j', julian);
   assert.equal(buildFriendsOverview(ludo, new Map()).recommendations.length, 0, 'un ancien ami ne recommande plus rien');
+  assert.deepEqual(ludo.recos, [], 'retirer l’ami efface ses recommandations : elles ne reviennent pas si vous redevenez amis');
+  assert.match(readFileSync('src/features/friends/friendsBackend.ts', 'utf8'), /return \{ friends: graph\.friends, incoming: graph\.incoming, outgoing: graph\.outgoing, recos: graph\.recos \};/);
+  const coldStart = createMediaNotificationColdStartBuffer(() => undefined);
+  assert.equal(['FRIEND_REQUEST', 'FRIEND_ACCEPTED', 'FRIEND_RECOMMENDATION'].every(type => coldStart.capture({ type })), true, 'un push d’ami ouvert à froid sur Android est rejoué');
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
   assert.match(backend, /title: `\$\{name\} te recommande \$\{reco\.t\}`/);
   assert.match(backend, /title: `\$\{name\} veut être ton ami`/);
