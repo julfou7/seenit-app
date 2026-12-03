@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Show } from '../src/types.ts';
-import { classifyComingBack, comingBackCountdown, comingBackDays, selectComingBack, COMING_BACK_HORIZON_DAYS, COMING_BACK_RETURN_HORIZON_DAYS } from '../src/features/watchlist/comingBack.ts';
+import { classifyComingBack, comingBackDays, selectComingBack, COMING_BACK_HORIZON_DAYS, COMING_BACK_RETURN_HORIZON_DAYS } from '../src/features/watchlist/comingBack.ts';
 
 // Retour terrain du 27/11 (maquette validée) : « un aperçu de À venir sous Continuer à regarder […] une série qui
 // commence et dont j'ai vu la saison précédente, ou alors c'est la 1re : c'est un truc que j'aime et je suis à jour ».
@@ -79,13 +79,15 @@ test('SEENIT-UX-024 horizon de 45 jours, jamais le jour de la sortie ni film, ar
   assert.deepEqual(selectComingBack(shows, today).map(item => item.days), [1, 2, 3, 5, 7, 9, 12, 20]);
 });
 
-test('SEENIT-UX-024 compte à rebours : « J-N » et sa semaine sous sept jours, sinon la date', () => {
+test('SEENIT-UX-024 compte à rebours : « J-N » et la cloche de la carte À venir, en jours calendaires', () => {
   assert.equal(comingBackDays('2026-11-29', today), 3);
   assert.equal(comingBackDays('2026-03-30', '2026-03-28'), 2, 'le passage à l’heure d’été ne décale pas le compte');
-  const near = comingBackCountdown('2026-11-29', 3);
-  assert.deepEqual([near.near, near.headline, near.detail, near.elapsed], [true, 'J-3', 'dim. 29 nov.', 4]);
-  const later = comingBackCountdown('2026-12-21', 25);
-  assert.deepEqual([later.near, later.headline, later.detail], [false, '21 déc.', 'lundi · J-25']);
+  // Retour terrain du 03/12 : la carte est celle de l'onglet À venir, avec l'épisode qui revient (pas le prochain calculé).
+  const card = readFileSync(new URL('../src/components/cards/ComingBackRail.tsx', import.meta.url), 'utf8');
+  assert.match(card, /<UpcomingShowCard show=\{item\.show\} episode=\{item\.episode\} layout=\{list \? 'list' : 'rail'\}/);
+  const upcoming = readFileSync(new URL('../src/components/cards/UpcomingShowCard.tsx', import.meta.url), 'utf8');
+  assert.match(upcoming, /const ep = episode \?\? /, 'l’épisode imposé passe avant le prochain épisode calculé');
+  assert.match(upcoming, /context=\{\{ kind: 'upcoming', days: diffDays, reminder: displayedReminder/, '« J-N » et la cloche de l’épisode');
 });
 
 test('SEENIT-UX-024 l’accueil place « Ça revient » entre Continuer à regarder et Nouveautés ; « Tout À venir » ouvre l’onglet', () => {
@@ -97,7 +99,8 @@ test('SEENIT-UX-024 l’accueil place « Ça revient » entre Continuer à regar
   const view = readFileSync(new URL('../src/screens/WatchListView.tsx', import.meta.url), 'utf8');
   assert.match(view, /onUpcoming=\{\(\) => scrollToSection\(upcomingRef, 'upcoming'\)\}/);
   const card = readFileSync(new URL('../src/components/cards/ComingBackRail.tsx', import.meta.url), 'utf8');
-  assert.match(card, /<EpisodeReminderBell show=\{show\} episode=\{episode\} subject=\{show\.title\} \/>/, 'la cloche de l’épisode, comme sur la fiche');
+  assert.match(card, /<HomeLayoutSwitch label="Ça revient" list=\{list\} onChange=\{setList\} \/>/, 'même bascule carrousel / liste que les autres sections');
+  assert.match(card, /label="Tout À venir"/);
   assert.match(card, /if \(!items\.length\) return null;/, 'section masquée quand elle est vide');
 });
 
@@ -138,5 +141,5 @@ test('SEENIT-UX-025 retour ou finale d’une saison commencée : le nombre d’�
   assert.equal(classifyComingBack(series({ ...singapura, nextEpisodeToAir: next(1, 5, 3) }), today), null, 'un épisode du milieu de saison n’entre pas');
 
   const card = readFileSync(new URL('../src/components/cards/ComingBackRail.tsx', import.meta.url), 'utf8');
-  assert.match(card, /kind !== 'premiere' && !behind && <SeenItRing/, 'pas d’anneau Vu quand il reste des épisodes à voir');
+  assert.match(card, /data-behind=\{item\.behind \|\| undefined\}/, 'la carte garde le nombre d’épisodes à rattraper');
 });
