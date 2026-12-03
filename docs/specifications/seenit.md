@@ -2330,7 +2330,10 @@ Le détail opérationnel des triggers, classes et jobs est maintenu dans `docs/p
   En CI, une étape rouge publie sa cause exacte en annotation `::error` (lignes `❌`, `not ok`, `ERR_…`,
   `error TS…`), lisible sans log par `GET …/check-runs/<job_id>/annotations`. Une erreur levée par
   l'orchestrateur lui-même (preuve d'arbre invalide, option inconnue) est annotée aussi, une seule
-  fois (#841) ; la procédure de lecture est AGENTS §0.3b.
+  fois (#841) ; la procédure de lecture est AGENTS §0.3b. Les tests unitaires s'exécutent avec une
+  concurrence explicite de 4 fichiers : sur le runner à 2 vCPU d'un dépôt privé, la valeur par défaut de
+  Node (cœurs − 1) n'en lançait qu'un à la fois. La release APK restaure le même cache exact en lecture
+  seule (installation seulement s'il manque) et utilise le JDK 21 de l'image du runner quand il existe.
 - **SEENIT-QUALITY-009** — Un correctif ciblé dont l'issue, la cause racine et le périmètre sont déjà
   établis suit une intervention bornée : l'agent lit la carte fonctionnelle et les sections canoniques
   directement concernées, conserve l'accès aux index complets sans reconstruire l'historique global,

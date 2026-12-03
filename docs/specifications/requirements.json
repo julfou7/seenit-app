@@ -3525,6 +3525,10 @@
         {
           "file": "tests/validatedTreeProof.test.ts",
           "contains": "SEENIT-QUALITY-008 la clé du cache node_modules ignore seulement la version de l’application"
+        },
+        {
+          "file": "tests/ciValidationPerformance.test.ts",
+          "contains": "SEENIT-QUALITY-008 les tests unitaires occupent les deux cœurs d’un runner privé et la release réutilise le cache exact"
         }
       ]
     },

@@ -282,7 +282,22 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Resolve Node Cache Identity
+        id: runtime
+        run: |
+          # Même clé que la validation : la release réutilise le node_modules sauvegardé par le push de main.
+          echo "node_version=$(node -p 'process.versions.node.split(".")[0] + "-abi" + process.versions.modules')" >> "$GITHUB_OUTPUT"
+          echo "deps_hash=$(node scripts/dependency-cache-key.cjs)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Exact node_modules Cache
+        id: node_modules_cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules
+          key: seenit-node-modules-${{ runner.os }}-${{ runner.arch }}-node-${{ steps.runtime.outputs.node_version }}-${{ steps.runtime.outputs.deps_hash }}
+
       - name: Install Dependencies
+        if: steps.node_modules_cache.outputs.cache-hit != 'true'
         run: npm ci
 
       - name: Materialize SeenIt Release Keystore
@@ -351,7 +366,19 @@ jobs:
       - name: Build Web Assets
         run: npm run build
 
+      - name: Use Preinstalled JDK 21
+        id: preinstalled_jdk
+        run: |
+          # Le JDK 21 de l'image du runner évite ~10 s de téléchargement ; sinon setup-java prend le relais.
+          if [ -x "${JAVA_HOME_21_X64:-}/bin/java" ]; then
+            echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+            echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            "$JAVA_HOME_21_X64/bin/java" -version
+          fi
+
       - name: Set up JDK 21
+        if: steps.preinstalled_jdk.outputs.found != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: 'zulu'
