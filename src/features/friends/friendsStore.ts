@@ -4,7 +4,7 @@ import { authenticatedFetch } from '../../lib/apiAuth';
 import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation';
 import { appLogger } from '../../store/logStore';
 import type { Show } from '../../types';
-import { buildFriendCardItems, friendCardSignature } from './friendCardBuilder.ts';
+import { buildFriendCardHistory, buildFriendCardItems, friendCardSignature, friendPosterPath } from './friendCardBuilder.ts';
 import type { FriendsOverview } from './friendsCore.ts';
 
 /**
@@ -48,6 +48,8 @@ interface FriendsState {
   publishCard: (shows: readonly Show[], options?: { force?: boolean; sharing?: boolean }) => Promise<boolean>;
   openFriend: (uid: string | null) => void;
   setListOpen: (open: boolean) => void;
+  /** Recommande un titre à un ami : il le reçoit dans ses notifications, avec un push. */
+  recommend: (friendUid: string, media: { mediaType: 'tv' | 'movie'; tmdbId: number; title: string; posterPath?: string | null }) => Promise<{ ok: boolean; message: string }>;
 }
 
 /** Rafraîchissement en cours, lié à son compte : celui d'un autre compte ne dédoublonne jamais le nouveau (revue #1128). */
@@ -166,11 +168,12 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
       // Partage coupé : aucune publication automatique, seul le réglage explicite écrit la carte vide.
       if (!explicit && !sharing) return true;
       const items = sharing ? buildFriendCardItems(shows) : [];
-      const signature = friendCardSignature(items, sharing);
+      const history = sharing ? buildFriendCardHistory(shows) : [];
+      const signature = friendCardSignature(items, sharing, history);
       if (!force && readUserScopedJson<string | null>(uid, PUBLISHED_FIELD, null) === signature) return true;
       try {
         // Une publication automatique n'envoie pas `sharing` : le serveur applique le réglage confirmé en base.
-        const payload = explicit ? { sharing, items } : { items };
+        const payload = explicit ? { sharing, items, history } : { items, history };
         const { ok, body } = await callFriends('/api/friends/card', { method: 'PUT', body: JSON.stringify(payload) });
         if (!ok || get().uid !== uid) return false;
         writeUserScopedJson(uid, PUBLISHED_FIELD, signature);
@@ -191,6 +194,18 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
       // Une fiche d'ami montre une activité récente : la vue en cache (jusqu'à 20 min) est relue si elle a plus
       // de 30 s, sinon un ami tout juste accepté reste affiché sans activité (retour v1.4.362).
       if (uid) void get().refresh({ maxAgeMs: FRIENDS_OPEN_MAX_AGE_MS });
+    },
+    recommend: async (friendUid, media) => {
+      const uid = get().uid;
+      if (!uid || auth.currentUser?.uid !== uid) return { ok: false, message: 'Reconnecte-toi pour recommander.' };
+      try {
+        const { ok, body } = await callFriends('/api/friends/recommend', { method: 'POST', body: JSON.stringify({
+          uid: friendUid, k: `${media.mediaType}:${media.tmdbId}`, t: media.title, ...(friendPosterPath(media.posterPath) ? { p: friendPosterPath(media.posterPath) } : {}),
+        }) });
+        return ok ? { ok: true, message: '' } : { ok: false, message: typeof body.error === 'string' ? body.error : 'Recommandation impossible pour le moment.' };
+      } catch {
+        return { ok: false, message: 'Pas de connexion. Réessaie dans un instant.' };
+      }
     },
     setListOpen: open => {
       set({ listOpen: open });

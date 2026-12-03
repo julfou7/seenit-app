@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.364**
+Version applicative : **1.4.365**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -223,8 +223,10 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   supprime le lien des deux côtés. Une demande seule ne donne accès à rien. Au plus 50 amis et 50 demandes en
   attente. Le prénom affiché vient du compte Google, jamais de l'adresse e-mail.
   Chaque utilisateur publie une **carte d'activité** unique (`friendCards/{uid}`) : au plus 300 titres, les plus
-  récents, avec titre, affiche TMDB, statut, dernier épisode vu, nombre d'épisodes vus et diffusés, note et date
-  de dernière activité. Jamais de téléchargement, Plex, appareil ni historique détaillé. Le graphe d'amitié
+  récents, avec titre, affiche et image de fond TMDB (chemin court, même si la bibliothèque garde l'URL complète),
+  statut, dernier épisode vu, nombre d'épisodes vus et diffusés, note et date de dernière activité, plus ses 40
+  derniers visionnages à heure réelle (série, saison, épisode ou film, jamais un horaire deviné ni un titre
+  d'épisode). Jamais de téléchargement, Plex ni appareil. Le graphe d'amitié
   (`friendGraph/{uid}`, `friendCodes/{code}`) et les cartes sont des collections serveur : les règles Firestore
   restent fermées au client et tout passe par `/api/friends` authentifié, qui ne renvoie que les cartes des amis
   réciproques qui partagent leur activité. Coût : une lecture du graphe plus une par ami et par rafraîchissement,
@@ -240,9 +242,19 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   publication automatique d'un autre appareil applique le réglage enregistré côté serveur). Les amis apparaissent sans prendre de place : avatar sur la
   barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté, bouton Amis dans l'en-tête d'À voir dès
   qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, note,
-  « En parler » qui partage un message sans spoiler), pastille dans la liste des épisodes, et feuille d'activité
-  d'un ami (en ce moment, récemment, adoré mais pas encore vu par moi). Seul le code d'épisode est montré,
-  jamais le titre d'un épisode qu'un ami a vu.
+  « En parler » qui partage un message sans spoiler, « Recommander à » pour un ami qui n'a pas le titre), pastille
+  dans la liste des épisodes, et page d'un ami en plein écran (retour du 03/12), faite des composants existants :
+  « En même temps » (mes cartes Reprendre des séries que nous regardons tous les deux, l'ami posé sur la barre,
+  qui est devant et de combien), « Vous avez vu le même épisode », « Son historique » (lignes et frise de
+  l'Historique, où j'en suis à chaque ligne), « Il regarde, pas toi » (affiches d'Explorer avec Ajouter), « Vous
+  attendez tous les deux » (carte d'À venir) et « À recommander » (mes titres vus qu'il n'a pas). Les codes
+  d'épisode s'écrivent `S04 | E06`. Le titre d'un épisode n'est montré que si je l'ai vu. Aucun point « en
+  ligne » : SeenIt ne sait pas si un ami a l'appli ouverte à l'instant.
+  Recommander un titre range une recommandation dans le graphe de l'ami (30 au plus, une seule par titre et par
+  ami, effacée si l'amitié cesse, lue avec ses amis sans lecture en plus) et lui envoie un push « <prénom> te
+  recommande … ». Une demande d'ami et son acceptation envoient aussi un push. Recommandations et demandes reçues
+  rejoignent la page Notifications ; toucher une recommandation ouvre son titre, une demande ouvre la liste des
+  amis.
 
 ## 4. Identité des médias
 

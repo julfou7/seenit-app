@@ -8,7 +8,7 @@ import { tmdb } from '../features/shows/tmdb';
 import { formatNoticeTime, isValidNoticeTime } from '../features/notifications/notificationNoticeTime';
 
 /** `episode` : épisode visé (rappel de sortie, notification reçue) ; son image remplace celle de la série. */
-export interface Notice { id: string; title: string; detail: string; show?: Show; newsId?: string; update?: boolean; episode?: { season: number; episode: number }; receivedAt?: number; firstSeenAt?: number }
+export interface Notice { id: string; title: string; detail: string; show?: Show; /** Notification d'un ami : son image et son ouverture propres (titre hors de ma liste, demande d'ami). */ image?: string | null; onOpen?: () => void; newsId?: string; update?: boolean; episode?: { season: number; episode: number }; receivedAt?: number; firstSeenAt?: number }
 
 const stillKey = (tmdbId: number, season: number, episode: number) => `${tmdbId}:${season}x${episode}`;
 
@@ -64,7 +64,7 @@ export function HomeNotificationsPage({ notices, unreadCount, loading, isRead, o
   const stills = useEpisodeStills(notices);
   const noticeImage = (notice: Notice) => {
     const still = notice.episode && notice.show ? stills[stillKey(Number(notice.show.tmdbId), notice.episode.season, notice.episode.episode)] : undefined;
-    return still || notice.show?.backdropPath || notice.show?.posterPath || null;
+    return still || notice.show?.backdropPath || notice.show?.posterPath || notice.image || null;
   };
   const unreadLabel = !notices.length ? '' : unreadCount ? `${unreadCount} non lue${unreadCount > 1 ? 's' : ''}` : 'Tout est lu';
   return <SettingsSubscreen title="Notifications" onClose={onClose}>

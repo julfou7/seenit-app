@@ -5,6 +5,7 @@ import {
   FRIEND_CARD_ITEM_LIMIT,
   FriendError,
   applyFriendAccept,
+  applyFriendRecommendation,
   applyFriendRemoval,
   applyFriendRequest,
   buildFriendsOverview,
@@ -14,10 +15,13 @@ import {
   generateFriendCode,
   normalizeFriendCardItems,
   normalizeFriendCode,
+  normalizeFriendHistory,
   type FriendCard,
 } from '../src/features/friends/friendsCore.ts';
-import { buildFriendCardItems, friendCardSignature } from '../src/features/friends/friendCardBuilder.ts';
+import { createMediaNotificationColdStartBuffer } from '../src/features/notifications/mediaNotificationActionColdStart.ts';
+import { buildFriendCardHistory, buildFriendCardItems, friendCardSignature, friendPosterPath } from '../src/features/friends/friendCardBuilder.ts';
 import { describeFriendOnMedia, formatFriendAgo, friendsOnMedia } from '../src/features/friends/friendPresentation.ts';
+import { bothWaiting, friendHistoryRows, friendSameEpisode, friendTogether, recommendableTitles } from '../src/features/friends/friendPage.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.UTC(2026, 11, 2, 18, 0);
@@ -115,6 +119,10 @@ test('SEENIT-SOCIAL-001 la carte d’activité vient de la bibliothèque sans d�
   ].sort((a, b) => b.at - a.at));
   assert.equal(friendCardSignature(items, true), friendCardSignature(buildFriendCardItems([show({ seenEpisodes: ['1x1', '1x2', '2x1', '0x1', 'bad'], totalAiredEpisodes: 20, userRating: 9, episodeRecords: { '2x1': { watchedAt: NOW - 3_600_000 } } }), show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', posterPath: 'https://evil/x.jpg', updatedAt: NOW - 50_000 })]), true));
   assert.notEqual(friendCardSignature(items, true), friendCardSignature(items, false));
+  // Retour du 03/12 : l'affiche enregistrée en URL TMDB complète était jetée, l'ami voyait des cases vides.
+  assert.equal(friendPosterPath('https://image.tmdb.org/t/p/w500/abc.jpg'), '/abc.jpg');
+  assert.equal(buildFriendCardItems([show({ posterPath: 'https://image.tmdb.org/t/p/original/xyz_1.jpg' })])[0].p, '/xyz_1.jpg');
+  assert.equal(friendPosterPath('https://evil/t/p/w500/abc.jpg'), undefined);
 });
 
 test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans titre d’épisode', () => {
@@ -126,11 +134,13 @@ test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans
   const mine = show({ seenEpisodes: Array.from({ length: 15 }, (_, index) => index < 10 ? `1x${index + 1}` : `2x${index - 9}`) });
   assert.deepEqual(describeFriendOnMedia(series, mine, NOW), { title: 'Ludo est 3 épisodes devant toi', detail: 'Vu il y a 2 h · il met ★ 9', talk: 'En parler' });
   assert.equal(describeFriendOnMedia(series, show({ seenEpisodes: Array.from({ length: 18 }, (_, index) => `1x${index + 1}`) }), NOW).title, 'Ludo en est au même épisode');
-  assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S2 É8');
+  assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S02 | E08');
   const [movie] = friendsOnMedia([friend], 'movie', '9');
   assert.deepEqual(describeFriendOnMedia(movie, null, NOW), { title: 'Ludo l’a vu', detail: 'Vu hier · ★ 8', talk: 'En parler' });
   assert.deepEqual(friendsOnMedia([friend], 'movie', 100), [], 'une série et un film de même identifiant TMDB ne se confondent pas');
   assert.equal(formatFriendAgo(NOW - 9 * 24 * 3_600_000, NOW), 'le 23 nov.');
+  // Retour du 03/12 : pas de point vert « en ligne » tant que SeenIt ne sait pas qu'un ami a l'appli ouverte.
+  assert.doesNotMatch(readFileSync('src/components/friends/FriendBits.tsx', 'utf8'), /bg-emerald-400|isFriendRecentlyActive/);
 });
 
 test('SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestore client ouverte', () => {
@@ -152,9 +162,9 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
   assert.match(store, /if \(!uid \|\| get\(\)\.uid !== uid\) return;/, 'accept vérifie le compte de la requête');
   assert.match(store, /if \(get\(\)\.uid !== uid\) return \{ ok: false, message: '' \};/, 'mutate ignore la réponse si le compte a changé');
   assert.match(store, /if \(published && current && get\(\)\.uid === uid\) accept\(\{ \.\.\.current, sharing \}, uid\);/, 'le partage ne change qu’après confirmation serveur');
-  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
-  // Un retrait raté garde la fiche ouverte et le signale.
-  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,260}if \(ok\) \{ if \(useFriendsStore\.getState\(\)\.openFriendUid === friend\.uid\) useFriendsStore\.getState\(\)\.openFriend\(null\); \}\n\s+else useToastStore\.getState\(\)\.showToast\(/);
+  const panels = readFileSync('src/components/friends/FriendPage.tsx', 'utf8');
+  // Un retrait raté garde la page ouverte et le signale.
+  assert.match(panels, /void remove\(friend\.uid\)\.then\(ok => \{[\s\S]{0,260}if \(ok\) \{ if \(useFriendsStore\.getState\(\)\.openFriendUid === friend\.uid\) onClose\(\); \}\n\s+else showToast\(/);
   assert.doesNotMatch(panels, /remove\(friend\.uid\)\.then\(\(\) => closeTopDialog\(\)\)/);
 });
 
@@ -164,7 +174,7 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   assert.match(backend, /explicit \? value\.sharing === true : normalizeFriendGraph\(graphSnapshot\.data\(\)\)\?\.sharing \?\? true/);
   assert.match(backend, /if \(explicit\) transaction\.set\(graphRef\(uid\), \{ sharing \}, \{ merge: true \}\);/);
   const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
-  assert.match(store, /const payload = explicit \? \{ sharing, items \} : \{ items \};/);
+  assert.match(store, /const payload = explicit \? \{ sharing, items, history \} : \{ items, history \};/);
   assert.match(store, /if \(!explicit && !sharing\) return true;/);
   // Une publication ratée est réessayée (délais bornés et retour au premier plan).
   const sync = readFileSync('src/features/friends/useFriendsSync.ts', 'utf8');
@@ -174,7 +184,7 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   // Consentement lu et carte écrite dans une même transaction.
   const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
   assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
-  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items \}\);/);
+  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items, history \}\);/);
   assert.doesNotMatch(publish, /await cardRef\(uid\)\.set|await graphRef\(uid\)\.(get|set)/, 'aucune lecture ni écriture hors transaction');
 });
 
@@ -208,4 +218,83 @@ test('SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord 
   assert.match(open, /^const openFriendMedia = useCallback\(\(tmdbId: number, mediaType: 'tv' \| 'movie'\) => \{\n\s+window\.dispatchEvent\(new CustomEvent\('app-close-modals'\)\);/);
   const profile = readFileSync('src/screens/ProfileScreen.tsx', 'utf8');
   assert.match(profile, /const handleCloseModals = \(\) => setShowSettings\(false\);/, 'les Réglages se ferment sur app-close-modals');
+});
+
+test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, historique sans spoiler, à recommander', () => {
+  const H = 3_600_000;
+  const mineList = [
+    show({ seenEpisodes: ['1x1', '1x2', '1x3'], episodeRecords: { '1x2': { watchedAt: NOW - 30 * H, episodeTitle: 'La relève' } } }),
+    show({ id: 'b', tmdbId: 200, title: 'Silo', status: 'completed', seenEpisodes: ['1x1', '1x2', '1x3', '1x4'], lastWatchedAt: NOW - 50 * H, nextEpisodeToAir: { season_number: 2, episode_number: 1, air_date: '2026-12-12' } as Show['nextEpisodeToAir'] }),
+    show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - 2 * H } } }),
+  ];
+  const mine = new Map(mineList.map(entry => [`${entry.mediaType}:${entry.tmdbId}`, entry]));
+  const items = [
+    { k: 'tv:100', t: 'Les Veilleurs', st: 'watching' as const, at: NOW - H, s: 1, e: 7, n: 7, b: '/back.jpg', p: '/poster.jpg' },
+    { k: 'tv:200', t: 'Silo', st: 'completed' as const, at: NOW - 90 * H, s: 1, e: 4, n: 4 },
+  ];
+  const history = normalizeFriendHistory([
+    { k: 'tv:100', s: 1, e: 7, at: NOW - H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 26 * H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 27 * H }, { k: 'evil', at: 1 },
+  ]);
+  assert.equal(history.length, 2, 'un visionnage en double ou invalide est écarté');
+  assert.deepEqual(friendTogether(items, mine, 'Ludo').map(entry => entry.detail), ['Ludo a 4 ép. d’avance']);
+  assert.deepEqual(friendSameEpisode(history, mine, NOW)?.code, 'S01 | E02');
+  const rows = friendHistoryRows(history, items, mine);
+  assert.deepEqual(rows.map(row => [row.code, row.note]), [['S01 | E07', 'Toi : S01 | E03 · titre masqué'], ['S01 | E02', 'La relève · tu l’as vu aussi']]);
+  assert.deepEqual(rows[0].images, ['/back.jpg', '/poster.jpg']);
+  assert.deepEqual(recommendableTitles(mineList, items).map(entry => entry.title), ['Le Dernier Phare'], 'ce qu’il a déjà n’est pas proposé');
+  assert.deepEqual(bothWaiting(mineList, items, '2026-12-02').map(entry => entry.title), ['Silo']);
+  // Son historique vient de mes heures réelles, jamais d'un horaire deviné.
+  assert.deepEqual(buildFriendCardHistory(mineList), [{ k: 'movie:9', at: NOW - 2 * H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 30 * H }]);
+  const guessed = [
+    show({ seenEpisodes: ['1x1', '1x2'], episodeRecords: { '1x1': { watchedAt: NOW - 3 * H, watchedTimeKnown: false }, '1x2': { watchedAt: '2026-12-01' as unknown as number } } }),
+    show({ id: 'm2', tmdbId: 10, mediaType: 'movie', seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - H, watchedTimeKnown: false } } }),
+  ];
+  assert.deepEqual(buildFriendCardHistory(guessed), [], 'import Plex ou date sans heure : pas d’heure réelle, pas d’entrée');
+  // « Recommander à » écarte tous les amis qui ont déjà le titre, même au-delà des 4 affichés.
+  const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
+  assert.match(bits, /const entries = onMedia\.slice\(0, 4\);/);
+  assert.match(bits, /filter\(friend => !onMedia\.some\(entry => entry\.friend\.uid === friend\.uid\)\)/);
+});
+
+test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon, annoncé par un push', () => {
+  const julian = emptyFriendGraph('Julian', 'AAAAAAAA');
+  const ludo = emptyFriendGraph('Ludo', 'BBBBBBBB');
+  assert.throws(() => applyFriendRecommendation('j', 'Julian', ludo, { k: 'tv:1', t: 'Severance' }, NOW), (error: unknown) => error instanceof FriendError && error.code === 'not_found');
+  applyFriendRequest('j', julian, 'l', ludo, NOW);
+  applyFriendAccept('l', ludo, 'j', julian, NOW);
+  applyFriendRecommendation('j', 'Julian', ludo, { k: 'tv:1', t: 'Severance', p: '/s.jpg' }, NOW);
+  applyFriendRecommendation('j', 'Julian', ludo, { k: 'tv:1', t: 'Severance' }, NOW + 1);
+  assert.throws(() => applyFriendRecommendation('j', 'Julian', ludo, { k: 'evil', t: 'x' }, NOW), (error: unknown) => error instanceof FriendError && error.code === 'invalid');
+  assert.deepEqual(ludo.recos, [{ from: 'j', name: 'Julian', k: 'tv:1', t: 'Severance', at: NOW + 1 }]);
+  assert.equal(buildFriendsOverview(ludo, new Map()).recommendations.length, 1);
+  applyFriendRemoval('l', ludo, 'j', julian);
+  assert.equal(buildFriendsOverview(ludo, new Map()).recommendations.length, 0, 'un ancien ami ne recommande plus rien');
+  assert.deepEqual(ludo.recos, [], 'retirer l’ami efface ses recommandations : elles ne reviennent pas si vous redevenez amis');
+  assert.match(readFileSync('src/features/friends/friendsBackend.ts', 'utf8'), /return \{ friends: graph\.friends, incoming: graph\.incoming, outgoing: graph\.outgoing, recos: graph\.recos \};/);
+  const coldStart = createMediaNotificationColdStartBuffer(() => undefined);
+  assert.equal(['FRIEND_REQUEST', 'FRIEND_ACCEPTED', 'FRIEND_RECOMMENDATION'].every(type => coldStart.capture({ type })), true, 'un push d’ami ouvert à froid sur Android est rejoué');
+  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
+  assert.match(backend, /title: `\$\{name\} te recommande \$\{reco\.t\}`/);
+  assert.equal(backend.match(/\n  notifySafely\(/g), null, 'le push est attendu avant la réponse (Cloud Run gèle le travail détaché)');
+  assert.equal(backend.match(/await notifySafely\(/g)?.length, 3);
+  assert.match(backend, /title: `\$\{name\} veut être ton ami`/);
+  assert.match(backend, /type: 'FRIEND_RECOMMENDATION', tmdbId, mediaType/);
+  const server = readFileSync('server.ts', 'utf8');
+  assert.match(server, /app\.post\('\/api\/friends\/recommend', requireAuth, rateLimit\('friends-recommend', 20, 60_000\)/);
+  assert.match(server, /requestFriend\(uid, name, req\.body\?\.code, notifyFriend\)/);
+  assert.match(server, /sendPushToUserDevices\(uid, notification, data, \{ platform: 'android' \}\),\n\s+sendPushToUserDevices\(uid, null, \{ \.\.\.data, title: notification\.title, body: notification\.body \}, \{ platform: 'web' \}\),/, 'push d’ami : un seul affichage sur le Web');
+  const notifications = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
+  assert.match(notifications, /detail: `\$\{reco\.name\} te le recommande`/);
+  assert.match(notifications, /detail: 'Veut être ton ami'/);
+  assert.match(readFileSync('src/features/downloads/downloadFailureNotificationClient.ts', 'utf8'), /if \(\/\^FRIEND_\/\.test\(data\?\.type \?\? ''\)\) \{ window\.dispatchEvent\(new CustomEvent\(FRIEND_PUSH_EVENT\)\); return; \}/, 'PWA au premier plan : un push d’ami relit les amis');
+  assert.match(readFileSync('src/features/friends/useFriendsSync.ts', 'utf8'), /window\.addEventListener\(FRIEND_PUSH_EVENT, onFriendPush\);/);
+  assert.match(notifications, /const mediaReceived = received\.filter\(item => !isFriendPush\(item\)\);\n\s+const receivedFor = \(show: Show\) => mediaReceived\.filter\(/, 'un push d’ami ne masque pas un rappel de sortie');
+  assert.match(notifications, /for \(const item of mediaReceived\) \{/);
+  assert.match(notifications, /if \(friendsEnabled && lastFriendPushAt > friendsLoadedAt\) void useFriendsStore\.getState\(\)\.refresh\(\{ force: true \}\);/, 'un push d’ami reçu relit les amis');
+  // PWA : le clic sur un push d'ami garde son type, appli ouverte comme fermée.
+  const sw = readFileSync('public/firebase-messaging-sw.js', 'utf8');
+  assert.match(sw, /const messageType = data\.type \|\| 'NAVIGATE_SHOW';/);
+  assert.equal(sw.match(/type: messageType,/g)?.length, 2);
+  assert.match(sw, /\/\?friendNotif=\$\{friendType\}/);
+  assert.match(readFileSync('src/App.tsx', 'utf8'), /const friendNotif = urlParams\.get\('friendNotif'\);/);
 });

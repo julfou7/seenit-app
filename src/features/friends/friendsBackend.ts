@@ -3,6 +3,7 @@ import { adminDb } from '../../lib/firebase-admin';
 import {
   FriendError,
   applyFriendAccept,
+  applyFriendRecommendation,
   applyFriendRemoval,
   applyFriendRequest,
   buildFriendsOverview,
@@ -12,10 +13,23 @@ import {
   normalizeFriendCardItems,
   normalizeFriendCode,
   normalizeFriendGraph,
+  normalizeFriendHistory,
   type FriendCard,
   type FriendGraph,
   type FriendsOverview,
 } from './friendsCore.ts';
+
+/** Push envoyé à un ami (demande, acceptation, recommandation) ; best effort, jamais bloquant. */
+export type FriendNotifier = (uid: string, notification: { title: string; body: string }, data: Record<string, string>) => Promise<unknown>;
+
+/**
+ * Attendu avant la réponse HTTP : Cloud Run (cpu-throttling, minScale 0) peut geler un envoi détaché après la réponse
+ * (revue #1133). Un échec reste absorbé : l'action de l'ami est déjà enregistrée.
+ */
+async function notifySafely(notify: FriendNotifier | undefined, uid: string, notification: { title: string; body: string }, data: Record<string, string>): Promise<void> {
+  if (!notify) return;
+  await Promise.resolve().then(() => notify(uid, notification, data)).catch(() => undefined);
+}
 
 // Collections serveur : les règles Firestore par défaut interdisent tout accès client (SEENIT-SOCIAL-001).
 const graphRef = (uid: string) => adminDb.collection('friendGraph').doc(uid);
@@ -62,8 +76,8 @@ export async function getFriendsOverview(uid: string, name: string): Promise<Fri
   return overviewFor(await ensureGraph(uid, name));
 }
 
-export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing'> {
-  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing };
+export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing' | 'recos'> {
+  return { friends: graph.friends, incoming: graph.incoming, outgoing: graph.outgoing, recos: graph.recos };
 }
 
 /** Lit et réécrit les deux graphes dans une même transaction, pour qu'un lien ne soit jamais à moitié créé. */
@@ -81,7 +95,7 @@ async function mutatePair(meUid: string, otherUid: string, mutate: (me: FriendGr
   });
 }
 
-export async function requestFriend(uid: string, name: string, rawCode: unknown): Promise<{ overview: FriendsOverview; becameFriends: boolean }> {
+export async function requestFriend(uid: string, name: string, rawCode: unknown, notify?: FriendNotifier): Promise<{ overview: FriendsOverview; becameFriends: boolean }> {
   const code = normalizeFriendCode(rawCode);
   if (!code) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
   await ensureGraph(uid, name);
@@ -92,10 +106,13 @@ export async function requestFriend(uid: string, name: string, rawCode: unknown)
     if (!target) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
     becameFriends = applyFriendRequest(uid, me, targetUid, target, Date.now());
   });
+  await notifySafely(notify, targetUid, becameFriends
+    ? { title: `${name} et toi êtes amis`, body: 'Vous voyez maintenant où vous en êtes, sans spoiler.' }
+    : { title: `${name} veut être ton ami`, body: 'Accepte sa demande pour voir où vous en êtes.' }, { type: becameFriends ? 'FRIEND_ACCEPTED' : 'FRIEND_REQUEST' });
   return { overview: await overviewFor(graph), becameFriends };
 }
 
-export async function acceptFriend(uid: string, requesterUid: unknown): Promise<FriendsOverview> {
+export async function acceptFriend(uid: string, requesterUid: unknown, notify?: FriendNotifier): Promise<FriendsOverview> {
   if (typeof requesterUid !== 'string' || !requesterUid) throw new FriendError('invalid', 'Demande invalide.');
   const graph = await mutatePair(uid, requesterUid, (me, requester) => {
     if (!requester) {
@@ -104,6 +121,7 @@ export async function acceptFriend(uid: string, requesterUid: unknown): Promise<
     }
     applyFriendAccept(uid, me, requesterUid, requester, Date.now());
   });
+  await notifySafely(notify, requesterUid, { title: `${graph.name} a accepté ta demande`, body: 'Vous voyez maintenant où vous en êtes, sans spoiler.' }, { type: 'FRIEND_ACCEPTED' });
   return overviewFor(graph);
 }
 
@@ -127,10 +145,32 @@ export async function publishFriendCard(uid: string, name: string, body: unknown
     const graphSnapshot = await transaction.get(graphRef(uid));
     const sharing = explicit ? value.sharing === true : normalizeFriendGraph(graphSnapshot.data())?.sharing ?? true;
     const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
-    transaction.set(cardRef(uid), { name, sharing, updatedAt: Date.now(), items });
+    const history = sharing ? normalizeFriendHistory(value.history) : [];
+    transaction.set(cardRef(uid), { name, sharing, updatedAt: Date.now(), items, history });
     if (explicit) transaction.set(graphRef(uid), { sharing }, { merge: true });
     return { sharing, count: items.length };
   });
+}
+
+/**
+ * Recommande un titre à un ami : rangé dans son graphe (lu avec ses amis, sans lecture en plus) puis annoncé par un
+ * push « Julian te recommande … ». Une seule écriture, dans une transaction qui vérifie l'amitié.
+ */
+export async function recommendToFriend(uid: string, name: string, body: unknown, notify?: FriendNotifier): Promise<{ ok: true }> {
+  const value = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const friendUid = value.uid;
+  if (typeof friendUid !== 'string' || !friendUid || friendUid === uid) throw new FriendError('invalid', 'Ami invalide.');
+  const reco = await adminDb.runTransaction(async transaction => {
+    const target = normalizeFriendGraph((await transaction.get(graphRef(friendUid))).data());
+    if (!target) throw new FriendError('not_found', 'Vous n’êtes plus amis.');
+    const created = applyFriendRecommendation(uid, name, target, value, Date.now());
+    transaction.update(graphRef(friendUid), { recos: target.recos });
+    return created;
+  });
+  const [mediaType, tmdbId] = reco.k.split(':');
+  await notifySafely(notify, friendUid, { title: `${name} te recommande ${reco.t}`, body: mediaType === 'movie' ? 'Un film à voir, d’après ton ami.' : 'Une série à voir, d’après ton ami.' },
+    { type: 'FRIEND_RECOMMENDATION', tmdbId, mediaType });
+  return { ok: true };
 }
 
 export { FriendError };

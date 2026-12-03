@@ -26,7 +26,9 @@ export interface HistoryRowMenu {
 export function HistoryEntryRow({ title, episodeTitle, code, date, clock, today, timestamp, images, label, onOpen, menu: actions }: {
   title: string; episodeTitle?: string; code?: string; date: string; clock: string; today: boolean;
   timestamp: number; images: Array<string | null | undefined>; label: string;
-  onOpen: () => void; menu: HistoryRowMenu;
+  onOpen: () => void;
+  /** Sans menu (historique d'un ami) : ni appui long ni pastille Vu, seulement l'heure. */
+  menu?: HistoryRowMenu;
 }) {
   const [menu, setMenu] = useState(false);
   const [view, setView] = useState<'actions' | 'date'>('actions');
@@ -49,7 +51,7 @@ export function HistoryEntryRow({ title, episodeTitle, code, date, clock, today,
   const cancel = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; origin.current = null; };
   useEffect(() => cancel, []);
   // Menu ancré sous la ligne (au-dessus si la place manque) : la ligne reste visible, encadrée d'or.
-  const openMenu = () => { setAnchor(null); setView('actions'); setMenu(true); };
+  const openMenu = () => { if (!actions) return; setAnchor(null); setView('actions'); setMenu(true); };
   // Mesuré une fois affiché (DialogLayer monte son contenu après coup) puis borné à l'écran visible ;
   // re-mesuré quand on passe des actions à l'éditeur de date, de hauteur différente.
   const place = useCallback((node: HTMLDivElement) => {
@@ -60,7 +62,7 @@ export function HistoryEntryRow({ title, episodeTitle, code, date, clock, today,
   const attachMenu = useCallback((node: HTMLDivElement | null) => { menuRef.current = node; if (node) place(node); }, [place]);
   useLayoutEffect(() => { if (menu && menuRef.current) place(menuRef.current); }, [view]);
   const run = async (action: () => void | Promise<void>) => { if (pending) return; setPending(true); try { setMenu(false); await action(); } finally { setPending(false); } };
-  const openDate = () => { setDraftDate(historyDateInputValue(actions.watchedAt)); setDraftTime(historyTimeInputValue(actions.watchedAt, actions.timeKnown)); setView('date'); };
+  const openDate = () => { if (!actions) return; setDraftDate(historyDateInputValue(actions.watchedAt)); setDraftTime(historyTimeInputValue(actions.watchedAt, actions.timeKnown)); setView('date'); };
   const todayKey = historyLocalDayKey(Date.now());
   const days = [0, 1, 2].map(offset => ({ offset, key: localDayKey(offset), label: ['Aujourd’hui', 'Hier', 'Avant-hier'][offset] }));
   const otherDay = Boolean(draftDate) && !days.some(day => day.key === draftDate);
@@ -77,15 +79,15 @@ export function HistoryEntryRow({ title, episodeTitle, code, date, clock, today,
       }} onPointerMove={event => {
         if (origin.current && Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 8) { moved.current = true; cancel(); }
       }} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
-      onContextMenu={event => { event.preventDefault(); cancel(); openMenu(); }}
+      onContextMenu={event => { if (!actions) return; event.preventDefault(); cancel(); openMenu(); }}
       onKeyDown={event => { if (event.key === 'ContextMenu' || event.shiftKey && event.key === 'F10') { event.preventDefault(); openMenu(); } }} />
       <div className="history-entry__image" aria-hidden="true"><span>{title.split(/\s+/).slice(0, 2).map(word => word[0]).join('')}</span>
         {candidates[imageIndex] && <img src={imageUrl(candidates[imageIndex], 'w300')!} alt="" loading="lazy" crossOrigin={seriesCardPosterCrossOrigin(imageUrl(candidates[imageIndex], 'w300'), Capacitor.isNativePlatform())} onLoad={event => { try { const canvas = document.createElement('canvas'); canvas.width = 8; canvas.height = 8; const context = canvas.getContext('2d', { willReadFrequently: true }); if (context) { context.drawImage(event.currentTarget, 0, 0, 8, 8); const value = dominantPosterHue(context.getImageData(0, 0, 8, 8).data); rememberPosterHue(candidates[imageIndex], value); setHue(value); } } catch { /* Le poster sans CORS garde la teinte de secours. */ } }} onError={() => setImageIndex(index => index + 1)} />}
       </div>
       <div className="history-entry__text"><h3>{title}</h3>{(code || !today) && <div>{code && <strong>{code}</strong>}{!today && <>{code && <span> · </span>}<time dateTime={new Date(timestamp).toISOString()}>{date}</time></>}</div>}{episodeTitle && <p>{episodeTitle}</p>}</div>
-      <div className="history-entry__action-column"><SeenItCheckButton isWatched title={`Vu ${date} à ${clock} · actions de ${title}`} onClick={openMenu} /><time dateTime={new Date(timestamp).toISOString()}>{clock}</time></div>
+      {!actions ? <div className="history-entry__action-column"><time dateTime={new Date(timestamp).toISOString()}>{clock}</time></div> : <div className="history-entry__action-column"><SeenItCheckButton isWatched title={`Vu ${date} à ${clock} · actions de ${title}`} onClick={openMenu} /><time dateTime={new Date(timestamp).toISOString()}>{clock}</time></div>}
     </article>
-    {menu && <DialogLayer label={`Actions de ${title}`} onDismiss={() => setMenu(false)} className="fixed inset-0 z-[120]" onMouseDown={event => { if (event.target === event.currentTarget) setMenu(false); }}>
+    {menu && actions && <DialogLayer label={`Actions de ${title}`} onDismiss={() => setMenu(false)} className="fixed inset-0 z-[120]" onMouseDown={event => { if (event.target === event.currentTarget) setMenu(false); }}>
       <div role="menu" aria-label={`Actions de ${title}`} ref={attachMenu} data-history-menu style={{ top: anchor?.top ?? 0, maxHeight: anchor?.maxHeight, opacity: anchor ? 1 : 0, overflowY: 'auto', right: 'max(12px, calc((100vw - 28rem) / 2 + 12px))' }}
         className="absolute w-[min(320px,calc(100vw-24px))] rounded-[20px] bg-[#18181C] p-1.5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12),0_18px_40px_rgba(0,0,0,0.6)] animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none">
         {view === 'actions' ? <>

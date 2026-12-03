@@ -1,6 +1,11 @@
 import type { Show } from '../../types.ts';
 import type { FriendCardItem, FriendSummary } from './friendsCore.ts';
 
+/** Ouvre un titre venu d'un ami (notification) : écouté par la couche des amis, qui sait ouvrir une fiche TMDB. */
+/** Push d'ami reçu par la PWA au premier plan : les amis sont relus. */
+export const FRIEND_PUSH_EVENT = 'seenit-friend-push';
+export const FRIEND_OPEN_MEDIA_EVENT = 'seenit-friend-open-media';
+
 export interface FriendOnMedia {
   friend: FriendSummary;
   item: FriendCardItem;
@@ -16,7 +21,7 @@ export function friendsOnMedia(friends: readonly FriendSummary[], mediaType: 'tv
 }
 
 export function episodeCode(season: number, episode: number): string {
-  return `S${season} É${episode}`;
+  return `S${String(season).padStart(2, '0')} | E${String(episode).padStart(2, '0')}`;
 }
 
 const EPISODE_KEY = /^(?:s\s*)?(\d+)\s*(?:x|e)\s*(\d+)$/i;
@@ -40,7 +45,7 @@ export interface FriendMediaLine {
 }
 
 /**
- * Phrase courte affichée sur une fiche. Jamais de titre d'épisode : seul le code (S2 É8) est montré, pour qu'un ami
+ * Phrase courte affichée sur une fiche. Jamais de titre d'épisode : seul le code (S02 | E08) est montré, pour qu'un ami
  * en avance ne divulgâche rien.
  */
 export function describeFriendOnMedia(entry: FriendOnMedia, myShow: Show | null | undefined, now = Date.now()): FriendMediaLine {

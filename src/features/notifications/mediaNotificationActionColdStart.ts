@@ -16,7 +16,9 @@ const REPLAY_MARKER = '__seenitMediaActionReplay';
 function isMediaNotificationAction(payload: MediaNotificationActionPayload | null | undefined): boolean {
   // Issue #1113 : toute action rapide (`QUICK_ACTION_*`, dont « Désarchiver ») est retenue, pas seulement une liste figée.
   return payload?.type === 'DOWNLOAD_EVENT' || payload?.type === 'PLEX_AVAILABLE' || payload?.type === 'NAVIGATE_SHOW'
-    || (typeof payload?.type === 'string' && payload.type.startsWith('QUICK_ACTION_'));
+    || (typeof payload?.type === 'string' && payload.type.startsWith('QUICK_ACTION_'))
+    // Push d'un ami (demande, acceptation, recommandation) : son clic au démarrage à froid est rejoué lui aussi.
+    || payload?.type === 'FRIEND_REQUEST' || payload?.type === 'FRIEND_ACCEPTED' || payload?.type === 'FRIEND_RECOMMENDATION';
 }
 
 /**

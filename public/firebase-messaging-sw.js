@@ -86,6 +86,8 @@ messaging.onBackgroundMessage((payload) => {
   const mediaType = payload.data?.mediaType || 'tv';
   const season = payload.data?.season || null;
   const episode = payload.data?.episode || null;
+  // Push d'un ami : son type est gardé pour que le clic ouvre le bon écran (titre recommandé ou liste des amis).
+  const friendType = /^FRIEND_(REQUEST|ACCEPTED|RECOMMENDATION)$/.test(payload.data?.type || '') ? payload.data.type : null;
 
   const notificationOptions = {
     body: notificationBody,
@@ -96,14 +98,17 @@ messaging.onBackgroundMessage((payload) => {
     renotify: true,
     vibrate: [150, 80, 150, 80, 250],
     data: {
-      url: `/?showId=${showId || ''}&tmdbId=${tmdbId || ''}&mediaType=${mediaType}&season=${season || ''}&episode=${episode || ''}&tab=watchlist`,
+      url: friendType
+        ? `/?friendNotif=${friendType}&tmdbId=${tmdbId || ''}&mediaType=${mediaType}`
+        : `/?showId=${showId || ''}&tmdbId=${tmdbId || ''}&mediaType=${mediaType}&season=${season || ''}&episode=${episode || ''}&tab=watchlist`,
+      type: friendType,
       showId: showId,
       tmdbId: tmdbId,
       mediaType: mediaType,
       season: season,
       episode: episode
     },
-    actions: payload.data?.notificationKind === 'download_failure' ? [] : [
+    actions: friendType || payload.data?.notificationKind === 'download_failure' ? [] : [
       {
         action: 'mark_watched',
         title: '✓ Marquer comme vu'
@@ -127,6 +132,7 @@ self.addEventListener('notificationclick', (event) => {
   const season = data.season;
   const episode = data.episode;
   
+  const messageType = data.type || 'NAVIGATE_SHOW';
   const rawUrl = data.url || (showId || tmdbId ? `/?showId=${showId}&tmdbId=${tmdbId || ''}&mediaType=${mediaType}&season=${season || ''}&episode=${episode || ''}&tab=watchlist` : '/');
   const targetUrl = new URL(rawUrl, self.location.origin).href;
 
@@ -177,7 +183,7 @@ self.addEventListener('notificationclick', (event) => {
       try {
         const bc = new BroadcastChannel('app_notifications');
         bc.postMessage({
-          type: 'NAVIGATE_SHOW',
+          type: messageType,
           showId: showId,
           tmdbId: tmdbId,
           mediaType: mediaType,
@@ -194,7 +200,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clientList) {
         try {
           client.postMessage({
-            type: 'NAVIGATE_SHOW',
+            type: messageType,
             showId: showId,
             tmdbId: tmdbId,
             mediaType: mediaType,

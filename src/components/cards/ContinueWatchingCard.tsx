@@ -23,6 +23,8 @@ interface Props {
   layout?: 'rail' | 'list';
   actions?: SeriesCardAction[];
   showStaleDetail?: boolean;
+  /** Ligne imposée sous le code (page d'un ami : « Ludo a 4 ép. d’avance »). */
+  detail?: string;
 }
 
 function episodeFreshnessBadge(episode: SeriesCardEpisode | null | undefined, todayStr: string): string | undefined {
@@ -40,7 +42,7 @@ export const ContinueWatchingCard = React.memo(function ContinueWatchingCard(pro
   return <ContinueWatchingCardContent {...props} />;
 });
 
-function ContinueWatchingCardContent({ show, today, onShowClick, onEpisodeClick, onMarkAsSeen, onSeenFeedbackComplete, onMarkUnseen, lastMarkedEpisode, animateSeen, layout = 'rail', actions, showStaleDetail = false }: Props) {
+function ContinueWatchingCardContent({ show, today, onShowClick, onEpisodeClick, onMarkAsSeen, onSeenFeedbackComplete, onMarkUnseen, lastMarkedEpisode, animateSeen, layout = 'rail', actions, showStaleDetail = false, detail }: Props) {
   const { cardRef, providerLogo, providerName } = usePassiveWatchProvider({
     tmdbId: show.tmdbId, mediaType: 'tv', title: show.title, originalTitle: show.originalTitle,
     year: show.firstAirDate?.slice(0, 4), retainInLibraryCache: true,
@@ -70,7 +72,7 @@ function ContinueWatchingCardContent({ show, today, onShowClick, onEpisodeClick,
         onMarkUnseen: isUpToDate && lastMarkedEpisode && onMarkUnseen ? () => onMarkUnseen(show, lastMarkedEpisode) : undefined,
       }}
       hideStatus={showStaleDetail}
-      detail={showStaleDetail ? staleDetail : freshnessBadge}
+      detail={detail ?? (showStaleDetail ? staleDetail : freshnessBadge)}
       providerLogo={getFormattedProviderLogo(providerLogo, providerName)} providerName={providerName}
       onOpen={() => { if (onShowClick) onShowClick(show.id, 'tv'); else openEpisode?.(); }}
       onOpenEpisode={openEpisode} actions={actions} layout={layout}

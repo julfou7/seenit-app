@@ -48,7 +48,7 @@ import { createDownloadNotificationMediaResolver } from './src/features/download
 // Affiche et titre français de la fiche TMDB (SEENIT-NOTIFICATION-003, SEENIT-DOWNLOAD-022).
 const resolveDownloadNotificationMedia = createDownloadNotificationMediaResolver();
 import { processDownloadFailureNotification } from "./src/features/downloads/downloadFailureNotificationBackend.ts";
-import { FriendError, acceptFriend, getFriendsOverview, publishFriendCard, removeFriend, requestFriend } from "./src/features/friends/friendsBackend.ts";
+import { FriendError, acceptFriend, getFriendsOverview, publishFriendCard, recommendToFriend, removeFriend, requestFriend, type FriendNotifier } from "./src/features/friends/friendsBackend.ts";
 import { friendDisplayName } from "./src/features/friends/friendsCore.ts";
 import { supportsPlexAvailabilityBackgroundV1 } from "./src/features/notifications/notificationCapabilities.ts";
 import { normalizePlexAvailabilityTraceBatch } from "./src/features/notifications/plexAvailabilityDiagnostics.ts";
@@ -496,7 +496,6 @@ function startCronJobs() {
 
       if (remindersSnap.empty) return;
 
-      console.log(`[CRON] ${remindersSnap.size} rappel(s) trouvé(s). Envoi en cours...`);
       const batch = db.batch();
 
       for (const doc of remindersSnap.docs) {
@@ -709,7 +708,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.364',
+        'X-Plex-Version': '1.4.365',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -2969,8 +2968,16 @@ async function startServer() {
     }
   };
   app.get('/api/friends', requireAuth, rateLimit('friends-read', 30, 60_000), friendsRoute((uid, name) => getFriendsOverview(uid, name)));
-  app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code)));
-  app.post('/api/friends/accept', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => acceptFriend(uid, req.body?.uid)));
+  // Demandes, acceptations et recommandations préviennent l'ami par un push (retour du 03/12).
+  // Comme l'échec de téléchargement : notification visible pour Android, data-only pour le Web, dont le service worker
+  // affiche lui-même le push (sinon Firebase l'afficherait une seconde fois).
+  const notifyFriend: FriendNotifier = (uid, notification, data) => Promise.all([
+    sendPushToUserDevices(uid, notification, data, { platform: 'android' }),
+    sendPushToUserDevices(uid, null, { ...data, title: notification.title, body: notification.body }, { platform: 'web' }),
+  ]);
+  app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code, notifyFriend)));
+  app.post('/api/friends/accept', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => acceptFriend(uid, req.body?.uid, notifyFriend)));
+  app.post('/api/friends/recommend', requireAuth, rateLimit('friends-recommend', 20, 60_000), friendsRoute((uid, name, req) => recommendToFriend(uid, name, req.body, notifyFriend)));
   app.post('/api/friends/remove', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => removeFriend(uid, req.body?.uid)));
   app.put('/api/friends/card', requireAuth, rateLimit('friends-card', 12, 60_000), friendsRoute((uid, name, req) => publishFriendCard(uid, name, req.body)));
 

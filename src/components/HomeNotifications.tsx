@@ -1,3 +1,5 @@
+import { useFriendsStore } from '../features/friends/friendsStore';
+import { FRIEND_OPEN_MEDIA_EVENT } from '../features/friends/friendPresentation';
 import { collectDeliveredNotifications, formatNotificationEpisodeCodes, NOTIFICATION_INBOX_FIELD, type InboxNotification } from '../features/notifications/notificationInbox';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
@@ -28,6 +30,9 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const showsRef = useRef(shows); showsRef.current = shows;
   const collectingUid = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
+  const friendsEnabled = useFriendsStore(state => state.enabled);
+  const friendOverview = useFriendsStore(state => state.overview);
+  const friendsLoadedAt = useFriendsStore(state => state.loadedAt);
   const [received, setReceived] = useState<InboxNotification[]>([]);
   const [news, setNews] = useState<News[]>([]);
   const [read, setRead] = useState<string[]>([]);
@@ -104,7 +109,10 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const userShows = shows.filter(show => show.userId === uid);
   const notices: Notice[] = [];
   // Notifications réellement reçues, rattachées à leur série par identifiant (jamais par titre).
-  const receivedFor = (show: Show) => received.filter(item => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
+  // Un push d'ami n'est pas une annonce de sortie : il ne compte ni comme rappel reçu ni comme notification média.
+  const isFriendPush = (item: InboxNotification) => String(item.data.type || '').startsWith('FRIEND_');
+  const mediaReceived = received.filter(item => !isFriendPush(item));
+  const receivedFor = (show: Show) => mediaReceived.filter(item => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
   for (const show of userShows) {
     if (show.isArchived || show.status === 'dropped') continue;
     const available = plex[getPlexMediaKey(show.tmdbId, show.mediaType, uid)];
@@ -126,7 +134,23 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     const show = userShows.find(show => show.id === item.showId || String(show.tmdbId) === String(item.showId));
     if (show) notices.push({ id: `news:${item.id}`, newsId: item.id, title: show.title, detail: item.message, show });
   }
-  for (const item of received) {
+  // SEENIT-SOCIAL-001 : recommandations et demandes d'ami, lues avec les amis (aucune lecture en plus). Leur push,
+  // s'il a été reçu, n'est pas recompté.
+  if (friendsEnabled) {
+    for (const reco of friendOverview?.recommendations ?? []) {
+      const [mediaType, tmdbId] = reco.k.split(':');
+      notices.push({ id: `friend-reco:${reco.from}:${reco.k}:${reco.at}`, title: reco.t, detail: `${reco.name} te le recommande`, image: reco.p ?? null, receivedAt: reco.at,
+        onOpen: () => window.dispatchEvent(new CustomEvent(FRIEND_OPEN_MEDIA_EVENT, { detail: { tmdbId: Number(tmdbId), mediaType: mediaType === 'movie' ? 'movie' : 'tv' } })) });
+    }
+    for (const request of friendOverview?.incoming ?? []) notices.push({ id: `friend-request:${request.uid}:${request.at}`, title: request.name, detail: 'Veut être ton ami', receivedAt: request.at,
+      onOpen: () => useFriendsStore.getState().setListOpen(true) });
+  }
+  // Un push d'ami arrivé après la dernière lecture des amis la relit : sa carte (masquée ci-dessous) y apparaît alors.
+  const lastFriendPushAt = received.reduce((latest, item) => isFriendPush(item) ? Math.max(latest, Number(item.receivedAt) || 0) : latest, 0);
+  useEffect(() => {
+    if (friendsEnabled && lastFriendPushAt > friendsLoadedAt) void useFriendsStore.getState().refresh({ force: true });
+  }, [friendsEnabled, lastFriendPushAt, friendsLoadedAt]);
+  for (const item of mediaReceived) {
     const show = userShows.find(show => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
     if (show) notices.push({ id: `received:${item.id}`, title: show.title, detail: formatNotificationEpisodeCodes(item.body), show, receivedAt: item.receivedAt, episode: show.mediaType === 'tv' ? receivedEpisode(item) : undefined });
   }
@@ -187,7 +211,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   };
   const openNotice = (notice: Notice) => {
     void markRead([notice]); setOpen(false);
-    if (notice.update) useUpdateStore.getState().requestUpdateModal(); else if (notice.show) onOpen(notice.show.id, notice.show.mediaType);
+    if (notice.update) useUpdateStore.getState().requestUpdateModal(); else if (notice.onOpen) notice.onOpen(); else if (notice.show) onOpen(notice.show.id, notice.show.mediaType);
   };
   return <>
     <button type="button" className="home-notification-bell" aria-label={`Notifications${unread.length ? `, ${unread.length} non lues` : ''}`} aria-haspopup="dialog" onClick={() => setOpen(true)}><Bell size={22} />{unread.length > 0 && <span>{unread.length > 99 ? '99+' : unread.length}</span>}</button>
