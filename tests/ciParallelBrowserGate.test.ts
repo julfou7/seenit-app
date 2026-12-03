@@ -109,6 +109,7 @@ test('SEENIT-RELEASE-002 une version préparée part en release terrain dès que
   const full = autoRelease.decideAutoRelease({ ...base, commits: [...base.commits, { message: 'chore(release) : préparer SeenIt 1.4.365\n\nRelease: complète' }] });
   assert.equal(full.action, 'skip');
   assert.match(full.reason, /\/release-apk/);
+  assert.equal(autoRelease.decideAutoRelease({ ...base, commitsTruncated: true }).action, 'skip', 'un lot non lisible en entier ne part pas');
   assert.equal(autoRelease.wantsFullRelease([{ message: 'x\n\nRelease: complete' }]), true);
   assert.equal(autoRelease.wantsFullRelease([{ message: 'la release complète viendra plus tard' }]), false);
 
@@ -131,9 +132,14 @@ test('SEENIT-RELEASE-002 la sortie automatique reprend les garde-fous du contrô
     if (route === '/releases/latest') return json({ tag_name: 'v1.4.364' });
     if (route.startsWith('/releases/tags/') || route.startsWith('/git/ref/tags/')) return json({}, 404);
     if (route.endsWith('/dispatches')) return json(null, 204);
+    if (route.startsWith('/compare/')) {
+      // Revue #1132 : le marqueur posé par un push antérieur du même lot non publié compte toujours.
+      return json({ total_commits: 2, commits: [{ commit: { message: 'docs : x' } }, { commit: { message: markerMessage } }] });
+    }
     const listed = calls.filter(call => call.route.includes('event=workflow_dispatch')).length;
     return json({ workflow_runs: listed > 1 ? [{ id: 9, event: 'workflow_dispatch', head_sha: sha, status: 'queued', html_url: 'https://example.test/run/9' }] : [] });
   };
+  let markerMessage = 'chore(release) : préparer SeenIt 1.4.365';
   const original = globalThis.fetch;
   globalThis.fetch = fakeFetch as unknown as typeof fetch;
   try {
@@ -146,9 +152,22 @@ test('SEENIT-RELEASE-002 la sortie automatique reprend les garde-fous du contrô
     });
     assert.equal(result.action, 'dispatch');
     assert.equal(result.runId, 9);
+    assert.ok(calls.some(call => call.route === `/compare/v1.4.364...${sha}`));
+    const dispatch = calls.find(call => call.route.endsWith('/dispatches'));
+    assert.deepEqual(dispatch?.options?.body, { ref: 'main', inputs: { release_apk: 'true', android12_smoke: 'false', fast_terrain: 'true' } });
+
+    markerMessage = 'chore(release) : préparer SeenIt 1.4.365\n\nRelease: complète';
+    calls.length = 0;
+    const full = await autoRelease.runAutoRelease({
+      event: { repository: { default_branch: 'main' }, commits: [{ message: 'docs : fusion suivante sans marqueur' }] },
+      repository: 'o/r',
+      pushedSha: sha,
+      token: 't',
+      readVersion: () => '1.4.365'
+    });
+    assert.equal(full.action, 'skip');
+    assert.equal(calls.filter(call => call.route.endsWith('/dispatches')).length, 0);
   } finally {
     globalThis.fetch = original;
   }
-  const dispatch = calls.find(call => call.route.endsWith('/dispatches'));
-  assert.deepEqual(dispatch?.options?.body, { ref: 'main', inputs: { release_apk: 'true', android12_smoke: 'false', fast_terrain: 'true' } });
 });

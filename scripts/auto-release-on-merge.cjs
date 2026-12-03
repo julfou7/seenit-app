@@ -5,7 +5,8 @@
  * de ce même run est vert, ce job déclenche lui-même la release terrain rapide, exactement comme
  * `/release-terrain` sur #102 : mêmes contrôles (main exacte, version attendue, immuabilité, aucun run actif).
  * Une version préparée pour une release complète (signature, identité, mise à jour) porte `Release: complète`
- * dans un de ses commits : rien n'est déclenché et l'opérateur lance `/release-apk`.
+ * dans un de ses commits depuis la dernière release (tout le lot, pas seulement ce push) : rien n'est
+ * déclenché et l'opérateur lance `/release-apk`.
  */
 const fs = require('node:fs');
 const {
@@ -24,8 +25,15 @@ function wantsFullRelease(commits) {
   return (commits || []).some(commit => FULL_RELEASE_MARKER.test(String(commit?.message || '')));
 }
 
+async function readUnreleasedCommits({ request, latestReleaseTag, mainSha }) {
+  if (!latestReleaseTag || !mainSha) return { commits: [], truncated: false };
+  const comparison = await request(`/compare/${encodeURIComponent(latestReleaseTag)}...${mainSha}`);
+  const commits = (comparison?.commits || []).map(item => ({ message: item?.commit?.message || '' }));
+  return { commits, truncated: Number(comparison?.total_commits || 0) > commits.length };
+}
+
 /** Décide sans effet de bord : `dispatch` ou `skip` avec la raison affichée dans le log du job. */
-function decideAutoRelease({ pushedSha, mainSha, mainVersion, latestReleaseTag, tagExists, releaseExists, activeDuplicate, commits }) {
+function decideAutoRelease({ pushedSha, mainSha, mainVersion, latestReleaseTag, tagExists, releaseExists, activeDuplicate, commits, commitsTruncated = false }) {
   if (!pushedSha || pushedSha !== mainSha) {
     return { action: 'skip', reason: `main a avancé (${String(mainSha || '').slice(0, 12)}) : le push suivant décide` };
   }
@@ -39,6 +47,9 @@ function decideAutoRelease({ pushedSha, mainSha, mainVersion, latestReleaseTag, 
   }
   if (tagExists || releaseExists) return { action: 'skip', reason: `v${mainVersion} existe déjà` };
   if (activeDuplicate) return { action: 'skip', reason: `une release est déjà active pour ${mainSha.slice(0, 12)}` };
+  if (commitsTruncated) {
+    return { action: 'skip', reason: 'lot trop long pour vérifier « Release: complète » : lancer la release depuis #102', warning: true };
+  }
   if (wantsFullRelease(commits)) {
     return { action: 'skip', reason: `« Release: complète » demandé : lancer /release-apk sur #102 pour v${mainVersion}` };
   }
@@ -57,6 +68,8 @@ async function runAutoRelease({ event, repository, pushedSha, token, readVersion
     request(`/actions/workflows/${RELEASE_WORKFLOW}/runs?event=workflow_dispatch&branch=${MAIN_BRANCH}&per_page=100`),
   ]);
   const mainSha = branch?.commit?.sha;
+  // Tout le lot non publié depuis la dernière release, pas seulement les commits de ce push (revue #1132).
+  const releaseCommits = await readUnreleasedCommits({ request, latestReleaseTag: latestRelease?.tag_name, mainSha });
   const decision = decideAutoRelease({
     pushedSha,
     mainSha,
@@ -65,7 +78,8 @@ async function runAutoRelease({ event, repository, pushedSha, token, readVersion
     tagExists: Boolean(existingTag),
     releaseExists: Boolean(existingRelease),
     activeDuplicate: Boolean(findActiveDuplicateRun(runs?.workflow_runs, mainSha)),
-    commits: event?.commits,
+    commits: releaseCommits.commits,
+    commitsTruncated: releaseCommits.truncated,
   });
   if (decision.action !== 'dispatch') return decision;
   // Mêmes garde-fous que le contrôleur #102 : une incohérence lève une erreur visible.
@@ -113,4 +127,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { FULL_RELEASE_MARKER, decideAutoRelease, runAutoRelease, wantsFullRelease };
+module.exports = { FULL_RELEASE_MARKER, decideAutoRelease, readUnreleasedCommits, runAutoRelease, wantsFullRelease };
