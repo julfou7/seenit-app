@@ -13,6 +13,8 @@ import type { FriendsOverview } from './friendsCore.ts';
  * republiée que si son contenu a changé, et seulement quand il y a au moins un ami pour la lire.
  */
 export const FRIENDS_REFRESH_TTL_MS = 20 * 60_000;
+/** Âge maximal de la vue quand on ouvre la liste ou la fiche d'un ami. */
+export const FRIENDS_OPEN_MAX_AGE_MS = 30_000;
 const OVERVIEW_FIELD = 'friends_overview_v1';
 const ENABLED_FIELD = 'friends_enabled';
 const PUBLISHED_FIELD = 'friends_card_signature_v1';
@@ -34,7 +36,10 @@ interface FriendsState {
   listOpen: boolean;
   hydrate: (uid: string | null) => void;
   setEnabled: (enabled: boolean) => void;
-  refresh: (options?: { force?: boolean }) => Promise<void>;
+  /** `maxAgeMs` : relit si la vue a plus que cet âge (par défaut 20 min). */
+  refresh: (options?: { force?: boolean; maxAgeMs?: number }) => Promise<void>;
+  /** Vrai tant que ce compte n'a jamais publié sa carte depuis cet appareil. */
+  needsFirstPublish: () => boolean;
   sendRequest: (code: string) => Promise<{ ok: boolean; message: string }>;
   accept: (uid: string) => Promise<boolean>;
   remove: (uid: string) => Promise<boolean>;
@@ -113,10 +118,10 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
       set({ enabled });
       if (enabled) void get().refresh();
     },
-    refresh: async ({ force = false } = {}) => {
+    refresh: async ({ force = false, maxAgeMs = FRIENDS_REFRESH_TTL_MS } = {}) => {
       const { uid, enabled, loadedAt } = get();
       if (!uid || !enabled || auth.currentUser?.uid !== uid) return;
-      if (!force && Date.now() - loadedAt < FRIENDS_REFRESH_TTL_MS) return;
+      if (!force && Date.now() - loadedAt < maxAgeMs) return;
       if (inflight?.uid === uid) return inflight.promise;
       set({ status: get().overview ? 'ready' : 'loading' });
       const promise = (async () => {
@@ -177,7 +182,19 @@ export const useFriendsStore = create<FriendsState>((set, get) => {
         return false;
       }
     },
-    openFriend: uid => set({ openFriendUid: uid }),
-    setListOpen: open => set({ listOpen: open }),
+    needsFirstPublish: () => {
+      const uid = get().uid;
+      return Boolean(uid) && readUserScopedJson<string | null>(uid!, PUBLISHED_FIELD, null) === null;
+    },
+    openFriend: uid => {
+      set({ openFriendUid: uid });
+      // Une fiche d'ami montre une activité récente : la vue en cache (jusqu'à 20 min) est relue si elle a plus
+      // de 30 s, sinon un ami tout juste accepté reste affiché sans activité (retour v1.4.362).
+      if (uid) void get().refresh({ maxAgeMs: FRIENDS_OPEN_MAX_AGE_MS });
+    },
+    setListOpen: open => {
+      set({ listOpen: open });
+      if (open) void get().refresh({ maxAgeMs: FRIENDS_OPEN_MAX_AGE_MS });
+    },
   };
 });

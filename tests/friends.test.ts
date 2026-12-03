@@ -88,14 +88,18 @@ test('SEENIT-SOCIAL-001 la carte partagée est bornée et ne transporte que les 
 
 test('SEENIT-SOCIAL-001 un ami qui ne partage plus garde sa place sans carte, et rien ne vient des demandes', () => {
   const graph = emptyFriendGraph('Julian', 'AAAAAAAA');
-  graph.friends = { l: { name: 'Ludo', at: 1 }, m: { name: 'Marie', at: 2 } };
+  graph.friends = { l: { name: 'Ludo', at: 1 }, m: { name: 'Marie', at: 2 }, n: { name: 'Nina', at: 4 } };
   graph.outgoing = { s: { name: 'Sophie', at: 3 } };
   const cards = new Map<string, FriendCard | null>([
     ['l', { name: 'Ludo', sharing: true, updatedAt: 50, items: [{ k: 'tv:100', t: 'Les Veilleurs', st: 'watching', at: 40, s: 2, e: 8, n: 18 }] }],
     ['m', { name: 'Marie', sharing: false, updatedAt: 60, items: [] }],
   ]);
   const overview = buildFriendsOverview(graph, cards);
-  assert.deepEqual(overview.friends.map(friend => [friend.uid, Boolean(friend.card)]), [['l', true], ['m', false]]);
+  // Retour v1.4.362 : un ami sans carte publiée (Nina) n'est pas présenté comme ayant coupé le partage (Marie).
+  assert.deepEqual(overview.friends.map(friend => [friend.uid, Boolean(friend.card), friend.sharingOff ?? false]), [['l', true, false], ['m', false, true], ['n', false, false]]);
+  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
+  assert.match(panels, /friend\.sharingOff\n\s+\? \{ short: 'Ne partage pas son activité'/);
+  assert.match(panels, /: \{ short: 'Activité pas encore reçue', long: `L’activité de \$\{friend\.name\} arrivera dès sa prochaine ouverture de SeenIt\.` \}/);
   assert.deepEqual(overview.outgoing.map(request => request.name), ['Sophie']);
 });
 
@@ -179,6 +183,16 @@ test('SEENIT-SOCIAL-001 la feuille d’un ami ouverte depuis les Réglages devie
   assert.match(layer, /Math\.max\(parentDepth, \.\.\.dialogStack\.entries\(\)\.map\(entry => entry\.depth\)\)/);
   const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
   assert.match(panels, /<DialogLayer label=\{label\} onDismiss=\{onClose\} aboveOpenDialogs/);
+  // Retour v1.4.362 : la liste « Amis » n'est plus visible derrière la fiche d'un ami, et ouvrir l'une ou l'autre relit
+  // une vue de plus de 30 s ; la première carte part après 3 s pour qu'un nouvel ami la voie tout de suite.
+  assert.match(panels, /\{listOpen && <Sheet label="Mes amis" onClose=\{\(\) => setListOpen\(false\)\} covered=\{Boolean\(openFriendUid && friend\)\}>/);
+  assert.match(panels, /bg-black\/60\$\{covered \? ' invisible' : ''\}/);
+  const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
+  assert.match(store, /FRIENDS_OPEN_MAX_AGE_MS = 30_000/);
+  assert.match(store, /if \(uid\) void get\(\)\.refresh\(\{ maxAgeMs: FRIENDS_OPEN_MAX_AGE_MS \}\);/);
+  assert.match(store, /if \(open\) void get\(\)\.refresh\(\{ maxAgeMs: FRIENDS_OPEN_MAX_AGE_MS \}\);/);
+  const sync = readFileSync('src/features/friends/useFriendsSync.ts', 'utf8');
+  assert.match(sync, /const delay = audience > 0 && useFriendsStore\.getState\(\)\.needsFirstPublish\(\) \? FIRST_PUBLISH_DELAY_MS : PUBLISH_DEBOUNCE_MS;/);
 });
 
 test('SEENIT-SOCIAL-001 le rafraîchissement en cours d’un compte ne bloque pas celui du compte suivant', () => {

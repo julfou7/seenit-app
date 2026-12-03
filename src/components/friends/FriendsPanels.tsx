@@ -18,8 +18,15 @@ function currentlyWatching(friend: FriendSummary): FriendCardItem | null {
   return friend.card?.items.find(item => item.st === 'watching' && item.s !== undefined) ?? null;
 }
 
+/** Sans carte : partage coupé, ou rien encore publié (ami tout juste ajouté) — ce n'est pas la même chose (retour v1.4.362). */
+export function friendNoCardText(friend: Pick<FriendSummary, 'name' | 'sharingOff'>): { short: string; long: string } {
+  return friend.sharingOff
+    ? { short: 'Ne partage pas son activité', long: `${friend.name} ne partage pas son activité pour le moment.` }
+    : { short: 'Activité pas encore reçue', long: `L’activité de ${friend.name} arrivera dès sa prochaine ouverture de SeenIt.` };
+}
+
 export function friendSubtitle(friend: FriendSummary, now: number): string {
-  if (!friend.card) return 'Ne partage pas son activité';
+  if (!friend.card) return friendNoCardText(friend).short;
   const ago = formatFriendAgo(friend.card.updatedAt, now);
   const current = currentlyWatching(friend);
   return [ago ? `Actif ${ago}` : null, current ? `${current.t} ${episodeCode(current.s!, current.e!)}` : null].filter(Boolean).join(' · ') || 'Pas encore d’activité';
@@ -215,10 +222,10 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
       <FriendAvatar uid={friend.uid} name={friend.name} size={56} ring="#111114" dot={isFriendRecentlyActive(friend.card?.updatedAt, now)} />
       <div className="min-w-0 flex-1 leading-tight">
         <p className="text-[22px] font-extrabold text-white">{friend.name}</p>
-        <p className="mt-0.5 text-[12.5px] text-zinc-400">{[ago ? `Actif ${ago}` : null, common.length ? `${commonSeries} série${commonSeries > 1 ? 's' : ''} et ${commonMovies} film${commonMovies > 1 ? 's' : ''} en commun` : null].filter(Boolean).join(' · ') || 'Pas encore d’activité partagée'}</p>
+        <p className="mt-0.5 text-[12.5px] text-zinc-400">{[ago ? `Actif ${ago}` : null, common.length ? `${commonSeries} série${commonSeries > 1 ? 's' : ''} et ${commonMovies} film${commonMovies > 1 ? 's' : ''} en commun` : null].filter(Boolean).join(' · ') || friendNoCardText(friend).short}</p>
       </div>
     </div>
-    {!friend.card && <p className="text-[14px] text-zinc-400">{friend.name} ne partage pas son activité pour le moment.</p>}
+    {!friend.card && <p className="text-[14px] text-zinc-400">{friendNoCardText(friend).long}</p>}
     {watching.length > 0 && <section className="flex flex-col gap-2.5" aria-label="En ce moment">
       <h3 className="text-[18px] font-bold text-white">En ce moment</h3>
       <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
@@ -252,9 +259,11 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
   </div>;
 }
 
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+function Sheet({ label, onClose, covered = false, children }: { label: string; onClose: () => void; covered?: boolean; children: ReactNode }) {
   // Montée à la racine mais ouverte aussi depuis les Réglages ou une fiche : toujours au-dessus (revue #1128).
-  return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs data-sheet-layer="" className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60" onClick={() => closeTopDialog()}>
+  // Couverte par la fiche d'un ami, la liste reste montée (Retour y ramène) mais n'est plus dessinée : deux feuilles
+  // empilées se voyaient l'une derrière l'autre (retour v1.4.362).
+  return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs data-sheet-layer="" className={`fixed inset-0 z-[70] flex items-end justify-center bg-black/60${covered ? ' invisible' : ''}`} onClick={() => closeTopDialog()}>
     <section className="relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[26px] bg-[#111114] shadow-[0_-1px_0_rgba(255,255,255,0.08)]" onClick={event => event.stopPropagation()}>
       <div data-sheet-grabber="" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-zinc-700" aria-hidden="true" />
       <button type="button" onClick={() => closeTopDialog()} aria-label="Fermer" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400"><X size={20} /></button>
@@ -272,7 +281,7 @@ export function FriendsLayer({ onOpenMedia }: { onOpenMedia: (tmdbId: number, me
   const { setListOpen, openFriend } = useFriendsStore.getState();
   if (!enabled) return null;
   return <>
-    {listOpen && <Sheet label="Mes amis" onClose={() => setListOpen(false)}>
+    {listOpen && <Sheet label="Mes amis" onClose={() => setListOpen(false)} covered={Boolean(openFriendUid && friend)}>
       <div className="reg-page !p-0 !gap-4"><h2 className="text-[22px] font-extrabold text-white">Amis</h2><FriendsManager onOpenFriend={uid => openFriend(uid)} /></div>
     </Sheet>}
     {openFriendUid && friend && <Sheet label={`Activité de ${friend.name}`} onClose={() => openFriend(null)}>
@@ -291,7 +300,7 @@ export function FriendsHeaderButton() {
   const now = Date.now();
   const shown = (friends ?? []).slice(0, 2);
   const active = (friends ?? []).some(friend => isFriendRecentlyActive(friend.card?.updatedAt, now));
-  return <button type="button" onClick={() => { void useFriendsStore.getState().refresh(); setListOpen(true); }} data-friends-button=""
+  return <button type="button" onClick={() => setListOpen(true)} data-friends-button=""
     aria-label={incoming ? `Amis, ${incoming} demande${incoming > 1 ? 's' : ''} reçue${incoming > 1 ? 's' : ''}` : 'Amis'}
     className="relative flex h-10 min-w-10 items-center justify-center rounded-full px-1.5 touch-manipulation" style={{ background: 'rgba(142,162,255,0.14)' }}>
     <span className="flex -space-x-2">{shown.length ? shown.map((friend, index) => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={28} ring="#14151f" dot={index === 0 && active} />) : <Users size={19} className="text-[#8EA2FF]" aria-hidden="true" />}</span>

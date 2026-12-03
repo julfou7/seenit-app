@@ -5,6 +5,11 @@ import { useFriendsStore } from './friendsStore';
 
 /** Délai avant de republier la carte après une série de coches : une écriture pour plusieurs épisodes. */
 const PUBLISH_DEBOUNCE_MS = 60_000;
+/**
+ * Première publication de ce compte : quelques secondes seulement, sinon un ami qui ferme l'appli juste après
+ * avoir ajouté ou accepté quelqu'un n'a aucune carte et paraît « ne pas partager » (retour v1.4.362).
+ */
+export const FIRST_PUBLISH_DELAY_MS = 3_000;
 /** Nouveaux essais bornés après un échec de publication (revue #1128) ; le retour au premier plan réessaie aussi. */
 export const PUBLISH_RETRY_DELAYS_MS = [120_000, 300_000, 900_000, 1_800_000] as const;
 
@@ -46,7 +51,8 @@ export function useFriendsSync(): void {
       if (timer) clearTimeout(timer);
       void publish();
     };
-    timer = setTimeout(() => { void publish(); }, PUBLISH_DEBOUNCE_MS);
+    const delay = audience > 0 && useFriendsStore.getState().needsFirstPublish() ? FIRST_PUBLISH_DELAY_MS : PUBLISH_DEBOUNCE_MS;
+    timer = setTimeout(() => { void publish(); }, delay);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       cancelled = true;
