@@ -4553,6 +4553,14 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 un titre ouvert depuis Réglages > Amis ferme d’abord les Réglages"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, historique sans spoiler, à recommander"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon, annoncé par un push"
         }
       ]
     }

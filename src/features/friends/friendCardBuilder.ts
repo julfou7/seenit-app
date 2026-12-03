@@ -1,5 +1,7 @@
 import type { Show } from '../../types.ts';
-import { FRIEND_CARD_ITEM_LIMIT, type FriendCardItem, type FriendMediaStatus } from './friendsCore.ts';
+import { FRIEND_CARD_ITEM_LIMIT, FRIEND_HISTORY_LIMIT, type FriendCardItem, type FriendMediaStatus, type FriendViewing } from './friendsCore.ts';
+import { historyEpisodeEntries } from '../history/historyRecords.ts';
+import { resolveHistoryTimestamp } from '../history/historyPresentation.ts';
 
 const EPISODE_KEY = /^(?:s\s*)?(\d+)\s*(?:x|e)\s*(\d+)$/i;
 const TMDB_PATH = /^\/[A-Za-z0-9_.-]{1,80}$/;
@@ -55,6 +57,8 @@ export function buildFriendCardItems(shows: readonly Show[]): FriendCardItem[] {
     const item: FriendCardItem = { k: `${show.mediaType}:${tmdbId}`, t: title, st: status, at: lastActivity(show) };
     const poster = friendPosterPath(show.posterPath);
     if (poster) item.p = poster;
+    const backdrop = friendPosterPath(show.backdropPath);
+    if (backdrop) item.b = backdrop;
     if (show.mediaType === 'tv') {
       const last = lastSeenEpisode(show);
       if (last) { item.s = last.s; item.e = last.e; }
@@ -69,10 +73,36 @@ export function buildFriendCardItems(shows: readonly Show[]): FriendCardItem[] {
   return items.sort((a, b) => b.at - a.at).slice(0, FRIEND_CARD_ITEM_LIMIT);
 }
 
+/**
+ * Son historique, vu par ses amis : les 40 derniers visionnages à heure réelle (épisode ou film), jamais un horaire
+ * deviné ni le titre d'un épisode. Un épisode marqué sans date n'y figure pas.
+ */
+export function buildFriendCardHistory(shows: readonly Show[]): FriendViewing[] {
+  const viewings: FriendViewing[] = [];
+  for (const show of shows) {
+    const tmdbId = Number(show.tmdbId);
+    if (!Number.isSafeInteger(tmdbId) || tmdbId <= 0) continue;
+    if (show.mediaType === 'movie') {
+      if (!(show.seenEpisodes || []).includes('movie')) continue;
+      const timing = resolveHistoryTimestamp(show.episodeRecords?.movie?.watchedAt);
+      if (timing) viewings.push({ k: `movie:${tmdbId}`, at: timing.watchedAt });
+      continue;
+    }
+    if (show.mediaType !== 'tv') continue;
+    for (const { key, record } of historyEpisodeEntries(show)) {
+      const match = /^(\d+)x(\d+)$/.exec(key);
+      const timing = resolveHistoryTimestamp(record?.watchedAt);
+      if (!match || !timing || Number(match[1]) <= 0) continue;
+      viewings.push({ k: `tv:${tmdbId}`, s: Number(match[1]), e: Number(match[2]), at: timing.watchedAt });
+    }
+  }
+  return viewings.sort((a, b) => b.at - a.at || (b.s ?? 0) - (a.s ?? 0) || (b.e ?? 0) - (a.e ?? 0)).slice(0, FRIEND_HISTORY_LIMIT);
+}
+
 /** Empreinte stable : la carte n'est republiée que si ce qu'un ami voit a changé. */
-export function friendCardSignature(items: readonly FriendCardItem[], sharing: boolean): string {
+export function friendCardSignature(items: readonly FriendCardItem[], sharing: boolean, history: readonly FriendViewing[] = []): string {
   let hash = 2166136261;
-  const text = `${sharing ? 1 : 0}|${JSON.stringify(items)}`;
+  const text = `${sharing ? 1 : 0}|${JSON.stringify(items)}|${JSON.stringify(history)}`;
   for (let index = 0; index < text.length; index += 1) {
     hash ^= text.charCodeAt(index);
     hash = Math.imul(hash, 16777619);

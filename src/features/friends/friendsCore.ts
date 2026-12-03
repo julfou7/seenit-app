@@ -10,6 +10,10 @@
 export const FRIEND_LIMIT = 50;
 export const FRIEND_PENDING_LIMIT = 50;
 export const FRIEND_CARD_ITEM_LIMIT = 300;
+/** Derniers visionnages partagés (son historique) : 40 au plus. */
+export const FRIEND_HISTORY_LIMIT = 40;
+/** Recommandations reçues gardées : les 30 plus récentes. */
+export const FRIEND_RECOMMENDATION_LIMIT = 30;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const FRIEND_CODE_LENGTH = 8;
 
@@ -23,7 +27,12 @@ export interface FriendGraph {
   friends: Record<string, FriendLink>;
   incoming: Record<string, FriendLink>;
   outgoing: Record<string, FriendLink>;
+  /** Recommandations reçues de mes amis, les plus récentes d'abord. */
+  recos: FriendRecommendation[];
 }
+
+/** « Julian te recommande Severance » : un titre envoyé par un ami, avec son affiche. */
+export interface FriendRecommendation { from: string; name: string; k: string; t: string; p?: string; at: number }
 
 export type FriendMediaStatus = 'watching' | 'completed' | 'plan_to_watch' | 'dropped';
 
@@ -44,7 +53,12 @@ export interface FriendCardItem {
   r?: number;
   /** Dernière activité, en ms. */
   at: number;
+  /** Image de fond TMDB (chemin court), pour les lignes de son historique. */
+  b?: string;
 }
+
+/** Un visionnage partagé : un épisode (s, e) ou un film, à son heure réelle. */
+export interface FriendViewing { k: string; s?: number; e?: number; at: number }
 
 /** Document serveur `friendCards/{uid}`. */
 export interface FriendCard {
@@ -52,6 +66,8 @@ export interface FriendCard {
   sharing: boolean;
   updatedAt: number;
   items: FriendCardItem[];
+  /** Ses derniers visionnages datés, du plus récent au plus ancien. */
+  history?: FriendViewing[];
 }
 
 export interface FriendSummary {
@@ -68,6 +84,7 @@ export interface FriendsOverview {
   friends: FriendSummary[];
   incoming: FriendPending[];
   outgoing: FriendPending[];
+  recommendations: FriendRecommendation[];
 }
 
 export type FriendErrorCode = 'unknown_code' | 'self' | 'already_friends' | 'already_requested' | 'limit' | 'not_found' | 'invalid';
@@ -106,7 +123,7 @@ export function friendDisplayName(rawName: unknown): string {
 }
 
 export function emptyFriendGraph(name: string, code: string): FriendGraph {
-  return { name, code, sharing: true, friends: {}, incoming: {}, outgoing: {} };
+  return { name, code, sharing: true, friends: {}, incoming: {}, outgoing: {}, recos: [] };
 }
 
 /** Relit un document Firestore sans lui faire confiance. */
@@ -125,6 +142,7 @@ export function normalizeFriendGraph(raw: unknown): FriendGraph | null {
   return {
     name: friendDisplayName(value.name), code: value.code, sharing: value.sharing !== false,
     friends: links(value.friends), incoming: links(value.incoming), outgoing: links(value.outgoing),
+    recos: normalizeFriendRecommendations(value.recos),
   };
 }
 
@@ -172,6 +190,59 @@ export function applyFriendRemoval(meUid: string, me: FriendGraph, otherUid: str
   delete other.outgoing[meUid];
 }
 
+const MEDIA_KEY = /^(tv|movie):[1-9]\d{0,9}$/;
+const IMAGE_PATH = /^\/[A-Za-z0-9_.-]{1,80}$/;
+
+export function normalizeFriendRecommendations(input: unknown): FriendRecommendation[] {
+  if (!Array.isArray(input)) return [];
+  return input.flatMap((raw): FriendRecommendation[] => {
+    if (!raw || typeof raw !== 'object') return [];
+    const value = raw as Record<string, unknown>;
+    if (!isUid(value.from) || typeof value.k !== 'string' || !MEDIA_KEY.test(value.k) || typeof value.t !== 'string' || !value.t.trim()) return [];
+    const at = boundedInt(value.at, 0, 4_102_444_800_000);
+    if (at === undefined) return [];
+    const reco: FriendRecommendation = { from: value.from, name: friendDisplayName(value.name), k: value.k, t: value.t.trim().slice(0, 120), at };
+    if (typeof value.p === 'string' && IMAGE_PATH.test(value.p)) reco.p = value.p;
+    return [reco];
+  }).sort((a, b) => b.at - a.at).slice(0, FRIEND_RECOMMENDATION_LIMIT);
+}
+
+/**
+ * `fromUid` recommande un titre à `to`, qui doit être son ami. Une même recommandation du même ami remplace la
+ * précédente (pas de doublon), et seules les 30 plus récentes sont gardées.
+ */
+export function applyFriendRecommendation(fromUid: string, fromName: string, to: FriendGraph, input: unknown, now: number): FriendRecommendation {
+  if (!to.friends[fromUid]) throw new FriendError('not_found', 'Vous n’êtes plus amis.');
+  const value = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const [reco] = normalizeFriendRecommendations([{ from: fromUid, name: fromName, k: value.k, t: value.t, p: value.p, at: now }]);
+  if (!reco) throw new FriendError('invalid', 'Titre invalide.');
+  to.recos = normalizeFriendRecommendations([reco, ...to.recos.filter(entry => !(entry.from === fromUid && entry.k === reco.k))]);
+  return reco;
+}
+
+/** Valide l'historique envoyé par le client : identités connues, épisode borné, les 40 plus récents. */
+export function normalizeFriendHistory(input: unknown): FriendViewing[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input.flatMap((raw): FriendViewing[] => {
+    if (!raw || typeof raw !== 'object') return [];
+    const value = raw as Record<string, unknown>;
+    if (typeof value.k !== 'string' || !MEDIA_KEY.test(value.k)) return [];
+    const at = boundedInt(value.at, 1, 4_102_444_800_000);
+    if (at === undefined) return [];
+    const viewing: FriendViewing = { k: value.k, at };
+    if (value.k.startsWith('tv:')) {
+      const season = boundedInt(value.s, 0, 500), episode = boundedInt(value.e, 1, 5_000);
+      if (season === undefined || episode === undefined) return [];
+      viewing.s = season; viewing.e = episode;
+    }
+    const identity = `${viewing.k}:${viewing.s ?? ''}x${viewing.e ?? ''}`;
+    if (seen.has(identity)) return [];
+    seen.add(identity);
+    return [viewing];
+  }).sort((a, b) => b.at - a.at).slice(0, FRIEND_HISTORY_LIMIT);
+}
+
 const MEDIA_STATUSES: readonly FriendMediaStatus[] = ['watching', 'completed', 'plan_to_watch', 'dropped'];
 
 function boundedInt(value: unknown, min: number, max: number): number | undefined {
@@ -187,13 +258,14 @@ export function normalizeFriendCardItems(input: unknown): FriendCardItem[] {
   for (const raw of input) {
     if (!raw || typeof raw !== 'object') continue;
     const value = raw as Record<string, unknown>;
-    if (typeof value.k !== 'string' || !/^(tv|movie):[1-9]\d{0,9}$/.test(value.k) || seen.has(value.k)) continue;
+    if (typeof value.k !== 'string' || !MEDIA_KEY.test(value.k) || seen.has(value.k)) continue;
     if (typeof value.t !== 'string' || !value.t.trim()) continue;
     const status = MEDIA_STATUSES.find(candidate => candidate === value.st);
     if (!status) continue;
     seen.add(value.k);
     const item: FriendCardItem = { k: value.k, t: value.t.trim().slice(0, 120), st: status, at: boundedInt(value.at, 0, 4_102_444_800_000) ?? 0 };
-    if (typeof value.p === 'string' && /^\/[A-Za-z0-9_.-]{1,80}$/.test(value.p)) item.p = value.p;
+    if (typeof value.p === 'string' && IMAGE_PATH.test(value.p)) item.p = value.p;
+    if (typeof value.b === 'string' && IMAGE_PATH.test(value.b)) item.b = value.b;
     if (value.k.startsWith('tv:')) {
       const season = boundedInt(value.s, 0, 500), episode = boundedInt(value.e, 1, 5_000);
       if (season !== undefined && episode !== undefined) { item.s = season; item.e = episode; }
@@ -213,7 +285,7 @@ export function normalizeFriendCard(raw: unknown): FriendCard | null {
   const value = raw as Record<string, unknown>;
   let items: FriendCardItem[] = [];
   try { items = normalizeFriendCardItems(value.items ?? []); } catch { items = []; }
-  return { name: friendDisplayName(value.name), sharing: value.sharing !== false, updatedAt: Number(value.updatedAt) || 0, items };
+  return { name: friendDisplayName(value.name), sharing: value.sharing !== false, updatedAt: Number(value.updatedAt) || 0, items, history: normalizeFriendHistory(value.history) };
 }
 
 function pendingList(links: Record<string, FriendLink>): FriendPending[] {
@@ -229,9 +301,11 @@ export function buildFriendsOverview(graph: FriendGraph, cards: ReadonlyMap<stri
     const card = cards.get(uid);
     return {
       uid, name: card?.name || link.name, since: link.at,
-      card: card && card.sharing ? { updatedAt: card.updatedAt, items: card.items } : null,
+      card: card && card.sharing ? { updatedAt: card.updatedAt, items: card.items, history: card.history } : null,
       ...(card && !card.sharing ? { sharingOff: true } : {}),
     };
   }).sort((a, b) => (b.card?.updatedAt ?? 0) - (a.card?.updatedAt ?? 0) || a.name.localeCompare(b.name, 'fr'));
-  return { code: graph.code, name: graph.name, sharing: graph.sharing, friends, incoming: pendingList(graph.incoming), outgoing: pendingList(graph.outgoing) };
+  // Une recommandation d'un ancien ami disparaît avec l'amitié.
+  const recommendations = graph.recos.filter(reco => Boolean(graph.friends[reco.from]));
+  return { code: graph.code, name: graph.name, sharing: graph.sharing, friends, incoming: pendingList(graph.incoming), outgoing: pendingList(graph.outgoing), recommendations };
 }

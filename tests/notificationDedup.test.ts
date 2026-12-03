@@ -32,6 +32,6 @@ test('Retour terrain 07/11 : une notification d’épisode montre l’image de c
   assert.match(list, /if \(upcoming && reminderOn && upcoming\.air_date === today && !alreadyReceived\)/);
   assert.match(list, /episode: show\.mediaType === 'tv' \? receivedEpisode\(item\) : undefined/);
   // Image d'épisode TMDB en priorité, visuel de la série en repli.
-  assert.match(page, /return still \|\| notice\.show\?\.backdropPath \|\| notice\.show\?\.posterPath \|\| null;/);
+  assert.match(page, /return still \|\| notice\.show\?\.backdropPath \|\| notice\.show\?\.posterPath \|\| notice\.image \|\| null;/);
   assert.match(page, /tmdb\.getSeasonDetails\(tmdbId, season\)/);
 });

@@ -1,6 +1,9 @@
 import type { Show } from '../../types.ts';
 import type { FriendCardItem, FriendSummary } from './friendsCore.ts';
 
+/** Ouvre un titre venu d'un ami (notification) : écouté par la couche des amis, qui sait ouvrir une fiche TMDB. */
+export const FRIEND_OPEN_MEDIA_EVENT = 'seenit-friend-open-media';
+
 export interface FriendOnMedia {
   friend: FriendSummary;
   item: FriendCardItem;

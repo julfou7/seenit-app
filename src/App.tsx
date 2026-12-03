@@ -33,6 +33,7 @@ import { useShows } from './hooks/useShows';
 import { useShowsStore } from './store/showsStore';
 import { useFriendsSync } from './features/friends/useFriendsSync';
 import { FriendsLayer } from './components/friends/FriendsPanels';
+import { useFriendsStore } from './features/friends/friendsStore';
 import { useToastStore } from './store/toastStore';
 import { useUpdateStore } from './store/updateStore';
 import { consumeAppUpdateAvailablePush, handleAppUpdateAvailablePush, isAppUpdateAvailablePush } from './features/release/releaseUpdatePushClient';
@@ -504,6 +505,17 @@ function MainApp() {
         return;
       }
 
+      // Push d'un ami : la recommandation ouvre le titre (suivi ou non), une demande ouvre la liste des amis.
+      if (data.type === 'FRIEND_RECOMMENDATION' && Number(data.tmdbId) > 0) {
+        openFriendMedia(Number(data.tmdbId), data.mediaType === 'movie' ? 'movie' : 'tv');
+        return;
+      }
+      if (data.type === 'FRIEND_REQUEST' || data.type === 'FRIEND_ACCEPTED') {
+        handleTabChange('watchlist');
+        useFriendsStore.getState().setListOpen(true);
+        return;
+      }
+
       if (data.type === 'NAVIGATE_SHOW' || data.type === 'DOWNLOAD_EVENT' || data.type === 'PLEX_AVAILABLE') {
         const idToOpen = data.showId || data.tmdbId;
         if (idToOpen) {
@@ -663,7 +675,7 @@ function MainApp() {
       window.removeEventListener('focus', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
     };
-  }, [handleTabChange, openShowSmooth, updateShow, showToast]);
+  }, [handleTabChange, openShowSmooth, openFriendMedia, updateShow, showToast]);
 
   const handleActiveTabClick = () => {
     if (closeTopDialog()) return;

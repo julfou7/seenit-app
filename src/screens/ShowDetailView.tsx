@@ -432,8 +432,8 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
         : <div className="flex gap-2">{movieCta}{heroProvider && providerTile(heroProvider)}{canUseFilmMode && !movieAvailable && <MovieDownloadButton state={filmState} progress={Number(filmItem?.progress) || 0} upcoming={filmUpcoming} onPress={pressFilmButton} />}</div>}
       {!isSeries && !hasSeenMedia && !isUnreleased && !isAtCinema && <MovieEndCard runtime={tmdbDetails?.runtime} />}
       {filmUndecided && <MovieUndecidedTrack onRemove={removeUndecidedFilm} />}
-      {/* SEENIT-SOCIAL-001 : où en sont les amis, sans spoiler. */}
-      <FriendMediaCard mediaType={isSeries ? 'tv' : 'movie'} tmdbId={effectiveTmdbId} title={title || show?.title || ''} myShow={show} totalEpisodes={isSeries ? totalEpisodes : undefined} />
+      {/* SEENIT-SOCIAL-001 : où en sont les amis, sans spoiler, et « Recommander à » un ami qui ne l'a pas. */}
+      <FriendMediaCard mediaType={isSeries ? 'tv' : 'movie'} tmdbId={effectiveTmdbId} title={title || show?.title || ''} myShow={show} totalEpisodes={isSeries ? totalEpisodes : undefined} posterPath={posterPath || tmdbDetails?.poster_path} />
       {canUseFilmMode && (filmState === 'active' || filmState === 'waiting' || filmState === 'programmed') && <div ref={filmTrackRef}><MovieDownloadTrack state={filmState} quality={filmItem?.quality} progress={Number(filmItem?.progress) || 0} timeleft={filmItem?.timeleft} waitingHint={filmItem ? availabilityHint(filmItem.availability) : undefined} onCancel={cancelFilm} /></div>}
   </>;
   const detailSynopsis = <>
