@@ -83,7 +83,7 @@ export const BoundedDiscoverGrid = React.memo(function BoundedDiscoverGrid({
   const visibleItems = items.slice(range.start, range.end);
 
   return (
-    <div ref={gridRef} className="grid grid-cols-3 sm:grid-cols-4 gap-x-1.5 gap-y-4 px-1">
+    <div ref={gridRef} className="explorer-grid grid grid-cols-3 sm:grid-cols-4 gap-x-1.5 gap-y-4 px-1">
       {leadingSpacerSize > 0 && (
         <div aria-hidden="true" className="col-span-full" style={{ height: leadingSpacerSize }} />
       )}

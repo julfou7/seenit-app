@@ -45,10 +45,10 @@ export function RoundHeaderButton({ label, onClick, children, expanded }: { labe
 }
 
 export function DetailHero({ imageUrl, title, meta, height = 300, children }: { imageUrl?: string | null; title: string; meta?: React.ReactNode; height?: number; children?: React.ReactNode }) {
-  return <div className="relative w-full bg-zinc-900" style={{ height }}>
+  return <div className="mdx-hero relative w-full bg-zinc-900" style={{ height }}>
     {imageUrl && <img src={imageUrl} alt="" loading="eager" decoding="async" fetchPriority="high" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: 'center 25%' }} />}
     <div className="absolute inset-0" style={{ background: 'linear-gradient(0deg,#09090b 2%,rgba(9,9,11,0.5) 45%,rgba(9,9,11,0.25) 100%)' }} />
-    <div className="absolute left-5 right-5 bottom-3 flex flex-col gap-1.5">
+    <div className="mdx-hero__text absolute left-5 right-5 bottom-3 flex flex-col gap-1.5">
       {title && title !== 'Chargement...' ? <h1 className="text-[32px] font-extrabold leading-[1.05] tracking-[-0.03em] text-[#F2C36B] [filter:drop-shadow(0_2px_10px_rgba(0,0,0,0.8))] line-clamp-3">{title}</h1> : <div className="h-8 w-48 rounded-lg bg-zinc-800/80 animate-pulse" />}
       {meta && <p className="text-[13px] text-zinc-300">{meta}</p>}
       {children}

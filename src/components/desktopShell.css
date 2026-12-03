@@ -1,0 +1,106 @@
+/* #467 — Shell desktop de la PWA. Toutes les règles dépendent de <html data-shell="desktop">, posé
+   uniquement par la PWA Web sur grand écran : le shell mobile et l'APK ne sont jamais concernés. */
+:root[data-shell=desktop] { --desktop-nav-w: 248px; --desktop-content-w: 1180px; }
+
+/* Barre latérale */
+.desktop-nav { position: fixed; inset: 0 auto 0 0; z-index: 165; width: var(--desktop-nav-w, 248px); display: flex; flex-direction: column; gap: 2px; padding: 22px 14px 14px; background: #0c0c0f; border-right: 1px solid rgba(255,255,255,.06); overflow-y: auto; scrollbar-width: none; }
+.desktop-nav__brand { padding: 4px 12px 24px; }
+.desktop-nav__brand img { display: block; height: 40px; width: auto; }
+.desktop-nav__tabs { display: flex; flex-direction: column; gap: 4px; }
+.desktop-nav .navigation-tab { flex-direction: row; justify-content: flex-start; gap: 13px; width: 100%; min-width: 0; min-height: 46px; padding: 0 14px; border-radius: 14px; }
+.desktop-nav .navigation-tab:hover { background: rgba(255,255,255,.05); color: #e4e4e7; }
+.desktop-nav .navigation-tab[aria-current=page] { background: rgba(229,169,61,.1); box-shadow: inset 0 0 0 1px rgba(229,169,61,.24); color: #F2C36B; }
+.desktop-nav .navigation-tab__icon, .desktop-nav .navigation-tab__icon > svg { width: 22px; height: 22px; }
+.desktop-nav .navigation-tab__label { font-size: 15px; font-weight: 650; }
+.desktop-nav .navigation-download-dot { top: -3px; right: -5px; }
+.desktop-nav__heading { display: flex; align-items: center; gap: 8px; margin: 26px 14px 8px; font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #71717a; }
+.desktop-nav__count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #E5A93D; color: #0b0b0f; font-size: 11px; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
+.desktop-nav__friends { display: flex; flex-direction: column; gap: 2px; }
+.desktop-nav__friend, .desktop-nav__account { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 7px 12px; border-radius: 12px; text-align: left; color: #f4f4f5; cursor: pointer; }
+.desktop-nav__friend:hover, .desktop-nav__account:hover { background: rgba(255,255,255,.05); }
+.desktop-nav__friend:focus-visible, .desktop-nav__account:focus-visible { outline: 2px solid #F2C36B; outline-offset: 2px; }
+.desktop-nav__friend-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; font-size: 14px; font-weight: 650; }
+.desktop-nav__friend-text span, .desktop-nav__friend-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.desktop-nav__friend-text small { font-size: 12px; font-weight: 500; color: #71717a; }
+.desktop-nav__friend-icon { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255,255,255,.06); color: #a1a1aa; }
+.desktop-nav__friend--more .desktop-nav__friend-text { color: #a1a1aa; }
+.desktop-nav__account { margin-top: auto; border-top: 1px solid rgba(255,255,255,.06); border-radius: 0 0 12px 12px; padding-top: 14px; }
+.desktop-nav__account[aria-current=page] { color: #F2C36B; }
+.desktop-nav__avatar { width: 36px; height: 36px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800; color: #111; background: linear-gradient(135deg,#f6d28b,#e5a93d); }
+.desktop-nav__account-gear { margin-left: auto; color: #71717a; flex: none; }
+
+/* Cadre de l'appli : toute la largeur à droite de la barre latérale. */
+:root[data-shell=desktop] .app-frame { max-width: none; padding-left: var(--desktop-nav-w); box-shadow: none; }
+:root[data-shell=desktop] .pb-nav { padding-bottom: 2.5rem; }
+
+/* Couches plein écran (fiche média, Réglages, pages de détail) : la zone de travail, la barre latérale reste visible. */
+:root[data-shell=desktop] [data-media-layer],
+:root[data-shell=desktop] [data-settings-root] { left: var(--desktop-nav-w); max-width: none; margin: 0; }
+:root[data-shell=desktop] [data-anchored-menu] { right: 24px !important; }
+
+/* Toasts : centrés dans la zone de travail, sans la réserve de la barre basse. */
+:root[data-shell=desktop] [data-toast-frame] { bottom: 24px; left: calc(var(--desktop-nav-w) + (100vw - var(--desktop-nav-w)) / 2); }
+
+/* Fiche média : bandeau large puis deux colonnes (contenu à gauche, suivi et « Où regarder » à droite). */
+:root[data-shell=desktop] { --desktop-gutter: max(40px, calc((100% - var(--desktop-content-w)) / 2 + 40px)); }
+:root[data-shell=desktop] [data-media-layer] .mdx-hero { height: 400px !important; }
+:root[data-shell=desktop] [data-media-layer] .mdx-hero__text { left: var(--desktop-gutter); right: var(--desktop-gutter); bottom: 18px; }
+:root[data-shell=desktop] [data-media-layer] .mdx-hero__text h1 { font-size: 56px; letter-spacing: -.04em; }
+:root[data-shell=desktop] [data-media-layer] .mdx-hero__text p { font-size: 16px; }
+:root[data-shell=desktop] [data-media-layer] .seenit-sheet-header { left: 24px; right: 24px; }
+.mdx-desktop { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; align-items: start; max-width: var(--desktop-content-w); margin: 0 auto; padding: 8px 40px 48px; }
+.mdx-desktop__main, .mdx-desktop__aside { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mdx-desktop__aside { position: sticky; top: 72px; }
+
+/* Réglages en deux volets : la liste à gauche, le réglage ouvert à droite. */
+:root[data-shell=desktop] [data-settings-root] { flex-direction: row; }
+:root[data-shell=desktop] [data-settings-root] > .reg-root { flex: none; width: 440px; border-right: 1px solid rgba(255,255,255,.06); }
+:root[data-shell=desktop] [data-settings-root]::after { content: "Choisis un réglage dans la liste."; flex: 1; display: grid; place-items: center; color: #52525b; font-size: 15px; font-weight: 600; }
+:root[data-shell=desktop] [data-settings-subscreen] { left: var(--desktop-nav-w); max-width: none; margin: 0; }
+:root[data-shell=desktop] body:has([data-settings-root]) [data-settings-subscreen] { left: calc(var(--desktop-nav-w) + 440px); }
+:root[data-shell=desktop] [data-settings-subscreen] .reg-page { width: 100%; max-width: 760px; margin-inline: auto; padding: 22px 40px 0; }
+:root[data-shell=desktop] [data-settings-root] .reg-page { padding: 22px 24px 0; }
+
+/* Feuilles qui montaient du bas (amis, activité d'un ami) : panneau qui glisse depuis la droite. */
+:root[data-shell=desktop] [data-sheet-layer] { align-items: stretch; justify-content: flex-end; }
+:root[data-shell=desktop] [data-sheet-layer] > section { max-width: 480px; max-height: none; height: 100%; border-radius: 26px 0 0 26px; box-shadow: -30px 0 60px rgba(0,0,0,.55), inset 1px 0 0 rgba(255,255,255,.08); }
+:root[data-shell=desktop] [data-sheet-grabber] { display: none; }
+:root[data-shell=desktop] [data-sheet-layer] > section > .reg-root { padding: 28px 32px; }
+
+/* À voir : la marque et les amis sont déjà dans la barre latérale ; la page prend la largeur de travail. */
+:root[data-shell=desktop] .home-watchlist { max-width: none; padding-inline: max(16px, calc((100% - var(--desktop-content-w)) / 2)); }
+:root[data-shell=desktop] .home-wordmark,
+:root[data-shell=desktop] .home-header [data-friends-button] { display: none; }
+:root[data-shell=desktop] .home-header__top { min-height: 0; justify-content: flex-end; }
+
+/* Téléchargements : en-tête et contenu à largeur de lecture, cartes sur deux colonnes. */
+:root[data-shell=desktop] .downloads-header,
+:root[data-shell=desktop] .downloads-content { padding-inline: max(40px, calc((100% - var(--desktop-content-w)) / 2 + 40px)); }
+/* Seules les sections de cartes individuelles passent sur deux colonnes : « Téléchargés » et « À décider » gardent leur grille d'affiches pleine largeur. */
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) > :first-child,
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) > p { grid-column: 1 / -1; }
+
+/* Explorer : la page prend la largeur de travail, les grilles d'affiches passent à six colonnes. */
+:root[data-shell=desktop] .explorer-root { max-width: var(--desktop-content-w); }
+:root[data-shell=desktop] .explorer-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); column-gap: 14px; }
+
+/* Fiche acteur : même largeur que les autres pages, frise plus dense. */
+:root[data-shell=desktop] .actor-profile { max-width: var(--desktop-content-w); }
+:root[data-shell=desktop] .actor-profile__header { height: 330px; padding-inline: 40px; }
+:root[data-shell=desktop] .actor-profile__header h2 { font-size: 44px; }
+:root[data-shell=desktop] .actor-profile__content { padding-inline: 40px; }
+:root[data-shell=desktop] .actor-profile__grid,
+:root[data-shell=desktop] .actor-timeline .actor-profile__grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 18px 14px; }
+
+/* Fiche épisode : panneau à droite, la fiche série reste visible à gauche. */
+:root[data-shell=desktop] [data-episode-detail] { align-items: flex-end; }
+:root[data-shell=desktop] [data-episode-detail] > .max-w-md { max-width: 640px; box-shadow: -30px 0 60px rgba(0,0,0,.55); }
+
+/* Pages plein écran des versions (choix d'une version, version précise) : panneau à droite. */
+:root[data-shell=desktop] [data-desktop-panel] { left: auto; right: 0; width: 560px; max-width: none; margin: 0; box-shadow: -30px 0 60px rgba(0,0,0,.6), inset 1px 0 0 rgba(255,255,255,.08); }
+/* Barre du mode téléchargement : centrée dans la zone de travail, plus de barre basse à recouvrir. */
+:root[data-shell=desktop] [data-mode-bar] { left: calc(var(--desktop-nav-w) + 24px); right: 24px; bottom: 24px; max-width: 640px; }
+:root[data-shell=desktop] .home-header { display: flex; align-items: center; gap: 16px; padding-top: 18px; }
+:root[data-shell=desktop] .home-header .home-tabs { flex: 1; margin: 0; }
+:root[data-shell=desktop] .home-header__top { order: 2; margin: 0 0 0 auto; }

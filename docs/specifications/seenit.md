@@ -314,6 +314,11 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   commencée mais pas finie, ou une **finale** d'une saison commencée où il reste des épisodes sortis, entre aussi,
   avec « N à rattraper » après la date de la carte — seulement quand le total de la saison est
   prouvé. Toujours la sortie la plus proche d'abord, désormais **huit cartes** au plus.
+- **SEENIT-UX-026** — **PWA grand écran** (`USR-2026-12-03-002`, #467) : la PWA Web, hors APK, passe en
+  shell desktop à partir de **1024 px** de large (`<html data-shell="desktop">`). Une **barre latérale** (À voir,
+  Explorer, Téléchargements si activé, Moi, amis, compte) remplace la barre basse ; fiches série et film en deux
+  colonnes, **Réglages en deux volets** (la liste reste utilisable quand un réglage est ouvert), feuilles et pages
+  de versions en panneaux à droite. Toute règle de style desktop dépend de `data-shell` : le mobile ne change pas.
 - **Pas vu depuis un moment** contient les séries candidates qui ne sont ni dans « Nouveautés » ni dans
   « Continuer à regarder ». Pour une série déjà commencée, cela correspond donc à un dernier visionnage
   **strictement supérieur à 60 jours** (`> 60 jours`). Une série jamais commencée et devenue trop ancienne

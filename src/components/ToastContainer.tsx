@@ -347,6 +347,7 @@ export function ToastContainer() {
           role={navigationTarget ? 'button' : undefined}
           tabIndex={navigationTarget ? 0 : undefined}
           aria-label={navigationTarget ? `Ouvrir la fiche ${parsed.title || show?.title || ''}`.trim() : undefined}
+          data-toast-frame=""
           className={cn(
             "fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-[99999] w-full max-w-md px-3 pointer-events-auto touch-none select-none active:cursor-grabbing flex justify-center",
             navigationTarget ? "cursor-pointer" : "cursor-grab",

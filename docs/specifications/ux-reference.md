@@ -98,6 +98,15 @@ Le contrat d'appui/reset de #178 est distinct de cet ordre visuel et désormais 
   ni préférences cloud. L'onglet actif est annoncé aux technologies d'assistance.
 - Le double appui applicatif ne remplace pas l'activation standard du lecteur d'écran. Les tests
   TalkBack doivent vérifier son comportement réel.
+## 3.2 PWA grand écran — barre latérale #467
+
+Sur la PWA Web à partir de 1024 px (jamais dans l'APK), `<html data-shell="desktop">` remplace l'îlot
+bas par une barre latérale de 248 px : mêmes boutons `NavigationTabButton`, même `aria-current`, même
+appui long/clic droit/Maj+F10 et même double appui de reset, avec un survol et un focus visibles. Toute
+adaptation d'écran dépend de cet attribut : le shell mobile ne change jamais. Les couches plein écran
+(fiche média, fiche acteur, Réglages) commencent à droite de la barre latérale ; les feuilles et pages
+de détail deviennent des panneaux à droite ; Échap et Retour gardent leur effet habituel.
+
 ## 3.1 Fiche épisode — navigation accessible livrée #179
 
 - Le swipe horizontal reste inchangé : gauche → épisode suivant, droite → épisode précédent.

@@ -4459,6 +4459,27 @@
       ]
     },
     {
+      "id": "SEENIT-UX-026",
+      "title": "PWA grand écran : barre latérale et écrans adaptés à partir de 1024 px, jamais sur l’APK",
+      "targets": [
+        "pwa"
+      ],
+      "tests": [
+        {
+          "file": "tests/desktopShell.test.ts",
+          "contains": "SEENIT-UX-026 #467 shell desktop : uniquement la PWA Web sur grand écran, jamais l’APK"
+        },
+        {
+          "file": "tests/desktopShell.test.ts",
+          "contains": "SEENIT-UX-026 #467 styles desktop : toute adaptation d’écran dépend de html[data-shell=desktop]"
+        },
+        {
+          "file": "tests/desktopShell.test.ts",
+          "contains": "SEENIT-UX-026 #467 Réglages en deux volets : la liste reste utilisable quand un réglage est ouvert"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-PROFILE-005",
       "title": "Animations de Mes chiffres et Mon année une fois à l'entrée, sur transform et opacity",
       "targets": [

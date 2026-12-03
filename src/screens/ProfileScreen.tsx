@@ -185,6 +185,13 @@ export const ProfileScreen = React.memo(function ProfileScreen({
     };
   }, [backHome, page.kind, selectedPersonId, showSettings, showToast]);
 
+  // #467 : le compte de la barre latérale desktop ouvre les Réglages même si « Moi » est déjà monté (revue Codex #1130).
+  useEffect(() => {
+    const open = () => setShowSettings(true);
+    window.addEventListener('profile-open-settings', open);
+    return () => window.removeEventListener('profile-open-settings', open);
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') return;
@@ -349,7 +356,7 @@ export const ProfileScreen = React.memo(function ProfileScreen({
 
       {/* SETTINGS OVERLAY MODAL */}
       {showSettings && isProfileVisible && (
-        <DialogLayer onDismiss={handleAnimatedBackSettings} label="Réglages" historyMode="local" role="dialog" blocking={false} data-settings-layer=""
+        <DialogLayer onDismiss={handleAnimatedBackSettings} label="Réglages" historyMode="local" role="dialog" blocking={false} data-settings-layer="" data-settings-root=""
           className={cn(
             "reg-root fixed inset-0 max-w-md mx-auto z-50 flex flex-col transition-transform duration-300 ease-out",
             isExitingSettings ? "translate-x-full" : "translate-x-0"

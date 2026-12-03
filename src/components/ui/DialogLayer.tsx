@@ -13,6 +13,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', () => {
     skipOrphanedDialogEntry(window.history.state, id => surfaces.has(id), () => window.history.back());
   });
+  // #467 : passer du shell mobile au desktop (ou l'inverse) change les surfaces inertes, sans attendre l'ouverture d'un dialogue.
+  new MutationObserver(() => syncBackground()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-shell'] });
 }
 
 function activeSurface() {
@@ -45,6 +47,9 @@ function syncBackground() {
     // Les toasts ne sont jamais modaux : un dialogue ouvert ne les rend pas inertes (retour v1.4.301).
     if (child.hasAttribute('data-toast-layer')) continue;
     if (active.dataset.dialogBlocking === 'false' && !child.hasAttribute('data-dialog-layer')) continue;
+    // #467 : sur grand écran, les Réglages sont en deux volets ; la liste reste utilisable pendant qu'un réglage est ouvert à droite.
+    if (active.dataset.dialogBlocking === 'false' && active.hasAttribute('data-settings-subscreen') && child.hasAttribute('data-settings-root')
+      && document.documentElement.dataset.shell === 'desktop') continue;
     inertBefore.set(child, child.inert);
     child.inert = true;
   }

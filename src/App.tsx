@@ -19,6 +19,8 @@ import { LoginScreen } from './screens/LoginScreen';
 import { SplashScreen } from './components/SplashScreen';
 
 import { BottomNav } from './components/BottomNav';
+import { DesktopSideNav } from './components/DesktopSideNav';
+import { usePublishedShellMode } from './features/navigation/desktopShell';
 import { ToastContainer } from './components/ToastContainer';
 import { CompletionCelebration } from './components/CompletionCelebration';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
@@ -230,6 +232,8 @@ function MainApp() {
   const [shortcut, setShortcut] = useState<{ tab: RootNavigationTab; request: number } | null>(null);
   const shortcutSequence = useRef(0);
   const [quickAccountOpen, setQuickAccountOpen] = useState(false);
+  // #467 : la PWA sur grand écran remplace la barre basse par une barre latérale (jamais dans l'APK).
+  const desktopShell = usePublishedShellMode() === 'desktop';
 
   const selectedLocalShow = selectedShow?.type === 'local'
     ? shows.find(show => String(show.id) === String(selectedShow.id) || String(show.tmdbId) === String(selectedShow.id))
@@ -711,7 +715,7 @@ function MainApp() {
 
   return (
     <div className="w-full min-h-[100dvh] bg-[#040406] flex justify-center selection:bg-[#E5A93D]/30">
-      <div className="w-full max-w-md bg-premium-ambient h-[100dvh] flex flex-col relative shadow-2xl shadow-black/90 overflow-hidden pt-safe">
+      <div className="app-frame w-full max-w-md bg-premium-ambient h-[100dvh] flex flex-col relative shadow-2xl shadow-black/90 overflow-hidden pt-safe">
 
         <PWAInstallBanner />
         <AppUpdateBanner />
@@ -780,13 +784,20 @@ function MainApp() {
           )}
         </div>
 
-        <BottomNav
+        {desktopShell ? <DesktopSideNav
           currentTab={currentTab}
           onTabChange={handleTabChange}
           onActiveTabClick={handleActiveTabClick}
           onActiveTabDoubleClick={handleActiveTabDoubleClick}
           onLongPress={handleNavigationLongPress}
-        />
+          onOpenSettings={() => { handleTabChange('settings'); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('profile-open-settings'))); }}
+        /> : <BottomNav
+          currentTab={currentTab}
+          onTabChange={handleTabChange}
+          onActiveTabClick={handleActiveTabClick}
+          onActiveTabDoubleClick={handleActiveTabDoubleClick}
+          onLongPress={handleNavigationLongPress}
+        />}
 
         {quickAccountOpen && <Suspense fallback={null}><QuickAccountSheet onClose={() => setQuickAccountOpen(false)} /></Suspense>}
         <FriendsLayer onOpenMedia={openFriendMedia} />

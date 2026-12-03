@@ -90,7 +90,7 @@ export default function PreciseVersionPage({ target, onClose }: { target: Precis
   };
 
   return <DialogLayer onDismiss={onClose} label="Version précise" role="dialog" data-precise-version
-    className="fixed inset-0 z-[180] max-w-md mx-auto bg-[#0B0B0D] text-white flex flex-col">
+    data-desktop-panel="" className="fixed inset-0 z-[180] max-w-md mx-auto bg-[#0B0B0D] text-white flex flex-col">
     <VersionPageHeader label="Version précise" title={title} scope={scopeLabel} onBack={onClose} />
 
     <div className="shrink-0 px-4 pb-2.5"><VersionFilterChips value={filter} onChange={label => { setFilter(label); setOpen(null); }} /></div>
