@@ -38,6 +38,7 @@ import { MovieDownloadButton, MovieDownloadTrack, MovieUndecidedTrack, type Film
 import { removeRecentImport } from '../features/downloads/recentImports';
 import { downloadGroup } from '../features/downloads/downloadGroups';
 import { availabilityHint } from '../features/downloads/downloadAvailability';
+import { useShellMode } from '../features/navigation/desktopShell';
 import { seriesAirStatus, type SeriesAirTone } from '../features/shows/seriesAirStatus';
 
 interface ShowDetailViewProps {
@@ -68,6 +69,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
   const { areThemesExpanded, backdropUrl, collectionData, collectionLoading, originBroadcaster, downloadTargetEpisode, downloadTargetSeason, dropShow, effectiveTmdbId, epStatus, expandedSeason, followShow, handleAnimatedBack, handleDeleteShow, handleShare, handleSyncSingle, handleWatchNextEpisode, hasSeenMedia, hasTrailer, isDownloadModalOpen, isExiting, isRefreshingPlex, isSeries, isSyncingSingle, isSynopsisExpanded, isUnreleased, keywords, loadSeason, mainScrollRef, nextEp, onShowClick, openEpisodeModal, openPersonModal, plexMediaInfo, posterPath, providers, providersFailed, ratingInfo, refreshPlexAvailability, releaseYear, remainingTimeMinutes, requestedMediaKey, restoreShow, resumeShow, rewatchShow, seasonsCache, seenCount, selectedEpisode, selectedPersonId, setAreThemesExpanded, setDownloadTargetEpisode, setDownloadTargetSeason, setIsDownloadModalOpen, setIsSynopsisExpanded, setSeasonsCache, setSelectedEpisode, setSelectedPersonId, setShowMenu, setTrailerModalVideos, show, showMenu, showToast, sortedProviders, title, tmdbDetails, toggleEpisodeSeen, toggleFavorite, toggleMovieSeen, togglePlanToWatchMovie, toggleSeasonSeen, totalEpisodes, trailerModalVideos, universeData, userPlatforms, ytVideos } = model;
   const libraryShows = useShowsStore(state => state.shows);
   const downloadsEnabled = useDownloadConfigStore(isDownloadFeatureEnabled);
+  const desktopShell = useShellMode() === 'desktop';
   const movieAvailable = !isSeries && Boolean(model.presence.radarrHasFile || model.presence.plexInfo?.available);
   const redditVisibleTitle = tmdbDetails?.name || tmdbDetails?.title || show?.title || '';
   const redditMovieOriginalTitle = tmdbDetails?.original_title || show?.originalTitle || null;
@@ -409,6 +411,59 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
   const menuItem = 'w-full min-h-[52px] px-3.5 py-2 text-left text-[15.5px] font-bold flex items-center gap-3 active:bg-white/5';
   const menuSub = (text: string) => <span className="block mt-px text-[12.5px] font-medium text-zinc-400">{text}</span>;
 
+  // #467 : sur la PWA grand écran, la fiche passe sur deux colonnes ; le mobile garde son ordre exact.
+  const detailLead = <>
+      {areThemesExpanded && <ThemesCard genres={genres} keywords={keywords} />}
+      {/* #857 : note, âge et bande-annonce en tête, au-dessus du bouton principal (film comme série). */}
+      <div className="flex flex-wrap gap-1.5 min-h-7">
+        {!tmdbDetails ? <><div className="h-7 w-20 rounded-lg bg-zinc-800/80 animate-pulse" /><div className="h-7 w-14 rounded-lg bg-zinc-800/80 animate-pulse" /></> : <>
+          {isAtCinema && <DetailChip className="text-[#F2C36B] shadow-[inset_0_0_0_1px_rgba(229,169,61,0.5)]">🎟 Au cinéma</DetailChip>}
+          {isUpcomingMovie && <DetailChip className="text-[#F2C36B]">À venir</DetailChip>}
+          {airStatus && <DetailChip className={AIR_TONE_CLASS[airStatus.tone]} aria-label={`Série ${airStatus.label.toLowerCase()}${airStatus.detail ? `, ${airStatus.detail}` : ''}`}><strong>{airStatus.label}</strong>{airStatus.detail && <small className="text-[11px] font-semibold opacity-75">· {airStatus.detail}</small>}</DetailChip>}
+          {tmdbRating && <DetailChip>★ {tmdbRating} TMDB</DetailChip>}
+          {titleRating.insufficient && <DetailChip className="text-zinc-400">Notes TMDB insuffisantes</DetailChip>}
+          <DetailChip className={ratingInfo.colorClass} aria-label={ratingInfo.provenance ? `${ratingInfo.label}, classification ${ratingInfo.provenance}` : ratingInfo.label} title={ratingInfo.provenance ? `${ratingInfo.provenance} · ${ratingInfo.label}` : ratingInfo.label}><strong>{ratingInfo.label}</strong>{ratingInfo.provenance && <small className="text-[9px] font-semibold opacity-65">{ratingInfo.provenance}</small>}</DetailChip>
+          {hasTrailer && <button type="button" onClick={() => setTrailerModalVideos(ytVideos)} className="inline-flex h-7 min-h-7 items-center gap-1 rounded-lg bg-[#18181b] px-2.5 text-[12px] font-bold text-zinc-100 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"><Play size={12} className="fill-current" />Bande-annonce</button>}
+        </>}
+      </div>
+  </>;
+  const detailActions = <>
+      {isSeries ? <SeriesProgressCard seenCount={seenCount} totalEpisodes={totalEpisodes} remainingMinutes={remainingTimeMinutes} seasons={seasons} show={show}>{seriesCta}{heroProvider && providerTile(heroProvider)}{canUseDownloadMode && show && <DownloadModeToggle active={downloadMode} badge={activeDownloads} onToggle={toggleDownloadMode} />}</SeriesProgressCard>
+        : <div className="flex gap-2">{movieCta}{heroProvider && providerTile(heroProvider)}{canUseFilmMode && !movieAvailable && <MovieDownloadButton state={filmState} progress={Number(filmItem?.progress) || 0} upcoming={filmUpcoming} onPress={pressFilmButton} />}</div>}
+      {!isSeries && !hasSeenMedia && !isUnreleased && !isAtCinema && <MovieEndCard runtime={tmdbDetails?.runtime} />}
+      {filmUndecided && <MovieUndecidedTrack onRemove={removeUndecidedFilm} />}
+      {/* SEENIT-SOCIAL-001 : où en sont les amis, sans spoiler. */}
+      <FriendMediaCard mediaType={isSeries ? 'tv' : 'movie'} tmdbId={effectiveTmdbId} title={title || show?.title || ''} myShow={show} totalEpisodes={isSeries ? totalEpisodes : undefined} />
+      {canUseFilmMode && (filmState === 'active' || filmState === 'waiting' || filmState === 'programmed') && <div ref={filmTrackRef}><MovieDownloadTrack state={filmState} quality={filmItem?.quality} progress={Number(filmItem?.progress) || 0} timeleft={filmItem?.timeleft} waitingHint={filmItem ? availabilityHint(filmItem.availability) : undefined} onCancel={cancelFilm} /></div>}
+  </>;
+  const detailSynopsis = <>
+      {tmdbDetails ? <DetailSynopsis text={tmdbDetails.overview || 'Aucun synopsis disponible.'} expanded={isSynopsisExpanded} onToggle={() => setIsSynopsisExpanded(!isSynopsisExpanded)} /> : <div className="space-y-2 animate-pulse" aria-hidden="true"><div className="h-3.5 w-full rounded bg-zinc-800/80" /><div className="h-3.5 w-4/5 rounded bg-zinc-800/80" /></div>}
+  </>;
+  const detailSeasons = <>
+      {isSeries && <>
+        {averagesView === 'chart' && <SeasonAverageChart averages={averages} />}
+        <SeasonPills seasons={seasons} averages={averagesView === 'tiles' ? averages : undefined} nextKey={nextKey} episodesOf={season => seasonsCache[season]?.episodes || null} show={show} selected={expandedSeason} onSelect={season => { if (season !== expandedSeason) void loadSeason(season); }}
+          downloading={canUseDownloadMode && downloadMode ? season => Boolean(model.hasActiveDownloadInScope?.({ mediaType: 'tv', tmdbId: Number(effectiveTmdbId), seasonNumber: season })) : undefined} />
+        {downloadMode && selectedSeason && <DownloadModeBanner season={selectedSeason.season_number} states={modeStates} progress={episode => model.getEpisodeDownload(effectiveTmdbId || undefined, tmdbDetails?.external_ids?.tvdb_id || show?.tvdbId, selectedSeason.season_number, episode)?.progress} picked={pickedEpisodes} allPicked={allPicked} canPick={selectableEpisodes.length > 0} onToggleAll={toggleAllHere} onSegment={pickSegment} />}
+        {selectedSeason && <SeasonPanel season={selectedSeason} averageShownAbove={averagesView !== 'none' && averages.some(entry => entry.season === selectedSeason.season_number)} episodes={selectedEpisodes}show={show} nextKey={nextKey} runtimeFallback={runtimeFallback} onToggleSeason={event => toggleSeasonSeen(event, selectedSeason.season_number, selectedSeason.episode_count || 0)} onToggleEpisode={(event, episode) => toggleEpisodeSeen(event, selectedSeason.season_number, episode)} onOpenEpisode={episode => openEpisodeModal(selectedSeason.season_number, episode)} onSeasonTrailer={seasonVideos.length ? () => setTrailerModalVideos(seasonVideos) : undefined}
+          downloadMode={canUseDownloadMode ? { active: downloadMode, picked: pickedEpisodes, onToggle: togglePickedEpisode } : null}
+          episodesHasFile={model.presence.episodesHasFile} episodesMonitored={model.presence.episodesMonitored}
+          getEpisodeDownload={episode => model.getEpisodeDownload(effectiveTmdbId || undefined, tmdbDetails?.external_ids?.tvdb_id || show?.tvdbId, selectedSeason.season_number, episode)} />}
+      </>}
+  </>;
+  const detailWhere = <>
+      <WhereToWatchCard providers={sortedProviders} loading={plexMediaInfo === null || providers === null} userPlatforms={userPlatforms} title={title} fallbackLink={providers?.link} onOpenPlex={openPlex} onRefreshPlex={() => void refreshPlexAvailability()} refreshing={isRefreshingPlex} canRefresh={Boolean(effectiveTmdbId)} origin={originalBroadcasterRow(originBroadcaster, tmdbDetails?.homepage)} emptyLabel={isUnreleased ? 'Bientôt disponible' : 'Pas encore disponible en streaming en France.'} failed={providersFailed} />
+  </>;
+  const detailTail = <>
+      {isSeries && <CastRows cast={cast} isSeries totalEpisodes={totalEpisodes || Number(tmdbDetails?.number_of_episodes) || 0} loading={!tmdbDetails || !castPayloadKnown} onOpenPerson={openPersonModal} />}
+      {collectionData?.parts?.length > 0 && <RelationList title={tmdbDetails?.belongs_to_collection?.name || 'Ordre de visionnage'} subtitle="Ordre de visionnage" parts={collectionData.parts} currentKey={requestedMediaKey} shows={libraryShows} timeline onOpen={relationOpen} />}
+      {universeData?.parts?.length > 0 && <RelationList title={universeData.parts[0]?.seenitRelationKind === 'franchise' ? 'Dans la même franchise' : 'Dans le même univers'} parts={universeData.parts} currentKey={requestedMediaKey} shows={libraryShows} timeline={false} onOpen={relationOpen} />}
+      {collectionLoading && <RelationsLoading />}
+      {!isSeries && <VerifiedSimilarRail movie={tmdbDetails} excludedIds={collectionIds} onOpen={movieId => onShowClick && onShowClick(movieId, 'movie')} />}
+      {!isSeries && <CastRows cast={cast} isSeries={false} totalEpisodes={0} loading={!tmdbDetails || !castPayloadKnown} onOpenPerson={openPersonModal} />}
+      <RedditSection query={isSeries ? `${redditVisibleTitle} series discussion` : redditMovieQuery} resolveQuery={isSeries ? undefined : resolveRedditMovieQuery} isLocked={false} title="Discussions Reddit" description="Retrouvez les avis, théories et spoilers de la communauté." />
+      {(downloadMode || filmMode) && <div aria-hidden="true" className="h-24" />}
+  </>;
   return (
     <div ref={mainScrollRef} style={{ transform: isExiting ? 'translateX(100%)' : undefined }} className="flex-1 overflow-y-auto bg-[#09090b] text-white relative pb-nav w-full h-full transition-transform duration-300 ease-out">
       <div className="sticky top-0 z-40 h-0">
@@ -440,51 +495,11 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
 
       <DetailHero imageUrl={backdropUrl || posterPath} title={title} meta={tmdbDetails || year ? meta : null} height={isSeries ? 300 : 380} />
 
-      <div className="px-4 pt-1.5 pb-8 flex flex-col gap-3.5">
-        {areThemesExpanded && <ThemesCard genres={genres} keywords={keywords} />}
-        {/* #857 : note, âge et bande-annonce en tête, au-dessus du bouton principal (film comme série). */}
-        <div className="flex flex-wrap gap-1.5 min-h-7">
-          {!tmdbDetails ? <><div className="h-7 w-20 rounded-lg bg-zinc-800/80 animate-pulse" /><div className="h-7 w-14 rounded-lg bg-zinc-800/80 animate-pulse" /></> : <>
-            {isAtCinema && <DetailChip className="text-[#F2C36B] shadow-[inset_0_0_0_1px_rgba(229,169,61,0.5)]">🎟 Au cinéma</DetailChip>}
-            {isUpcomingMovie && <DetailChip className="text-[#F2C36B]">À venir</DetailChip>}
-            {airStatus && <DetailChip className={AIR_TONE_CLASS[airStatus.tone]} aria-label={`Série ${airStatus.label.toLowerCase()}${airStatus.detail ? `, ${airStatus.detail}` : ''}`}><strong>{airStatus.label}</strong>{airStatus.detail && <small className="text-[11px] font-semibold opacity-75">· {airStatus.detail}</small>}</DetailChip>}
-            {tmdbRating && <DetailChip>★ {tmdbRating} TMDB</DetailChip>}
-            {titleRating.insufficient && <DetailChip className="text-zinc-400">Notes TMDB insuffisantes</DetailChip>}
-            <DetailChip className={ratingInfo.colorClass} aria-label={ratingInfo.provenance ? `${ratingInfo.label}, classification ${ratingInfo.provenance}` : ratingInfo.label} title={ratingInfo.provenance ? `${ratingInfo.provenance} · ${ratingInfo.label}` : ratingInfo.label}><strong>{ratingInfo.label}</strong>{ratingInfo.provenance && <small className="text-[9px] font-semibold opacity-65">{ratingInfo.provenance}</small>}</DetailChip>
-            {hasTrailer && <button type="button" onClick={() => setTrailerModalVideos(ytVideos)} className="inline-flex h-7 min-h-7 items-center gap-1 rounded-lg bg-[#18181b] px-2.5 text-[12px] font-bold text-zinc-100 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"><Play size={12} className="fill-current" />Bande-annonce</button>}
-          </>}
-        </div>
-        {isSeries ? <SeriesProgressCard seenCount={seenCount} totalEpisodes={totalEpisodes} remainingMinutes={remainingTimeMinutes} seasons={seasons} show={show}>{seriesCta}{heroProvider && providerTile(heroProvider)}{canUseDownloadMode && show && <DownloadModeToggle active={downloadMode} badge={activeDownloads} onToggle={toggleDownloadMode} />}</SeriesProgressCard>
-          : <div className="flex gap-2">{movieCta}{heroProvider && providerTile(heroProvider)}{canUseFilmMode && !movieAvailable && <MovieDownloadButton state={filmState} progress={Number(filmItem?.progress) || 0} upcoming={filmUpcoming} onPress={pressFilmButton} />}</div>}
-        {!isSeries && !hasSeenMedia && !isUnreleased && !isAtCinema && <MovieEndCard runtime={tmdbDetails?.runtime} />}
-        {filmUndecided && <MovieUndecidedTrack onRemove={removeUndecidedFilm} />}
-        {/* SEENIT-SOCIAL-001 : où en sont les amis, sans spoiler. */}
-        <FriendMediaCard mediaType={isSeries ? 'tv' : 'movie'} tmdbId={effectiveTmdbId} title={title || show?.title || ''} myShow={show} totalEpisodes={isSeries ? totalEpisodes : undefined} />
-        {canUseFilmMode && (filmState === 'active' || filmState === 'waiting' || filmState === 'programmed') && <div ref={filmTrackRef}><MovieDownloadTrack state={filmState} quality={filmItem?.quality} progress={Number(filmItem?.progress) || 0} timeleft={filmItem?.timeleft} waitingHint={filmItem ? availabilityHint(filmItem.availability) : undefined} onCancel={cancelFilm} /></div>}
-
-        {tmdbDetails ? <DetailSynopsis text={tmdbDetails.overview || 'Aucun synopsis disponible.'} expanded={isSynopsisExpanded} onToggle={() => setIsSynopsisExpanded(!isSynopsisExpanded)} /> : <div className="space-y-2 animate-pulse" aria-hidden="true"><div className="h-3.5 w-full rounded bg-zinc-800/80" /><div className="h-3.5 w-4/5 rounded bg-zinc-800/80" /></div>}
-
-        {isSeries && <>
-          {averagesView === 'chart' && <SeasonAverageChart averages={averages} />}
-          <SeasonPills seasons={seasons} averages={averagesView === 'tiles' ? averages : undefined} nextKey={nextKey} episodesOf={season => seasonsCache[season]?.episodes || null} show={show} selected={expandedSeason} onSelect={season => { if (season !== expandedSeason) void loadSeason(season); }}
-            downloading={canUseDownloadMode && downloadMode ? season => Boolean(model.hasActiveDownloadInScope?.({ mediaType: 'tv', tmdbId: Number(effectiveTmdbId), seasonNumber: season })) : undefined} />
-          {downloadMode && selectedSeason && <DownloadModeBanner season={selectedSeason.season_number} states={modeStates} progress={episode => model.getEpisodeDownload(effectiveTmdbId || undefined, tmdbDetails?.external_ids?.tvdb_id || show?.tvdbId, selectedSeason.season_number, episode)?.progress} picked={pickedEpisodes} allPicked={allPicked} canPick={selectableEpisodes.length > 0} onToggleAll={toggleAllHere} onSegment={pickSegment} />}
-          {selectedSeason && <SeasonPanel season={selectedSeason} averageShownAbove={averagesView !== 'none' && averages.some(entry => entry.season === selectedSeason.season_number)} episodes={selectedEpisodes}show={show} nextKey={nextKey} runtimeFallback={runtimeFallback} onToggleSeason={event => toggleSeasonSeen(event, selectedSeason.season_number, selectedSeason.episode_count || 0)} onToggleEpisode={(event, episode) => toggleEpisodeSeen(event, selectedSeason.season_number, episode)} onOpenEpisode={episode => openEpisodeModal(selectedSeason.season_number, episode)} onSeasonTrailer={seasonVideos.length ? () => setTrailerModalVideos(seasonVideos) : undefined}
-            downloadMode={canUseDownloadMode ? { active: downloadMode, picked: pickedEpisodes, onToggle: togglePickedEpisode } : null}
-            episodesHasFile={model.presence.episodesHasFile} episodesMonitored={model.presence.episodesMonitored}
-            getEpisodeDownload={episode => model.getEpisodeDownload(effectiveTmdbId || undefined, tmdbDetails?.external_ids?.tvdb_id || show?.tvdbId, selectedSeason.season_number, episode)} />}
-        </>}
-
-        <WhereToWatchCard providers={sortedProviders} loading={plexMediaInfo === null || providers === null} userPlatforms={userPlatforms} title={title} fallbackLink={providers?.link} onOpenPlex={openPlex} onRefreshPlex={() => void refreshPlexAvailability()} refreshing={isRefreshingPlex} canRefresh={Boolean(effectiveTmdbId)} origin={originalBroadcasterRow(originBroadcaster, tmdbDetails?.homepage)} emptyLabel={isUnreleased ? 'Bientôt disponible' : 'Pas encore disponible en streaming en France.'} failed={providersFailed} />
-
-        {isSeries && <CastRows cast={cast} isSeries totalEpisodes={totalEpisodes || Number(tmdbDetails?.number_of_episodes) || 0} loading={!tmdbDetails || !castPayloadKnown} onOpenPerson={openPersonModal} />}
-        {collectionData?.parts?.length > 0 && <RelationList title={tmdbDetails?.belongs_to_collection?.name || 'Ordre de visionnage'} subtitle="Ordre de visionnage" parts={collectionData.parts} currentKey={requestedMediaKey} shows={libraryShows} timeline onOpen={relationOpen} />}
-        {universeData?.parts?.length > 0 && <RelationList title={universeData.parts[0]?.seenitRelationKind === 'franchise' ? 'Dans la même franchise' : 'Dans le même univers'} parts={universeData.parts} currentKey={requestedMediaKey} shows={libraryShows} timeline={false} onOpen={relationOpen} />}
-        {collectionLoading && <RelationsLoading />}
-        {!isSeries && <VerifiedSimilarRail movie={tmdbDetails} excludedIds={collectionIds} onOpen={movieId => onShowClick && onShowClick(movieId, 'movie')} />}
-        {!isSeries && <CastRows cast={cast} isSeries={false} totalEpisodes={0} loading={!tmdbDetails || !castPayloadKnown} onOpenPerson={openPersonModal} />}
-        <RedditSection query={isSeries ? `${redditVisibleTitle} series discussion` : redditMovieQuery} resolveQuery={isSeries ? undefined : resolveRedditMovieQuery} isLocked={false} title="Discussions Reddit" description="Retrouvez les avis, théories et spoilers de la communauté." />
-        {(downloadMode || filmMode) && <div aria-hidden="true" className="h-24" />}
+      <div className={desktopShell ? 'mdx-desktop' : 'px-4 pt-1.5 pb-8 flex flex-col gap-3.5'}>
+        {desktopShell ? <>
+          <div className="mdx-desktop__main">{detailLead}{detailSynopsis}{detailSeasons}{detailTail}</div>
+          <aside className="mdx-desktop__aside" aria-label="Suivi et visionnage">{detailActions}{detailWhere}</aside>
+        </> : <>{detailLead}{detailActions}{detailSynopsis}{detailSeasons}{detailWhere}{detailTail}</>}
       </div>
 
       {selectedEpisode && <EpisodeDetailModal show={show} season={selectedEpisode.season} episode={selectedEpisode.episode} tmdbShowTitle={tmdbDetails?.name || tmdbDetails?.title} tmdbShowId={effectiveTmdbId}

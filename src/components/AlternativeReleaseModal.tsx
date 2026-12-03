@@ -216,7 +216,7 @@ export function AlternativeReleaseModal({ item, onClose }: { item: LiveDownloadI
     item.size > 0 ? formatBytes(item.size) : ''].filter(Boolean).join(' · ');
   const currentBadges = releaseBadges(item.releaseTitle || '').slice(0, 5);
   return <DialogLayer onDismiss={onClose} canDismiss={!sending} label="Autre version" role="dialog" data-alternative-release
-    className="fixed inset-0 z-[180] max-w-md mx-auto bg-[#0B0B0D] text-white flex flex-col">
+    data-desktop-panel="" className="fixed inset-0 z-[180] max-w-md mx-auto bg-[#0B0B0D] text-white flex flex-col">
     <VersionPageHeader label="Autre version" title={title} scope={scopeLabel} onBack={onClose} disabled={sending} />
 
     <div className="shrink-0 px-4 pb-2.5 flex flex-col gap-2">

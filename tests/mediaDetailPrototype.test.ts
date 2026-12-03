@@ -193,7 +193,10 @@ test('SEENIT-UX-019 une seule fiche acteur, la barre visible sur la fiche et un 
   const view = readFileSync('src/screens/ShowDetailView.tsx', 'utf8');
   assert.match(view, /label=\{`Voir \$\{code\}`\}[^\n]*onClick=\{handleWatchNextEpisode\}/, 'le bouton or ouvre l’épisode, il ne marque rien');
   // Retour terrain du 18/11 : genres et thèmes s'ouvrent depuis le haut de fiche, juste sous le hero, plus sous le synopsis.
-  assert.ok(view.indexOf('<ThemesCard') > view.indexOf('<DetailHero') && view.indexOf('<ThemesCard') < view.indexOf('<DetailSynopsis'), 'genres et thèmes sous le hero');
+  // #467 : le corps de fiche est découpé en blocs (une colonne sur mobile, deux sur grand écran) ; les genres restent dans le bloc d'ouverture, rendu sous le hero et avant le synopsis.
+  const lead = view.slice(view.indexOf('const detailLead'), view.indexOf('const detailActions'));
+  const render = view.slice(view.indexOf('<DetailHero'));
+  assert.ok(lead.includes('<ThemesCard') && render.indexOf('{detailLead}') > 0 && render.indexOf('{detailLead}') < render.indexOf('{detailSynopsis}') && render.lastIndexOf('{detailLead}') < render.lastIndexOf('{detailSynopsis}'), 'genres et thèmes sous le hero');
   assert.equal(view.split('<ThemesCard').length, 2, 'une seule rangée de genres et thèmes');
   assert.match(readFileSync('src/screens/MediaDetailColdShell.tsx', 'utf8'), /style=\{\{ height: isSeries \? 300 : 380 \}\}/);
 });

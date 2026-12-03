@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { DESKTOP_SHELL_QUERY, desktopNavigationTabIds, resolveShellMode } from '../src/features/navigation/desktopShell.ts';
+
+const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+test('#467 shell desktop : uniquement la PWA Web sur grand écran, jamais l’APK', () => {
+  assert.equal(DESKTOP_SHELL_QUERY, '(min-width: 1024px)');
+  assert.equal(resolveShellMode({ native: false, wide: true }), 'desktop');
+  assert.equal(resolveShellMode({ native: false, wide: false }), 'mobile');
+  // Une tablette ou un Chromebook Android garde le shell mobile de l'APK.
+  assert.equal(resolveShellMode({ native: true, wide: true }), 'mobile');
+  assert.equal(resolveShellMode({ native: true, wide: false }), 'mobile');
+});
+
+test('#467 barre latérale : ordre du contrat et Téléchargements conditionnel', () => {
+  assert.deepEqual(desktopNavigationTabIds(true), ['watchlist', 'discover', 'downloads', 'profile']);
+  assert.deepEqual(desktopNavigationTabIds(false), ['watchlist', 'discover', 'profile']);
+  const nav = read('src/components/DesktopSideNav.tsx');
+  // Même bouton que la barre basse : état actif accessible, appui long et double appui conservés.
+  assert.match(nav, /<NavigationTabButton key=\{tab\.id\} tab=\{tab\} active=\{rootTab === tab\.id\}/);
+  assert.match(nav, /aria-label="Navigation principale"/);
+});
+
+test('#467 l’appli monte soit la barre latérale, soit la barre basse', () => {
+  const app = read('src/App.tsx');
+  assert.match(app, /const desktopShell = usePublishedShellMode\(\) === 'desktop';/);
+  assert.match(app, /\{desktopShell \? <DesktopSideNav[\s\S]*?\/> : <BottomNav[\s\S]*?\/>\}/);
+  assert.match(app, /className="app-frame w-full max-w-md /);
+});
+
+test('#467 styles desktop : toute adaptation d’écran dépend de html[data-shell=desktop]', () => {
+  const css = read('src/components/desktopShell.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const selectors = [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)].map(match => match[1].trim());
+  assert.ok(selectors.length > 20);
+  for (const selector of selectors) {
+    for (const part of selector.split(',').map(entry => entry.trim())) {
+      // Seuls les composants propres au desktop (barre latérale, colonnes de la fiche) ont des règles libres :
+      // ils ne sont jamais rendus par le shell mobile.
+      if (/^\.(?:desktop-nav|mdx-desktop)/.test(part)) continue;
+      assert.match(part, /^:root\[data-shell=desktop\]/, `règle non bornée au desktop : ${part}`);
+    }
+  }
+});
+
+test('#467 fiche média : deux colonnes sur desktop, ordre mobile inchangé', () => {
+  const view = read('src/screens/ShowDetailView.tsx');
+  assert.match(view, /: <>\{detailLead\}\{detailActions\}\{detailSynopsis\}\{detailSeasons\}\{detailWhere\}\{detailTail\}<\/>\}/);
+  assert.match(view, /<div className="mdx-desktop__main">\{detailLead\}\{detailSynopsis\}\{detailSeasons\}\{detailTail\}<\/div>/);
+  assert.match(view, /<aside className="mdx-desktop__aside" aria-label="Suivi et visionnage">\{detailActions\}\{detailWhere\}<\/aside>/);
+});

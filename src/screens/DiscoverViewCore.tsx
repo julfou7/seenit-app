@@ -107,7 +107,7 @@ export function DiscoverView({ model }: DiscoverViewProps) {
         {/* SEENIT-C411-004 : panne C411, clé refusée ou classement vide sont dits, jamais une grille vide muette. */}
         {!isSearchMode && activeCategory === 'Top C411' && !loading && model.homeNotice && !visibleProcessedResults.length && <p role="status" className="explorer-c411-notice">{model.homeNotice}</p>}
         {isSearchMode && query.trim() ? <DiscoverSearchResults model={resultModel} characters={characterSearch.results} charactersLoading={characterSearch.loading} charactersPartial={characterSearch.partial} onCharacterClick={openCharacter} /> : loading && !visibleProcessedResults.length ? <GridSkeletons /> : activeCategory === 'Personnes' ?
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">{visibleProcessedResults.map(person => <PersonCard key={person.id} person={person} onClick={model.openPersonModal} />)}</div> :
+          <div className="explorer-grid grid grid-cols-3 sm:grid-cols-4 gap-2">{visibleProcessedResults.map(person => <PersonCard key={person.id} person={person} onClick={model.openPersonModal} />)}</div> :
           <BoundedDiscoverGrid items={visibleProcessedResults} scrollRootRef={containerRef} showsByTmdbId={showsByTmdbId}
             onShowClick={onShowClick} onAddClick={handleAddMedia} onToggleWatched={handleToggleWatched} onLongPress={handleLongPress} />}
         {!loading && !debouncedQuery && <div ref={observerTargetRef} className="explorer-page-sentinel">

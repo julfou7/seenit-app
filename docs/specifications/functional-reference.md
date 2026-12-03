@@ -223,6 +223,28 @@ Un toast se ferme en glissant vers le bas ou vers la droite, jamais vers le haut
 toasts vivent dans leur propre couche : un dialogue ouvert (panneau de synchro Plex, feuille de réglages) ne les rend
 jamais inertes, et ils restent fermables pendant qu'il est ouvert (`SEENIT-UX-004`).
 
+### 4.1 PWA sur grand écran (#467)
+
+À partir de 1024 px de large, **la PWA Web uniquement** (jamais l'APK, même sur tablette) remplace la
+barre basse par une **barre latérale** fixe : logo, puis **À Voir → Explorer → Téléchargements (si
+activés) → Moi**, avec le même bouton, le même `aria-current`, le même point de téléchargement, le même
+appui long et le même double appui que la barre basse. Dessous, les amis (si la fonctionnalité est
+active) ouvrent leur activité, « Tous mes amis » ouvre la liste et le compte en bas ouvre les Réglages.
+
+Les écrans utilisent la largeur de la fenêtre, bornée à une colonne de lecture de 1180 px :
+
+- À Voir masque son logotype et le bouton Amis de l'en-tête (déjà dans la barre latérale) ;
+- la fiche média garde la barre latérale visible, élargit son bandeau et passe sur **deux colonnes** :
+  contenu à gauche, suivi (progression, bouton principal, amis, téléchargement) et « Où regarder » dans
+  une colonne droite qui reste visible au défilement ; sur mobile, l'ordre des blocs est inchangé ;
+- les Réglages s'affichent en **deux volets** : la liste à gauche, le réglage ouvert à droite ;
+- la fiche épisode, la liste et la fiche d'un ami, le choix d'une version et la version précise
+  s'ouvrent en **panneau à droite** au lieu de monter du bas ou de couvrir l'écran ;
+- Explorer et la fiche acteur passent leurs grilles d'affiches à six colonnes, Téléchargements range
+  ses cartes sur deux colonnes ; toasts et barre du mode téléchargement se centrent dans la zone de travail.
+
+Sous 1024 px, ou dans l'APK, le shell mobile s'applique sans aucune différence.
+
 ## 5. Écran « À Voir »
 
 Le retour terrain221 impose des titres de section homogènes16–18px non rognés dans les trois panneaux, une réserve basse incluant la zone système, aucun badge dans les anciennes séries et des titres longs lisibles. La frise affiche les heures locales de visionnage réellement connues, jamais « ce soir » à la place d’une heure. Les rappels réagissent immédiatement avec confirmation/échec explicite.
@@ -1429,6 +1451,7 @@ restent des TNR terrain lorsque le risque du changement UX l'exige ; ils ne sont
 | Notifications | Web Push/service worker ; « Import terminé » reste distinct de Plex | Push + notifications locales ; vérification Plex arrière-plan par identité exacte |
 | Mise à jour | Bannière/rechargement PWA | Téléchargement, SHA-256, notification de fin, installateur Android |
 | Hors-ligne | Shell/cache et dernier état UID | Même logique dans la WebView |
+| Grand écran (≥ 1024 px) | Barre latérale, fiche sur deux colonnes, Réglages en deux volets (§4.1) | Toujours le shell mobile |
 
 Dans l'APK, une erreur réseau/DNS temporaire vers `seenit.ai.studio` peut replier une requête Plex
 sur l'URL Cloud Run vérifiée du même backend canonique. Les couples origine/transport sont essayés

@@ -349,7 +349,7 @@ export const ProfileScreen = React.memo(function ProfileScreen({
 
       {/* SETTINGS OVERLAY MODAL */}
       {showSettings && isProfileVisible && (
-        <DialogLayer onDismiss={handleAnimatedBackSettings} label="Réglages" historyMode="local" role="dialog" blocking={false} data-settings-layer=""
+        <DialogLayer onDismiss={handleAnimatedBackSettings} label="Réglages" historyMode="local" role="dialog" blocking={false} data-settings-layer="" data-settings-root=""
           className={cn(
             "reg-root fixed inset-0 max-w-md mx-auto z-50 flex flex-col transition-transform duration-300 ease-out",
             isExitingSettings ? "translate-x-full" : "translate-x-0"

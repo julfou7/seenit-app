@@ -32,6 +32,7 @@ export function SettingsSubscreen({ title, onClose, children }: { title: string;
       role="dialog"
       blocking={false}
       data-settings-layer=""
+      data-settings-subscreen=""
       className="reg-root fixed inset-0 z-[60] max-w-md mx-auto flex flex-col"
       onTouchStart={event => {
         event.stopPropagation();
