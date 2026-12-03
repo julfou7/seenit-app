@@ -109,7 +109,10 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const userShows = shows.filter(show => show.userId === uid);
   const notices: Notice[] = [];
   // Notifications réellement reçues, rattachées à leur série par identifiant (jamais par titre).
-  const receivedFor = (show: Show) => received.filter(item => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
+  // Un push d'ami n'est pas une annonce de sortie : il ne compte ni comme rappel reçu ni comme notification média.
+  const isFriendPush = (item: InboxNotification) => String(item.data.type || '').startsWith('FRIEND_');
+  const mediaReceived = received.filter(item => !isFriendPush(item));
+  const receivedFor = (show: Show) => mediaReceived.filter(item => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
   for (const show of userShows) {
     if (show.isArchived || show.status === 'dropped') continue;
     const available = plex[getPlexMediaKey(show.tmdbId, show.mediaType, uid)];
@@ -143,12 +146,11 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
       onOpen: () => useFriendsStore.getState().setListOpen(true) });
   }
   // Un push d'ami arrivé après la dernière lecture des amis la relit : sa carte (masquée ci-dessous) y apparaît alors.
-  const lastFriendPushAt = received.reduce((latest, item) => String(item.data.type || '').startsWith('FRIEND_') ? Math.max(latest, Number(item.receivedAt) || 0) : latest, 0);
+  const lastFriendPushAt = received.reduce((latest, item) => isFriendPush(item) ? Math.max(latest, Number(item.receivedAt) || 0) : latest, 0);
   useEffect(() => {
     if (friendsEnabled && lastFriendPushAt > friendsLoadedAt) void useFriendsStore.getState().refresh({ force: true });
   }, [friendsEnabled, lastFriendPushAt, friendsLoadedAt]);
-  for (const item of received) {
-    if (String(item.data.type || '').startsWith('FRIEND_')) continue;
+  for (const item of mediaReceived) {
     const show = userShows.find(show => String(show.id) === String(item.data.showId) || Number(show.tmdbId) === Number(item.data.tmdbId) && show.mediaType === (item.data.mediaType || 'tv'));
     if (show) notices.push({ id: `received:${item.id}`, title: show.title, detail: formatNotificationEpisodeCodes(item.body), show, receivedAt: item.receivedAt, episode: show.mediaType === 'tv' ? receivedEpisode(item) : undefined });
   }
