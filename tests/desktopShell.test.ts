@@ -69,3 +69,10 @@ test('SEENIT-UX-026 #467 le compte de la barre latérale ouvre toujours les Rég
   assert.match(read('src/screens/ProfileScreen.tsx'), /const open = \(\) => setShowSettings\(true\);\s+window\.addEventListener\('profile-open-settings', open\);/);
   assert.match(read('src/features/navigation/useNavigation.ts'), /const changeTab = useCallback\(\(tab: AppTab\) => \{\s+window\.dispatchEvent\(new CustomEvent\('app-close-modals'\)\);/);
 });
+
+test('SEENIT-UX-026 #467 Téléchargements : deux colonnes pour les cartes, grilles d’affiches pleine largeur (revue Codex #1130)', () => {
+  const css = read('src/components/desktopShell.css');
+  assert.match(css, /:root\[data-shell=desktop\] \.downloads-section:not\(\.downloads-recent\) \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/);
+  assert.doesNotMatch(css, /\.downloads-section \{ display: grid/);
+  assert.match(read('src/components/RecentImportsRail.tsx'), /className=\{`downloads-section downloads-recent/);
+});

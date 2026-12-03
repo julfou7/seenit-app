@@ -76,8 +76,10 @@
 /* Téléchargements : en-tête et contenu à largeur de lecture, cartes sur deux colonnes. */
 :root[data-shell=desktop] .downloads-header,
 :root[data-shell=desktop] .downloads-content { padding-inline: max(40px, calc((100% - var(--desktop-content-w)) / 2 + 40px)); }
-:root[data-shell=desktop] .downloads-section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
-:root[data-shell=desktop] .downloads-section > :first-child { grid-column: 1 / -1; }
+/* Seules les sections de cartes individuelles passent sur deux colonnes : « Téléchargés » et « À décider » gardent leur grille d'affiches pleine largeur. */
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; align-items: start; }
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) > :first-child,
+:root[data-shell=desktop] .downloads-section:not(.downloads-recent) > p { grid-column: 1 / -1; }
 
 /* Explorer : la page prend la largeur de travail, les grilles d'affiches passent à six colonnes. */
 :root[data-shell=desktop] .explorer-root { max-width: var(--desktop-content-w); }
