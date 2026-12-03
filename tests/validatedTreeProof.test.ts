@@ -153,10 +153,10 @@ test('#85 câblage du workflow : lecture seule, après installation, smoke condi
   const at = (label: string) => { const index = job.indexOf(label); assert.ok(index >= 0, label); return index; };
   assert.ok(at('Install Dependencies on Cache Miss') < at('Resolve Validated Tree Proof'), 'le contrat de version a besoin des dépendances');
   assert.ok(at('Resolve Validated Tree Proof') < at('Validate Change Canonical'));
-  assert.ok(at('Run PWA Browser Quality Gate') < at('Publish Validated Tree Proof'), 'la preuve n’est publiée qu’après le smoke');
+  assert.ok(at('Await PWA Browser Quality Gate') < at('Publish Validated Tree Proof'), 'la preuve n’est publiée qu’après le verdict du smoke');
   assert.match(job, /if: github\.event_name == 'push' \|\| github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'\n {8}run: node scripts\/validated-tree-proof\.cjs/);
   assert.match(job, /SEENIT_VALIDATED_TREE_PROOF: \$\{\{ steps\.proof\.outputs\.reused == 'true' && steps\.proof\.outputs\.tree \|\| '' \}\}/);
-  assert.match(job, /- name: Run PWA Browser Quality Gate\n {8}if: steps\.proof\.outputs\.skip_browser != 'true'/);
+  assert.match(job, /- name: Await PWA Browser Quality Gate\n {8}if: steps\.proof\.outputs\.skip_browser != 'true'/);
   assert.match(job, /- name: Publish Validated Tree Proof\n {8}if: success\(\) && \(github\.event_name == 'pull_request' \|\| github\.event_name == 'workflow_dispatch'\) && steps\.proof\.outputs\.tree != ''/);
   assert.match(job, /name: \$\{\{ steps\.proof\.outputs\.artifact_name \}\}/);
 });

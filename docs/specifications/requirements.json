@@ -2801,6 +2801,14 @@
         {
           "file": "tests/backendDependencySecurity.test.ts",
           "contains": "SEENIT-RELEASE-002 verrouille le parseur HTTP corrigé contre les corps compressés"
+        },
+        {
+          "file": "tests/ciParallelBrowserGate.test.ts",
+          "contains": "SEENIT-RELEASE-002 une version préparée part en release terrain dès que le push de main est validé"
+        },
+        {
+          "file": "tests/ciParallelBrowserGate.test.ts",
+          "contains": "SEENIT-RELEASE-002 la sortie automatique reprend les garde-fous du contrôleur #102"
         }
       ]
     },
@@ -3529,6 +3537,14 @@
         {
           "file": "tests/ciValidationPerformance.test.ts",
           "contains": "SEENIT-QUALITY-008 les tests unitaires occupent les deux cœurs d’un runner privé et la release réutilise le cache exact"
+        },
+        {
+          "file": "tests/ciParallelBrowserGate.test.ts",
+          "contains": "SEENIT-QUALITY-008 Validate Change n’est vert que si le smoke du job parallèle a réellement tourné et réussi"
+        },
+        {
+          "file": "tests/ciParallelBrowserGate.test.ts",
+          "contains": "SEENIT-QUALITY-008 le smoke tourne sur un second runner avec les mêmes décisions de preuve"
         }
       ]
     },
