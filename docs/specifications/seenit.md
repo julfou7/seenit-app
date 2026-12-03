@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.363**
+Version applicative : **1.4.364**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -228,9 +228,12 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   (`friendGraph/{uid}`, `friendCodes/{code}`) et les cartes sont des collections serveur : les règles Firestore
   restent fermées au client et tout passe par `/api/friends` authentifié, qui ne renvoie que les cartes des amis
   réciproques qui partagent leur activité. Coût : une lecture du graphe plus une par ami et par rafraîchissement,
-  au plus toutes les 20 minutes (ou à l'ouverture de Réglages > Amis) ; la carte n'est republiée qu'une minute
-  après la dernière modification de la bibliothèque, seulement si son contenu a changé et qu'au moins une
-  personne (ami ou demande) peut la lire.
+  au plus toutes les 20 minutes (ou à l'ouverture de Réglages > Amis, et de la liste ou de la fiche d'un ami si la
+  vue a plus de 30 s) ; la carte n'est republiée qu'une minute après la dernière modification de la bibliothèque,
+  seulement si son contenu a changé et qu'au moins une personne (ami ou demande) peut la lire, sauf la toute
+  première publication, faite après 3 s. Un ami sans carte publiée est présenté comme « Activité pas encore
+  reçue », distinct d'un ami qui a coupé le partage. La fiche d'un ami ouverte depuis la liste masque cette liste,
+  que Retour fait réapparaître.
   Réglages > Amis porte l'interrupteur « Activer les amis », activé par défaut et mémorisé par appareil et par
   UID (désactivé : rien n'est affiché ni chargé), les demandes, la liste d'amis, le code ami et « Partager mon
   activité » (désactivé : la carte publiée est vidée ; seul ce réglage explicite change le consentement, une

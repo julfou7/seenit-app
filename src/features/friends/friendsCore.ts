@@ -54,7 +54,11 @@ export interface FriendCard {
   items: FriendCardItem[];
 }
 
-export interface FriendSummary { uid: string; name: string; since: number; card: Omit<FriendCard, 'sharing' | 'name'> | null }
+export interface FriendSummary {
+  uid: string; name: string; since: number; card: Omit<FriendCard, 'sharing' | 'name'> | null;
+  /** Vrai seulement quand l'ami a coupé le partage ; sans carte ni ce drapeau, il n'a encore rien publié (retour v1.4.362). */
+  sharingOff?: boolean;
+}
 export interface FriendPending { uid: string; name: string; at: number }
 
 export interface FriendsOverview {
@@ -216,13 +220,17 @@ function pendingList(links: Record<string, FriendLink>): FriendPending[] {
   return Object.entries(links).map(([uid, link]) => ({ uid, name: link.name, at: link.at })).sort((a, b) => b.at - a.at);
 }
 
-/** Vue renvoyée au client : un ami qui ne partage plus son activité garde sa place, sans carte. */
+/**
+ * Vue renvoyée au client : un ami qui ne partage plus son activité garde sa place, sans carte. Un ami qui n'a
+ * encore rien publié (carte absente) n'est pas confondu avec un partage coupé (retour v1.4.362).
+ */
 export function buildFriendsOverview(graph: FriendGraph, cards: ReadonlyMap<string, FriendCard | null>): FriendsOverview {
   const friends = Object.entries(graph.friends).map(([uid, link]): FriendSummary => {
     const card = cards.get(uid);
     return {
       uid, name: card?.name || link.name, since: link.at,
       card: card && card.sharing ? { updatedAt: card.updatedAt, items: card.items } : null,
+      ...(card && !card.sharing ? { sharingOff: true } : {}),
     };
   }).sort((a, b) => (b.card?.updatedAt ?? 0) - (a.card?.updatedAt ?? 0) || a.name.localeCompare(b.name, 'fr'));
   return { code: graph.code, name: graph.name, sharing: graph.sharing, friends, incoming: pendingList(graph.incoming), outgoing: pendingList(graph.outgoing) };
