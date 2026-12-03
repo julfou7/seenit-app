@@ -10,7 +10,7 @@ import { useToastStore } from '../../store/toastStore';
 import { closeTopDialog } from '../../features/navigation/dialogStack';
 import { DialogLayer } from '../ui/DialogLayer';
 import { SettingsConfirm, SettingsGroup, SettingsRow } from '../settings/SettingsUi';
-import { FriendAvatar, FRIEND_TEXT, isFriendRecentlyActive } from './FriendBits';
+import { FriendAvatar, FRIEND_TEXT } from './FriendBits';
 
 const POSTER = (path?: string | null) => (path ? `https://image.tmdb.org/t/p/w185${path}` : null);
 
@@ -117,7 +117,7 @@ export function FriendsManager({ onOpenFriend }: { onOpenFriend: (uid: string) =
     </SettingsGroup>}
     <SettingsGroup title={overview.friends.length ? `Mes amis · ${overview.friends.length}` : 'Mes amis'}>
       {overview.friends.map(friend => <button key={friend.uid} type="button" className="reg-row" onClick={() => onOpenFriend(friend.uid)}>
-        <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={friend.uid} name={friend.name} size={34} ring="#18181b" dot={isFriendRecentlyActive(friend.card?.updatedAt, now)} /></span>
+        <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={friend.uid} name={friend.name} size={34} ring="#18181b" /></span>
         <span className="reg-row-text"><span className="reg-row-label">{friend.name}</span><span className="reg-row-sub">{friendSubtitle(friend, now)}</span></span>
       </button>)}
       <SettingsRow icon={UserPlus} label="Ajouter un ami" sub={overview.friends.length ? 'Avec son code, ou en lui envoyant le tien' : 'Aucun ami pour l’instant : envoie ton code'} expanded={adding} chevron={false} onClick={() => setAdding(value => !value)} />
@@ -219,7 +219,7 @@ function FriendProfile({ friend, onOpenMedia }: { friend: FriendSummary; onOpenM
   const ago = friend.card ? formatFriendAgo(friend.card.updatedAt, now) : null;
   return <div className="flex flex-col gap-5">
     <div className="flex items-center gap-3.5">
-      <FriendAvatar uid={friend.uid} name={friend.name} size={56} ring="#111114" dot={isFriendRecentlyActive(friend.card?.updatedAt, now)} />
+      <FriendAvatar uid={friend.uid} name={friend.name} size={56} ring="#111114" />
       <div className="min-w-0 flex-1 leading-tight">
         <p className="text-[22px] font-extrabold text-white">{friend.name}</p>
         <p className="mt-0.5 text-[12.5px] text-zinc-400">{[ago ? `Actif ${ago}` : null, common.length ? `${commonSeries} série${commonSeries > 1 ? 's' : ''} et ${commonMovies} film${commonMovies > 1 ? 's' : ''} en commun` : null].filter(Boolean).join(' · ') || friendNoCardText(friend).short}</p>
@@ -297,13 +297,11 @@ export function FriendsHeaderButton() {
   const incoming = useFriendsStore(state => state.overview?.incoming.length ?? 0);
   const setListOpen = useFriendsStore(state => state.setListOpen);
   if (!enabled || (!friends?.length && !incoming)) return null;
-  const now = Date.now();
   const shown = (friends ?? []).slice(0, 2);
-  const active = (friends ?? []).some(friend => isFriendRecentlyActive(friend.card?.updatedAt, now));
   return <button type="button" onClick={() => setListOpen(true)} data-friends-button=""
     aria-label={incoming ? `Amis, ${incoming} demande${incoming > 1 ? 's' : ''} reçue${incoming > 1 ? 's' : ''}` : 'Amis'}
     className="relative flex h-10 min-w-10 items-center justify-center rounded-full px-1.5 touch-manipulation" style={{ background: 'rgba(142,162,255,0.14)' }}>
-    <span className="flex -space-x-2">{shown.length ? shown.map((friend, index) => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={28} ring="#14151f" dot={index === 0 && active} />) : <Users size={19} className="text-[#8EA2FF]" aria-hidden="true" />}</span>
+    <span className="flex -space-x-2">{shown.length ? shown.map(friend => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={28} ring="#14151f" />) : <Users size={19} className="text-[#8EA2FF]" aria-hidden="true" />}</span>
     {incoming > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#E5A93D] px-1 text-[11px] font-extrabold text-black">{incoming}</span>}
   </button>;
 }

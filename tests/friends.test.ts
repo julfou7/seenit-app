@@ -16,7 +16,7 @@ import {
   normalizeFriendCode,
   type FriendCard,
 } from '../src/features/friends/friendsCore.ts';
-import { buildFriendCardItems, friendCardSignature } from '../src/features/friends/friendCardBuilder.ts';
+import { buildFriendCardItems, friendCardSignature, friendPosterPath } from '../src/features/friends/friendCardBuilder.ts';
 import { describeFriendOnMedia, formatFriendAgo, friendsOnMedia } from '../src/features/friends/friendPresentation.ts';
 import type { Show } from '../src/types.ts';
 
@@ -115,6 +115,10 @@ test('SEENIT-SOCIAL-001 la carte d’activité vient de la bibliothèque sans d�
   ].sort((a, b) => b.at - a.at));
   assert.equal(friendCardSignature(items, true), friendCardSignature(buildFriendCardItems([show({ seenEpisodes: ['1x1', '1x2', '2x1', '0x1', 'bad'], totalAiredEpisodes: 20, userRating: 9, episodeRecords: { '2x1': { watchedAt: NOW - 3_600_000 } } }), show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', posterPath: 'https://evil/x.jpg', updatedAt: NOW - 50_000 })]), true));
   assert.notEqual(friendCardSignature(items, true), friendCardSignature(items, false));
+  // Retour du 03/12 : l'affiche enregistrée en URL TMDB complète était jetée, l'ami voyait des cases vides.
+  assert.equal(friendPosterPath('https://image.tmdb.org/t/p/w500/abc.jpg'), '/abc.jpg');
+  assert.equal(buildFriendCardItems([show({ posterPath: 'https://image.tmdb.org/t/p/original/xyz_1.jpg' })])[0].p, '/xyz_1.jpg');
+  assert.equal(friendPosterPath('https://evil/t/p/w500/abc.jpg'), undefined);
 });
 
 test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans titre d’épisode', () => {
@@ -126,11 +130,13 @@ test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans
   const mine = show({ seenEpisodes: Array.from({ length: 15 }, (_, index) => index < 10 ? `1x${index + 1}` : `2x${index - 9}`) });
   assert.deepEqual(describeFriendOnMedia(series, mine, NOW), { title: 'Ludo est 3 épisodes devant toi', detail: 'Vu il y a 2 h · il met ★ 9', talk: 'En parler' });
   assert.equal(describeFriendOnMedia(series, show({ seenEpisodes: Array.from({ length: 18 }, (_, index) => `1x${index + 1}`) }), NOW).title, 'Ludo en est au même épisode');
-  assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S2 É8');
+  assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S02 | E08');
   const [movie] = friendsOnMedia([friend], 'movie', '9');
   assert.deepEqual(describeFriendOnMedia(movie, null, NOW), { title: 'Ludo l’a vu', detail: 'Vu hier · ★ 8', talk: 'En parler' });
   assert.deepEqual(friendsOnMedia([friend], 'movie', 100), [], 'une série et un film de même identifiant TMDB ne se confondent pas');
   assert.equal(formatFriendAgo(NOW - 9 * 24 * 3_600_000, NOW), 'le 23 nov.');
+  // Retour du 03/12 : pas de point vert « en ligne » tant que SeenIt ne sait pas qu'un ami a l'appli ouverte.
+  assert.doesNotMatch(readFileSync('src/components/friends/FriendBits.tsx', 'utf8'), /bg-emerald-400|isFriendRecentlyActive/);
 });
 
 test('SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestore client ouverte', () => {
