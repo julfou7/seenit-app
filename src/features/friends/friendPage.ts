@@ -83,17 +83,23 @@ export function friendHistoryRows(history: readonly FriendViewing[], items: read
   });
 }
 
-/** Ce qu'il regarde ou a fini récemment et qui n'est pas dans ma liste. */
-export function friendOnlyTitles(items: readonly FriendCardItem[], mine: ReadonlyMap<string, Show>, limit = 10): FriendCardItem[] {
+/** Ce qu'il regarde ou a fini récemment et qui n'est pas dans ma liste : de quoi explorer chez lui (grille Explorer). */
+export function friendOnlyTitles(items: readonly FriendCardItem[], mine: ReadonlyMap<string, Show>, limit = 24): FriendCardItem[] {
   return items.filter(item => !mine.has(item.k) && (item.st === 'watching' || item.st === 'completed') && (item.k.startsWith('movie:') ? item.st === 'completed' : (item.n ?? 0) > 0)).slice(0, limit);
 }
 
-/** Mes titres vus ou bien entamés qu'il n'a pas : de quoi lui recommander quelque chose. */
+/** Il a vu le film, ou au moins un épisode de la série (une série abandonnée a été commencée). */
+function friendStarted(item: FriendCardItem | undefined): boolean {
+  if (!item) return false;
+  if (item.k.startsWith('movie:')) return item.st === 'completed';
+  return item.st === 'completed' || item.st === 'dropped' || (item.n ?? 0) > 0;
+}
+
+/** Retour du 04/12 : mes coups de cœur (titres likés) qu'il n'a pas commencés, même s'ils sont dans sa liste à voir. */
 export function recommendableTitles(shows: readonly Show[], items: readonly FriendCardItem[], limit = 12): Show[] {
-  const his = new Set(items.map(item => item.k));
-  return shows.filter(show => !his.has(mediaKey(show)) && !show.isArchived && show.status !== 'dropped' && (
-    show.mediaType === 'movie' ? show.seenEpisodes?.includes('movie') : show.status === 'completed' || mySeenRegularCount(show) >= 3
-  )).sort((a, b) => (Number(b.lastWatchedAt) || Number(b.updatedAt) || 0) - (Number(a.lastWatchedAt) || Number(a.updatedAt) || 0)).slice(0, limit);
+  const his = new Map(items.map(item => [item.k, item]));
+  return shows.filter(show => show.isFavorite === true && !friendStarted(his.get(mediaKey(show))))
+    .sort((a, b) => (Number(b.lastWatchedAt) || Number(b.updatedAt) || 0) - (Number(a.lastWatchedAt) || Number(a.updatedAt) || 0)).slice(0, limit);
 }
 
 /** Mes séries qui reviennent bientôt et qu'il suit aussi. */

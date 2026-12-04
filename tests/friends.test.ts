@@ -229,7 +229,7 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   const mineList = [
     show({ seenEpisodes: ['1x1', '1x2', '1x3'], episodeRecords: { '1x2': { watchedAt: NOW - 30 * H, episodeTitle: 'La relève' } } }),
     show({ id: 'b', tmdbId: 200, title: 'Silo', status: 'completed', seenEpisodes: ['1x1', '1x2', '1x3', '1x4'], lastWatchedAt: NOW - 50 * H, nextEpisodeToAir: { season_number: 2, episode_number: 1, air_date: '2026-12-12' } as Show['nextEpisodeToAir'] }),
-    show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - 2 * H } } }),
+    show({ id: 'm', tmdbId: 9, mediaType: 'movie', title: 'Le Dernier Phare', status: 'completed', isFavorite: true, seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - 2 * H } } }),
   ];
   const mine = new Map(mineList.map(entry => [`${entry.mediaType}:${entry.tmdbId}`, entry]));
   const items = [
@@ -245,7 +245,23 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   const rows = friendHistoryRows(history, items, mine);
   assert.deepEqual(rows.map(row => [row.code, row.note]), [['S01 | E07', 'Toi : S01 | E03 · titre masqué'], ['S01 | E02', 'La relève · tu l’as vu aussi']]);
   assert.deepEqual(rows[0].images, ['/back.jpg', '/poster.jpg']);
-  assert.deepEqual(recommendableTitles(mineList, items).map(entry => entry.title), ['Le Dernier Phare'], 'ce qu’il a déjà n’est pas proposé');
+  assert.deepEqual(recommendableTitles(mineList, items).map(entry => entry.title), ['Le Dernier Phare'], 'seuls mes coups de cœur sont proposés');
+  // Retour du 04/12 : mes titres likés qu'il n'a pas commencés, même dans sa liste à voir ; jamais ce qu'il a entamé.
+  const liked = [
+    show({ id: 'l1', tmdbId: 300, title: 'Pas commencée', isFavorite: true, lastWatchedAt: NOW - 3 * H }),
+    show({ id: 'l2', tmdbId: 301, title: 'Dans sa liste', isFavorite: true, lastWatchedAt: NOW - 2 * H }),
+    show({ id: 'l3', tmdbId: 302, title: 'Entamée par lui', isFavorite: true }),
+    show({ id: 'l4', tmdbId: 303, title: 'Abandonnée par lui', isFavorite: true }),
+    show({ id: 'l5', tmdbId: 304, title: 'Pas likée' }),
+    show({ id: 'l6', tmdbId: 50, mediaType: 'movie', title: 'Film à voir chez lui', isFavorite: true, lastWatchedAt: NOW - H }),
+  ];
+  const hisItems = [
+    { k: 'tv:301', t: 'Dans sa liste', st: 'plan_to_watch' as const, at: NOW, n: 0 },
+    { k: 'tv:302', t: 'Entamée par lui', st: 'watching' as const, at: NOW, s: 1, e: 1, n: 1 },
+    { k: 'tv:303', t: 'Abandonnée par lui', st: 'dropped' as const, at: NOW, n: 0 },
+    { k: 'movie:50', t: 'Film à voir chez lui', st: 'watching' as const, at: NOW },
+  ];
+  assert.deepEqual(recommendableTitles(liked, hisItems).map(entry => entry.title), ['Film à voir chez lui', 'Dans sa liste', 'Pas commencée']);
   assert.deepEqual(bothWaiting(mineList, items, '2026-12-02').map(entry => entry.title), ['Silo']);
   // Son historique vient de mes heures réelles, jamais d'un horaire deviné.
   assert.deepEqual(buildFriendCardHistory(mineList), [{ k: 'movie:9', at: NOW - 2 * H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 30 * H }]);
@@ -257,11 +273,19 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   // Retour du 04/12 sur la v1.4.365 : barre Retour opaque, rail de l'accueil, affiches reprises de TMDB si absentes.
   const page = readFileSync('src/components/friends/FriendPage.tsx', 'utf8');
   assert.match(page, /\{together\.map\(entry => <div key=\{entry\.show\.id\}><ContinueWatchingCard/, 'chaque carte dans sa case : plus de chevauchement');
-  assert.match(page, /item\.p \?\? posters\[item\.k\]/);
-  assert.match(page, /if \(item\.p\) continue;/);
+  assert.match(page, /item\.p \?\? friendPosterPath\(value\.poster_path\)/);
   const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
-  assert.match(panels, /<header data-friend-page-header="" className="flex shrink-0 items-center bg-\[#0b0b0f\]/);
   assert.doesNotMatch(panels, /aria-label="Retour" className="absolute/, 'le Retour ne flotte plus sur les cartes');
+  // Retour du 04/12 sur la v1.4.367 : en-tête et marges des Réglages, barre du bas gardée, fermée par un changement d'onglet.
+  assert.match(panels, /<div className="reg-head" data-friend-page-header="">/);
+  assert.match(panels, /aboveOpenDialogs blocking=\{blocking\} data-settings-layer="" data-friend-page=""/);
+  assert.match(panels, /useState\(\(\) => typeof document !== 'undefined' && Boolean\(document\.querySelector\('\[data-dialog-layer\]\[data-dialog-blocking="true"\]:not\(\[data-sheet-layer\]\)'\)\)\)/, 'au-dessus des Réglages rapides');
+  assert.match(panels, /className="flex-1 overflow-y-auto pb-nav custom-scrollbar">\n\s+<div className="reg-page">/);
+  assert.match(panels, /window\.addEventListener\('app-close-modals', close\);/);
+  assert.match(panels, /data-settings-layer=\{covered \? '' : undefined\}/, 'la liste cachée sous la page ne masque pas la barre');
+  assert.match(page, /data-friend-explore-grid="" className="-mx-1 grid grid-cols-3 gap-x-1\.5 gap-y-4 px-1"/, 'il regarde, pas toi : la grille d’Explorer, trois colonnes même sur grand écran');
+  assert.match(page, /<GridMediaCard media=\{details\[item\.k\] \?\? tmdbMedia\(item\.k, item\.t, item\.p, item\.b\)\} show=\{mine\.get\(item\.k\)\} onShowClick=\{\(\) => open\(item\.k\)\} onAddClick=/);
+  assert.match(readFileSync('src/screens/ProfileScreen.tsx', 'utf8'), /<FriendsMoiRow \/>/, 'les amis dans Moi');
   // « Recommander à » écarte tous les amis qui ont déjà le titre, même au-delà des 4 affichés.
   const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
   assert.match(bits, /const entries = onMedia\.slice\(0, 4\);/);

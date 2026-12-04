@@ -1333,9 +1333,10 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
   de l'en-tête dès qu'il y a un ami ou une demande), sur les fiches série et film (où il en est par rapport à
   moi, dernier épisode vu de chacun, date de son dernier visionnage, « Recommander à » un ami qui n'a pas le
   titre ; ni note ni « En parler ») et dans la liste des épisodes ;
-  toucher un ami ouvre sa page en plein écran, sous une barre Retour fixe (En même temps, Vous avez vu le même épisode, Son historique, Il
-  regarde pas toi, Vous attendez tous les deux, À recommander), qui masque la liste « Amis » (Retour la fait
-  réapparaître). Une recommandation ou une demande d'ami reçue arrive en push et dans la page Notifications. Ouvrir la liste ou la feuille d'un ami recharge ses
+  toucher un ami ouvre sa page en plein écran, avec l'en-tête et les marges des Réglages et la barre du bas (En
+  même temps, Vous avez vu le même épisode, Son historique, Il regarde pas toi en grille Explorer, Vous attendez tous
+  les deux, À recommander = mes titres likés qu'il n'a pas commencés), qui masque la liste « Amis » (Retour la fait
+  réapparaître ; un onglet referme les deux). Moi a aussi une entrée Amis qui ouvre la liste. Une recommandation ou une demande d'ami reçue arrive en push et dans la page Notifications. Ouvrir la liste ou la feuille d'un ami recharge ses
   données si elles ont plus de 30 s. Un ami qui n'a encore rien envoyé affiche « Activité pas encore reçue »
   (son activité arrive dès sa prochaine ouverture de SeenIt) ; « Ne partage pas son activité » est réservé à un
   ami qui a coupé « Partager mon activité » ;

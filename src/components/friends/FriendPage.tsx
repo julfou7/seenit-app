@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Plus, Send } from 'lucide-react';
+import { Send } from 'lucide-react';
 import type { Show } from '../../types';
 import { tmdb, type TMDBMedia } from '../../features/shows/tmdbClient';
 import type { FriendCardItem, FriendSummary } from '../../features/friends/friendsCore';
@@ -67,16 +67,19 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
   const onlyHis = useMemo(() => friendOnlyTitles(items, mine), [items, mine]);
   const waiting = useMemo(() => bothWaiting(shows, items, today), [shows, items, today]);
   const toRecommend = useMemo(() => recommendableTitles(shows, items), [shows, items]);
-  // Carte publiée par une version d'avant 1.4.365 : affiches absentes. On les reprend de TMDB (détails en cache).
-  const [posters, setPosters] = useState<Record<string, string>>({});
+  // « Il regarde, pas toi » reprend la grille d'Explorer (retour du 04/12) : note, diffuseur, type et année viennent des
+  // détails TMDB (en cache). La carte de l'ami suffit en attendant, et son affiche manquante (avant 1.4.365) y est reprise.
+  const [details, setDetails] = useState<Record<string, TMDBMedia>>({});
   useEffect(() => {
     let active = true;
     for (const item of onlyHis) {
-      if (item.p) continue;
       const [type, id] = item.k.split(':');
-      void tmdb.getMediaDetails(Number(id), type === 'movie' ? 'movie' : 'tv').then(result => {
-        const path = result.ok ? friendPosterPath(result.value?.poster_path) : undefined;
-        if (active && path) setPosters(previous => previous[item.k] ? previous : { ...previous, [item.k]: path });
+      const mediaType = type === 'movie' ? 'movie' : 'tv';
+      void tmdb.getMediaDetails(Number(id), mediaType).then(result => {
+        const value = result.ok ? result.value as Partial<TMDBMedia> | null : null;
+        if (!active || !value) return;
+        const media = { ...tmdbMedia(item.k, item.t, item.p ?? friendPosterPath(value.poster_path), item.b), vote_average: value.vote_average, first_air_date: value.first_air_date, release_date: value.release_date } as TMDBMedia;
+        setDetails(previous => previous[item.k] ? previous : { ...previous, [item.k]: media });
       }).catch(() => undefined);
     }
     return () => { active = false; };
@@ -117,17 +120,9 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     if (result.ok) showToast(`« ${show.title} » recommandé à ${friend.name}`, 'info');
     else { setSent(previous => previous.filter(entry => entry !== key)); showToast(result.message, 'error'); }
   };
-  const ago = friend.card ? formatFriendAgo(friend.card.updatedAt, now) : null;
 
   return <div className="flex flex-col gap-7 pb-4">
-    <div className="flex items-center gap-4">
-      <FriendAvatar uid={friend.uid} name={friend.name} size={64} ring="#0b0b0f" />
-      <div className="min-w-0 leading-tight">
-        <h2 className="text-[30px] font-extrabold text-white">{friend.name}</h2>
-        <p className="mt-1 text-[13.5px] text-zinc-400">{ago ? `Dernière activité ${ago}` : friend.sharingOff ? 'Ne partage pas son activité' : 'Activité pas encore reçue'}</p>
-      </div>
-    </div>
-    {friend.card && (commonSeries > 0 || together.length > 0) && <div className="-mt-3 flex flex-wrap gap-2">
+    {friend.card && (commonSeries > 0 || together.length > 0) && <div className="-mt-1.5 flex flex-wrap gap-2">
       {commonSeries > 0 && <span className="flex h-9 items-center rounded-[10px] bg-white/[0.04] px-3 text-[14px] font-semibold text-zinc-100 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]">{commonSeries} série{commonSeries > 1 ? 's' : ''} en commun</span>}
       {together.length > 0 && <span className="flex h-9 items-center rounded-[10px] bg-white/[0.04] px-3 text-[14px] font-semibold text-zinc-100 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]">{together.length} en même temps</span>}
     </div>}
@@ -164,8 +159,10 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     </Section>}
 
     {onlyHis.length > 0 && <Section title="Il regarde, pas toi" count={onlyHis.length}>
-      <Rail>{onlyHis.map(item => <div key={item.k}><GridMediaCard media={tmdbMedia(item.k, item.t, item.p ?? posters[item.k], item.b)} show={mine.get(item.k)} hideBadges
-        onShowClick={() => open(item.k)} action={mine.has(item.k) ? undefined : { label: 'Ajouter', ariaLabel: `Ajouter ${item.t}`, icon: <Plus size={14} />, onSelect: () => void add(item) }} /></div>)}</Rail>
+      {/* Les classes de la grille d'Explorer, sans `explorer-grid` : sur grand écran elle passe à six colonnes, trop pour ce panneau de 448 px (revue #1136). */}
+      <div data-friend-explore-grid="" className="-mx-1 grid grid-cols-3 gap-x-1.5 gap-y-4 px-1">{onlyHis.map(item => <div key={item.k} className="min-w-0">
+        <GridMediaCard media={details[item.k] ?? tmdbMedia(item.k, item.t, item.p, item.b)} show={mine.get(item.k)} onShowClick={() => open(item.k)} onAddClick={() => void add(item)} />
+      </div>)}</div>
     </Section>}
 
     {waiting.length > 0 && <Section title="Vous attendez tous les deux" count={waiting.length}>
@@ -179,7 +176,8 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
         action={{ label: sent.includes(mediaKey(show)) ? 'Recommandé' : 'Recommander', ariaLabel: `Recommander ${show.title} à ${friend.name}`, icon: <Send size={13} />, disabled: sent.includes(mediaKey(show)), onSelect: () => void sendRecommendation(show) }} /></div>)}</Rail>
     </Section>}
 
-    <button type="button" onClick={() => setConfirmRemove(true)} className="self-start text-[13px] font-bold text-zinc-500 underline-offset-2 hover:underline">Retirer {friend.name} de mes amis</button>
+    {/* Retour du 04/12 : action rare, en petit et centrée en bas de page. */}
+    <button type="button" onClick={() => setConfirmRemove(true)} data-friend-remove="" className="self-center px-3 py-2 text-[12px] font-medium text-zinc-600 active:text-zinc-400">Retirer {friend.name} de mes amis</button>
     {confirmRemove && <SettingsConfirm title={`Retirer ${friend.name} ?`} body="Vous ne verrez plus l’activité l’un de l’autre. Tu pourras l’ajouter à nouveau avec son code." confirmLabel="Retirer"
       onCancel={() => setConfirmRemove(false)} onConfirm={() => { setConfirmRemove(false); void remove(friend.uid).then(ok => {
         // Un échec garde la page ouverte et le dit ; seule la page de cet ami se ferme (revue #1128).

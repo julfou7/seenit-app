@@ -161,25 +161,47 @@ export function friendsSettingsSummary(enabled: boolean, friends: readonly Frien
   return friends.length > 3 ? `${names} et ${friends.length - 3} autre${friends.length > 4 ? 's' : ''}` : names;
 }
 
-function Sheet({ label, onClose, covered = false, full = false, children }: { label: string; onClose: () => void; covered?: boolean; full?: boolean; children: ReactNode }) {
+function Sheet({ label, onClose, covered = false, children }: { label: string; onClose: () => void; covered?: boolean; children: ReactNode }) {
   // Montée à la racine mais ouverte aussi depuis les Réglages ou une fiche : toujours au-dessus (revue #1128).
   // Couverte par la page d'un ami, la liste reste montée (Retour y ramène) mais n'est plus dessinée : deux feuilles
-  // empilées se voyaient l'une derrière l'autre (retour v1.4.362). La page d'un ami occupe tout l'écran, comme une
-  // fiche (retour du 03/12) ; sur grand écran elle reste le panneau de droite.
-  return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs data-sheet-layer="" className={`fixed inset-0 z-[70] flex items-end justify-center bg-black/60${covered ? ' invisible' : ''}`} onClick={() => closeTopDialog()}>
-    <section className={`relative flex w-full max-w-md flex-col ${full ? 'h-[100dvh] bg-[#0b0b0f]' : 'max-h-[88dvh] rounded-t-[26px] bg-[#111114] shadow-[0_-1px_0_rgba(255,255,255,0.08)]'}`} onClick={event => event.stopPropagation()}>
-      {/* Retour du 04/12 : le bouton flottant passait sur les cartes au défilement. Barre fixe opaque, le contenu défile dessous. */}
-      {full ? <header data-friend-page-header="" className="flex shrink-0 items-center bg-[#0b0b0f] px-2 pb-1.5 pt-[max(8px,env(safe-area-inset-top))]">
-          <button type="button" onClick={() => closeTopDialog()} aria-label="Retour" className="flex h-11 w-11 items-center justify-center rounded-full text-white active:bg-white/10"><ChevronLeft size={24} /></button>
-        </header>
-        : <><div data-sheet-grabber="" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-zinc-700" aria-hidden="true" />
-          <button type="button" onClick={() => closeTopDialog()} aria-label="Fermer" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400"><X size={20} /></button></>}
-      <div className={`reg-root overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))] !bg-transparent ${full ? 'min-h-0 flex-1 px-4 pt-1' : 'px-5 pt-4'}`}>{children}</div>
+  // empilées se voyaient l'une derrière l'autre (retour v1.4.362). Elle ne masque alors plus la barre du bas (attribut des Réglages).
+  return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs data-sheet-layer="" data-settings-layer={covered ? '' : undefined} className={`fixed inset-0 z-[70] flex items-end justify-center bg-black/60${covered ? ' invisible' : ''}`} onClick={() => closeTopDialog()}>
+    <section className="relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-[26px] bg-[#111114] shadow-[0_-1px_0_rgba(255,255,255,0.08)]" onClick={event => event.stopPropagation()}>
+      <div data-sheet-grabber="" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-zinc-700" aria-hidden="true" />
+      <button type="button" onClick={() => closeTopDialog()} aria-label="Fermer" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400"><X size={20} /></button>
+      <div className="reg-root overflow-y-auto px-5 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] !bg-transparent">{children}</div>
     </section>
   </DialogLayer>;
 }
 
-/** Feuilles « Mes amis » et fiche d'un ami, montées une fois au niveau de l'appli. */
+/**
+ * Page d'un ami (retour du 04/12) : un écran comme un sous-écran des Réglages (même en-tête, mêmes marges), opaque sur
+ * toute la hauteur, non bloquant pour garder la barre du bas ; changer d'onglet la referme, comme une fiche.
+ */
+function FriendPageLayer({ friend, onOpenMedia, onClose }: { friend: FriendSummary; onOpenMedia: (tmdbId: number, mediaType: 'tv' | 'movie') => void; onClose: () => void }) {
+  const ago = friend.card ? formatFriendAgo(friend.card.updatedAt, Date.now()) : null;
+  // Revue #1136 : un dialogue bloquant déjà ouvert (Réglages rapides du compte) passe au-dessus de z-index 1000 ;
+  // la page devient alors bloquante elle aussi pour s'empiler au-dessus, sans la barre du bas dans ce seul parcours.
+  const [blocking] = useState(() => typeof document !== 'undefined' && Boolean(document.querySelector('[data-dialog-layer][data-dialog-blocking="true"]:not([data-sheet-layer])')));
+  return <DialogLayer label={`Activité de ${friend.name}`} onDismiss={onClose} aboveOpenDialogs blocking={blocking} data-settings-layer="" data-friend-page=""
+    className="reg-root fixed inset-0 z-[158] mx-auto flex max-w-md flex-col pt-safe">
+    <div className="flex-1 overflow-y-auto pb-nav custom-scrollbar">
+      <div className="reg-page">
+        <div className="reg-head" data-friend-page-header="">
+          <button type="button" className="reg-back" aria-label="Retour" onClick={() => closeTopDialog()} data-dialog-initial-focus><ChevronLeft size={21} strokeWidth={2.4} aria-hidden="true" /></button>
+          <FriendAvatar uid={friend.uid} name={friend.name} size={40} ring="#0B0B0D" />
+          <div className="min-w-0 leading-tight">
+            <h2 className="truncate">{friend.name}</h2>
+            <p className="mt-0.5 truncate text-[12.5px] font-medium text-zinc-400">{ago ? `Dernière activité ${ago}` : friendNoCardText(friend).short}</p>
+          </div>
+        </div>
+        <FriendPage friend={friend} onOpenMedia={onOpenMedia} onClose={onClose} />
+      </div>
+    </div>
+  </DialogLayer>;
+}
+
+/** Feuilles « Mes amis » et page d'un ami, montées une fois au niveau de l'appli. */
 export function FriendsLayer({ onOpenMedia }: { onOpenMedia: (tmdbId: number, mediaType: 'tv' | 'movie') => void }) {
   const enabled = useFriendsStore(state => state.enabled);
   const listOpen = useFriendsStore(state => state.listOpen);
@@ -195,15 +217,40 @@ export function FriendsLayer({ onOpenMedia }: { onOpenMedia: (tmdbId: number, me
     window.addEventListener(FRIEND_OPEN_MEDIA_EVENT, handler);
     return () => window.removeEventListener(FRIEND_OPEN_MEDIA_EVENT, handler);
   }, [onOpenMedia]);
+  // La barre du bas reste visible sur la page d'un ami : toucher un onglet la referme, avec la liste dessous.
+  useEffect(() => {
+    const close = () => { const state = useFriendsStore.getState(); if (state.openFriendUid) state.openFriend(null); if (state.listOpen) state.setListOpen(false); };
+    window.addEventListener('app-close-modals', close);
+    return () => window.removeEventListener('app-close-modals', close);
+  }, []);
   if (!enabled) return null;
   return <>
     {listOpen && <Sheet label="Mes amis" onClose={() => setListOpen(false)} covered={Boolean(openFriendUid && friend)}>
       <div className="reg-page !p-0 !gap-4"><h2 className="text-[22px] font-extrabold text-white">Amis</h2><FriendsManager onOpenFriend={uid => openFriend(uid)} /></div>
     </Sheet>}
-    {openFriendUid && friend && <Sheet label={`Activité de ${friend.name}`} onClose={() => openFriend(null)} full>
-      <FriendPage friend={friend} onOpenMedia={onOpenMedia} onClose={() => openFriend(null)} />
-    </Sheet>}
+    {openFriendUid && friend && <FriendPageLayer friend={friend} onOpenMedia={onOpenMedia} onClose={() => openFriend(null)} />}
   </>;
+}
+
+/** Retour du 04/12 : les amis ont aussi leur entrée dans Moi, sous l'année en cours. */
+export function FriendsMoiRow() {
+  const enabled = useFriendsStore(state => state.enabled);
+  const friends = useFriendsStore(state => state.overview?.friends);
+  const incoming = useFriendsStore(state => state.overview?.incoming.length ?? 0);
+  const setListOpen = useFriendsStore(state => state.setListOpen);
+  if (!enabled) return null;
+  const list = friends ?? [];
+  const shown = list.slice(0, 2);
+  const title = list.length ? `${list.length} ami${list.length > 1 ? 's' : ''}` : 'Amis';
+  const sub = incoming > 0 ? `${incoming} demande${incoming > 1 ? 's' : ''} d’ami` : list.length ? friendsSettingsSummary(true, list, 0) : 'Voir ce que regardent tes amis';
+  return <button type="button" className="moi-fate-row" data-moi-friends="" onClick={() => setListOpen(true)}>
+    <i aria-hidden="true" style={{ background: 'rgba(142,162,255,0.14)', color: '#8EA2FF' }}>{shown.length
+      ? <span className="flex -space-x-2">{shown.map(friend => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={shown.length > 1 ? 24 : 30} ring="#151518" />)}</span>
+      : <Users size={20} />}</i>
+    <span><strong>{title}</strong><small>{sub}</small></span>
+    {incoming > 0 && <span className="flex h-[20px] min-w-[20px] flex-none items-center justify-center rounded-full bg-[#E5A93D] px-1 text-[11px] font-extrabold text-black">{incoming}</span>}
+    <svg className="moi-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+  </button>;
 }
 
 /** Bouton discret de l'en-tête À voir : n'apparaît qu'avec au moins un ami ou une demande reçue. */
