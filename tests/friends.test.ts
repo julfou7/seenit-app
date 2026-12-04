@@ -282,7 +282,7 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   assert.match(panels, /className="flex-1 overflow-y-auto pb-nav custom-scrollbar">\n\s+<div className="reg-page">/);
   assert.match(panels, /window\.addEventListener\('app-close-modals', close\);/);
   assert.match(panels, /data-settings-layer=\{covered \? '' : undefined\}/, 'la liste cachée sous la page ne masque pas la barre');
-  assert.match(page, /className="explorer-grid -mx-1 grid grid-cols-3 gap-x-1\.5 gap-y-4 px-1"/, 'il regarde, pas toi : la grille d’Explorer');
+  assert.match(page, /data-friend-explore-grid="" className="-mx-1 grid grid-cols-3 gap-x-1\.5 gap-y-4 px-1"/, 'il regarde, pas toi : la grille d’Explorer, trois colonnes même sur grand écran');
   assert.match(page, /<GridMediaCard media=\{details\[item\.k\] \?\? tmdbMedia\(item\.k, item\.t, item\.p, item\.b\)\} show=\{mine\.get\(item\.k\)\} onShowClick=\{\(\) => open\(item\.k\)\} onAddClick=/);
   assert.match(readFileSync('src/screens/ProfileScreen.tsx', 'utf8'), /<FriendsMoiRow \/>/, 'les amis dans Moi');
   // « Recommander à » écarte tous les amis qui ont déjà le titre, même au-delà des 4 affichés.

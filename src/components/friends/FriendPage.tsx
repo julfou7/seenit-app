@@ -159,7 +159,8 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     </Section>}
 
     {onlyHis.length > 0 && <Section title="Il regarde, pas toi" count={onlyHis.length}>
-      <div data-friend-explore-grid="" className="explorer-grid -mx-1 grid grid-cols-3 gap-x-1.5 gap-y-4 px-1">{onlyHis.map(item => <div key={item.k} className="min-w-0">
+      {/* Les classes de la grille d'Explorer, sans `explorer-grid` : sur grand écran elle passe à six colonnes, trop pour ce panneau de 448 px (revue #1136). */}
+      <div data-friend-explore-grid="" className="-mx-1 grid grid-cols-3 gap-x-1.5 gap-y-4 px-1">{onlyHis.map(item => <div key={item.k} className="min-w-0">
         <GridMediaCard media={details[item.k] ?? tmdbMedia(item.k, item.t, item.p, item.b)} show={mine.get(item.k)} onShowClick={() => open(item.k)} onAddClick={() => void add(item)} />
       </div>)}</div>
     </Section>}
