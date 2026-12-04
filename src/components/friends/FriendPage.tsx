@@ -6,7 +6,7 @@ import type { FriendCardItem, FriendSummary } from '../../features/friends/frien
 import { useFriendsStore } from '../../features/friends/friendsStore';
 import { formatFriendAgo } from '../../features/friends/friendPresentation';
 import { friendPosterPath } from '../../features/friends/friendCardBuilder';
-import { bothWaiting, friendHistoryRows, friendOnlyTitles, friendSameEpisode, friendTogether, mediaKey, recommendableTitles } from '../../features/friends/friendPage';
+import { afterHistorySettles, bothWaiting, friendHistoryRows, friendOnlyTitles, friendSameEpisode, friendTogether, mediaKey, recommendableTitles } from '../../features/friends/friendPage';
 import { buildHistoryRows, historyPeriodSummary, indexHistoryPeriods, type TimelineEntry } from '../../features/history/historyTimeline';
 import { formatHistoryRowDate, historyLocalDayKey } from '../../features/history/historyPresentation';
 import { markWatchCardEpisode } from '../../features/watchlist/watchCardResume';
@@ -93,10 +93,12 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
 
   const open = (k: string) => {
     const [type, id] = k.split(':');
-    // Les feuilles se ferment (leur entrée Retour est nettoyée au démontage) avant d'ouvrir la fiche.
+    // Les feuilles se ferment (leur entrée Retour est nettoyée au démontage) avant d'ouvrir la fiche. La fiche n'est
+    // ouverte qu'une fois l'historique revenu en place : ouverte plus tôt, le Retour des deux feuilles la refermait
+    // aussitôt (retour du 04/12, vérifié dans le navigateur : toucher un titre ramenait à l'accueil).
     useFriendsStore.getState().openFriend(null);
     useFriendsStore.getState().setListOpen(false);
-    onOpenMedia(Number(id), type === 'movie' ? 'movie' : 'tv');
+    afterHistorySettles(() => onOpenMedia(Number(id), type === 'movie' ? 'movie' : 'tv'));
   };
   const add = async (item: FriendCardItem) => {
     if (mine.has(item.k)) return;
@@ -167,7 +169,7 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     </Section>}
 
     {waiting.length > 0 && <Section title="Vous attendez tous les deux" count={waiting.length}>
-      <div className="flex flex-col gap-3">{waiting.map(show => <UpcomingShowCard key={show.id} show={show} layout="list" note={`${friend.name} l’attend aussi`}
+      <div className="flex flex-col gap-3">{waiting.map(show => <UpcomingShowCard key={show.id} show={show} layout="list" note={`${friend.name} aussi`}
         onShowClick={() => open(mediaKey(show))} onEpisodeClick={() => open(mediaKey(show))} />)}</div>
     </Section>}
 

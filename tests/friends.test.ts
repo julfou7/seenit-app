@@ -21,7 +21,7 @@ import {
 import { createMediaNotificationColdStartBuffer } from '../src/features/notifications/mediaNotificationActionColdStart.ts';
 import { buildFriendCardHistory, buildFriendCardItems, friendCardSignature, friendPosterPath } from '../src/features/friends/friendCardBuilder.ts';
 import { describeFriendOnMedia, formatFriendAgo, friendsOnMedia } from '../src/features/friends/friendPresentation.ts';
-import { bothWaiting, friendHistoryRows, friendSameEpisode, friendTogether, recommendableTitles } from '../src/features/friends/friendPage.ts';
+import { afterHistorySettles, bothWaiting, friendHistoryRows, friendSameEpisode, friendTogether, recommendableTitles } from '../src/features/friends/friendPage.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.UTC(2026, 11, 2, 18, 0);
@@ -309,4 +309,22 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   assert.equal(sw.match(/type: messageType,/g)?.length, 2);
   assert.match(sw, /\/\?friendNotif=\$\{friendType\}/);
   assert.match(readFileSync('src/App.tsx', 'utf8'), /const friendNotif = urlParams\.get\('friendNotif'\);/);
+});
+
+test('SEENIT-SOCIAL-001 un titre touché sur la page d’un ami s’ouvre une fois les Retours des feuilles passés', async () => {
+  // Retour du 04/12 (navigateur intégré) : la fiche ouverte pendant le Retour des deux feuilles était aussitôt refermée.
+  const target = new EventTarget();
+  const calls: number[] = [];
+  const start = Date.now();
+  afterHistorySettles(() => calls.push(Date.now() - start), target as unknown as Window);
+  await new Promise(resolve => setTimeout(resolve, 100));
+  target.dispatchEvent(new Event('popstate'));
+  await new Promise(resolve => setTimeout(resolve, 60));
+  target.dispatchEvent(new Event('popstate'));
+  assert.equal(calls.length, 0, 'rien tant que des Retours arrivent');
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0] >= 200, 'ouverte après le dernier Retour');
+  const page = readFileSync('src/components/friends/FriendPage.tsx', 'utf8');
+  assert.match(page, /afterHistorySettles\(\(\) => onOpenMedia\(Number\(id\), type === 'movie' \? 'movie' : 'tv'\)\);/);
 });
