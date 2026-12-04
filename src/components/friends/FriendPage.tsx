@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus, Send } from 'lucide-react';
 import type { Show } from '../../types';
-import type { TMDBMedia } from '../../features/shows/tmdbClient';
+import { tmdb, type TMDBMedia } from '../../features/shows/tmdbClient';
 import type { FriendCardItem, FriendSummary } from '../../features/friends/friendsCore';
 import { useFriendsStore } from '../../features/friends/friendsStore';
 import { formatFriendAgo } from '../../features/friends/friendPresentation';
@@ -34,8 +34,8 @@ function Section({ title, count, hint, children }: { title: string; count?: numb
   </section>;
 }
 
-const Rail = ({ children, wide = false }: { children: ReactNode; wide?: boolean }) =>
-  <div className={`-mx-5 flex snap-x gap-3 overflow-x-auto px-5 pb-1 ${wide ? '[&>*]:w-[88%]' : '[&>*]:w-[128px]'} [&>*]:shrink-0 [&>*]:snap-start`}>{children}</div>;
+const Rail = ({ children }: { children: ReactNode }) =>
+  <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-1 [&>*]:w-[128px] [&>*]:shrink-0 [&>*]:snap-start">{children}</div>;
 
 function tmdbMedia(k: string, title: string, poster?: string | null, backdrop?: string | null): TMDBMedia {
   const [type, id] = k.split(':');
@@ -67,6 +67,20 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
   const onlyHis = useMemo(() => friendOnlyTitles(items, mine), [items, mine]);
   const waiting = useMemo(() => bothWaiting(shows, items, today), [shows, items, today]);
   const toRecommend = useMemo(() => recommendableTitles(shows, items), [shows, items]);
+  // Carte publiée par une version d'avant 1.4.365 : affiches absentes. On les reprend de TMDB (détails en cache).
+  const [posters, setPosters] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    for (const item of onlyHis) {
+      if (item.p) continue;
+      const [type, id] = item.k.split(':');
+      void tmdb.getMediaDetails(Number(id), type === 'movie' ? 'movie' : 'tv').then(result => {
+        const path = result.ok ? friendPosterPath(result.value?.poster_path) : undefined;
+        if (active && path) setPosters(previous => previous[item.k] ? previous : { ...previous, [item.k]: path });
+      }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [onlyHis]);
   const commonSeries = items.filter(item => item.k.startsWith('tv:') && mine.has(item.k)).length;
   const periods = useMemo(() => {
     const entries: HistoryEntry[] = rows.map(row => {
@@ -104,7 +118,7 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
   const ago = friend.card ? formatFriendAgo(friend.card.updatedAt, now) : null;
 
   return <div className="flex flex-col gap-7 pb-4">
-    <div className="flex items-center gap-4 pr-10">
+    <div className="flex items-center gap-4">
       <FriendAvatar uid={friend.uid} name={friend.name} size={64} ring="#0b0b0f" />
       <div className="min-w-0 leading-tight">
         <h2 className="text-[30px] font-extrabold text-white">{friend.name}</h2>
@@ -118,8 +132,9 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     {!friend.card && <p className="text-[14px] text-zinc-400">{friend.sharingOff ? `${friend.name} ne partage pas son activité pour le moment.` : `L’activité de ${friend.name} arrivera dès sa prochaine ouverture de SeenIt.`}</p>}
 
     {together.length > 0 && <Section title="En même temps" count={together.length}>
-      <Rail wide>{together.map(entry => <ContinueWatchingCard key={entry.show.id} show={entry.show} today={today} layout="rail" detail={entry.detail}
-        onShowClick={() => open(entry.item.k)} onMarkAsSeen={show => markWatchCardEpisode(show, getTodayStr(), markEpisodeWatched)} />)}</Rail>
+      {/* Chaque carte (88vw) dans sa propre case : la suivante dépasse à droite sans chevaucher (retour du 04/12). */}
+      <div data-friend-together-rail="" className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] [&>*]:shrink-0 [&>*]:snap-start">{together.map(entry => <div key={entry.show.id}><ContinueWatchingCard show={entry.show} today={today} layout="rail" detail={entry.detail}
+        onShowClick={() => open(entry.item.k)} onMarkAsSeen={show => markWatchCardEpisode(show, getTodayStr(), markEpisodeWatched)} /></div>)}</div>
       {same && <div className="flex items-center gap-3 rounded-[20px] bg-[rgba(24,24,27,0.7)] p-3.5" style={FRIEND_CARD_STYLE} data-friend-same-episode="">
         <FriendAvatar uid={friend.uid} name={friend.name} size={36} ring="#18181b" />
         <span className="min-w-0 flex-1 leading-tight">
@@ -147,7 +162,7 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
     </Section>}
 
     {onlyHis.length > 0 && <Section title="Il regarde, pas toi" count={onlyHis.length}>
-      <Rail>{onlyHis.map(item => <div key={item.k}><GridMediaCard media={tmdbMedia(item.k, item.t, item.p, item.b)} show={mine.get(item.k)} hideBadges
+      <Rail>{onlyHis.map(item => <div key={item.k}><GridMediaCard media={tmdbMedia(item.k, item.t, item.p ?? posters[item.k], item.b)} show={mine.get(item.k)} hideBadges
         onShowClick={() => open(item.k)} action={mine.has(item.k) ? undefined : { label: 'Ajouter', ariaLabel: `Ajouter ${item.t}`, icon: <Plus size={14} />, onSelect: () => void add(item) }} /></div>)}</Rail>
     </Section>}
 

@@ -40,8 +40,6 @@ function plural(count: number, word: string): string {
 export interface FriendMediaLine {
   title: string;
   detail: string | null;
-  /** Action proposée pour en parler. */
-  talk: string;
 }
 
 /**
@@ -51,30 +49,26 @@ export interface FriendMediaLine {
 export function describeFriendOnMedia(entry: FriendOnMedia, myShow: Show | null | undefined, now = Date.now()): FriendMediaLine {
   const { friend, item } = entry;
   const name = friend.name;
-  const rating = item.r ? ` · il met ★ ${formatFriendRating(item.r)}` : '';
   const when = formatFriendAgo(item.at, now);
+  // Retour du 04/12 : ni note (Julian ne note pas), ni « En parler » ; la date dit ce qu'elle date.
   if (item.k.startsWith('movie:')) {
-    if (item.st === 'completed') return { title: `${name} l’a vu`, detail: [when ? `Vu ${when}` : null, item.r ? `★ ${formatFriendRating(item.r)}` : null].filter(Boolean).join(' · ') || null, talk: 'En parler' };
-    if (item.st === 'dropped') return { title: `${name} n’a pas accroché`, detail: when ? `Abandonné ${when}` : null, talk: 'En parler' };
+    if (item.st === 'completed') return { title: `${name} l’a vu`, detail: when ? `Vu ${when}` : null };
+    if (item.st === 'dropped') return { title: `${name} n’a pas accroché`, detail: when ? `Abandonné ${when}` : null };
     const iWant = myShow?.status === 'plan_to_watch';
-    return { title: iWant ? `${name} veut le voir aussi` : `${name} veut le voir`, detail: when ? `Dans sa liste depuis ${when.replace(/^il y a /, '')}` : null, talk: 'On se le fait ?' };
+    return { title: iWant ? `${name} veut le voir aussi` : `${name} veut le voir`, detail: when ? `Dans sa liste depuis ${when.replace(/^il y a /, '')}` : null };
   }
   const position = item.s !== undefined && item.e !== undefined ? episodeCode(item.s, item.e) : null;
-  if (item.st === 'completed') return { title: `${name} a fini la série`, detail: [when ? `Terminée ${when}` : null, item.r ? `★ ${formatFriendRating(item.r)}` : null].filter(Boolean).join(' · ') || null, talk: 'En parler' };
-  if (item.st === 'dropped') return { title: `${name} a abandonné${position ? ` en ${position}` : ''}`, detail: when ? `Arrêtée ${when}` : null, talk: 'En parler' };
-  if (!position) return { title: `${name} veut la voir aussi`, detail: null, talk: 'On s’y met ?' };
+  if (item.st === 'completed') return { title: `${name} a fini la série`, detail: when ? `Terminée ${when}` : null };
+  if (item.st === 'dropped') return { title: `${name} a abandonné${position ? ` en ${position}` : ''}`, detail: when ? `Arrêtée ${when}` : null };
+  if (!position) return { title: `${name} veut la voir aussi`, detail: null };
   const mine = mySeenRegularCount(myShow);
   const followed = Boolean(myShow) && mine > 0;
   const gap = followed && item.n !== undefined ? item.n - mine : null;
-  const detail = `${when ? `Vu ${when}` : 'En cours'}${rating}`;
-  if (gap === null) return { title: `${name} en est à ${position}`, detail, talk: 'En parler' };
-  if (gap > 0) return { title: `${name} est ${plural(gap, 'épisode')} devant toi`, detail, talk: 'En parler' };
-  if (gap < 0) return { title: `${name} est ${plural(-gap, 'épisode')} derrière toi`, detail, talk: 'En parler' };
-  return { title: `${name} en est au même épisode`, detail, talk: 'En parler' };
-}
-
-export function formatFriendRating(rating: number): string {
-  return Number.isInteger(rating) ? String(rating) : rating.toFixed(1).replace('.', ',');
+  const detail = when ? `Dernier visionnage ${when}` : null;
+  if (gap === null) return { title: `${name} en est à ${position}`, detail };
+  if (gap > 0) return { title: `${name} est ${plural(gap, 'épisode')} devant toi`, detail };
+  if (gap < 0) return { title: `${name} est ${plural(-gap, 'épisode')} derrière toi`, detail };
+  return { title: `${name} en est au même épisode`, detail };
 }
 
 /** « il y a 2 h », « hier », « il y a 3 jours », « le 14 nov. ». */
@@ -89,11 +83,6 @@ export function formatFriendAgo(at: number, now = Date.now()): string | null {
   if (days === 1) return 'hier';
   if (days < 7) return `il y a ${days} jours`;
   return `le ${new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' }).format(new Date(at))}`;
-}
-
-/** Message prérempli pour « En parler » : jamais de spoiler, juste le titre. */
-export function friendTalkMessage(friendName: string, title: string, mediaType: 'tv' | 'movie'): string {
-  return mediaType === 'movie' ? `Salut ${friendName} ! T’as pensé quoi de ${title} ?` : `Salut ${friendName} ! T’en es où de ${title} ?`;
 }
 
 export const FRIEND_TONES = ['#8EA2FF', '#5FD3A6', '#F08AB4', '#7FC8F8', '#F5A97F', '#C3A6FF'] as const;

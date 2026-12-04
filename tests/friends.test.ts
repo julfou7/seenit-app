@@ -132,11 +132,15 @@ test('SEENIT-SOCIAL-001 la fiche dit où en est l’ami par rapport à moi, sans
   ] } };
   const [series] = friendsOnMedia([friend], 'tv', 100);
   const mine = show({ seenEpisodes: Array.from({ length: 15 }, (_, index) => index < 10 ? `1x${index + 1}` : `2x${index - 9}`) });
-  assert.deepEqual(describeFriendOnMedia(series, mine, NOW), { title: 'Ludo est 3 épisodes devant toi', detail: 'Vu il y a 2 h · il met ★ 9', talk: 'En parler' });
+  // Retour du 04/12 : ni note ni « En parler », et une date qui dit ce qu'elle date.
+  assert.deepEqual(describeFriendOnMedia(series, mine, NOW), { title: 'Ludo est 3 épisodes devant toi', detail: 'Dernier visionnage il y a 2 h' });
   assert.equal(describeFriendOnMedia(series, show({ seenEpisodes: Array.from({ length: 18 }, (_, index) => `1x${index + 1}`) }), NOW).title, 'Ludo en est au même épisode');
   assert.equal(describeFriendOnMedia(series, null, NOW).title, 'Ludo en est à S02 | E08');
   const [movie] = friendsOnMedia([friend], 'movie', '9');
-  assert.deepEqual(describeFriendOnMedia(movie, null, NOW), { title: 'Ludo l’a vu', detail: 'Vu hier · ★ 8', talk: 'En parler' });
+  assert.deepEqual(describeFriendOnMedia(movie, null, NOW), { title: 'Ludo l’a vu', detail: 'Vu hier' });
+  const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
+  assert.doesNotMatch(bits, /talkToFriend|MessageCircle|En parler/, 'plus de bouton « En parler »');
+  assert.match(bits, />Dernier épisode vu<\/span>/, 'les codes de la barre comparée sont légendés');
   assert.deepEqual(friendsOnMedia([friend], 'movie', 100), [], 'une série et un film de même identifiant TMDB ne se confondent pas');
   assert.equal(formatFriendAgo(NOW - 9 * 24 * 3_600_000, NOW), 'le 23 nov.');
   // Retour du 03/12 : pas de point vert « en ligne » tant que SeenIt ne sait pas qu'un ami a l'appli ouverte.
@@ -236,7 +240,7 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
     { k: 'tv:100', s: 1, e: 7, at: NOW - H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 26 * H }, { k: 'tv:100', s: 1, e: 2, at: NOW - 27 * H }, { k: 'evil', at: 1 },
   ]);
   assert.equal(history.length, 2, 'un visionnage en double ou invalide est écarté');
-  assert.deepEqual(friendTogether(items, mine, 'Ludo').map(entry => entry.detail), ['Ludo a 4 ép. d’avance']);
+  assert.deepEqual(friendTogether(items, mine, 'Ludo').map(entry => entry.detail), ['Ludo +4 ép.']);
   assert.deepEqual(friendSameEpisode(history, mine, NOW)?.code, 'S01 | E02');
   const rows = friendHistoryRows(history, items, mine);
   assert.deepEqual(rows.map(row => [row.code, row.note]), [['S01 | E07', 'Toi : S01 | E03 · titre masqué'], ['S01 | E02', 'La relève · tu l’as vu aussi']]);
@@ -250,6 +254,14 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
     show({ id: 'm2', tmdbId: 10, mediaType: 'movie', seenEpisodes: ['movie'], episodeRecords: { movie: { watchedAt: NOW - H, watchedTimeKnown: false } } }),
   ];
   assert.deepEqual(buildFriendCardHistory(guessed), [], 'import Plex ou date sans heure : pas d’heure réelle, pas d’entrée');
+  // Retour du 04/12 sur la v1.4.365 : barre Retour opaque, rail de l'accueil, affiches reprises de TMDB si absentes.
+  const page = readFileSync('src/components/friends/FriendPage.tsx', 'utf8');
+  assert.match(page, /\{together\.map\(entry => <div key=\{entry\.show\.id\}><ContinueWatchingCard/, 'chaque carte dans sa case : plus de chevauchement');
+  assert.match(page, /item\.p \?\? posters\[item\.k\]/);
+  assert.match(page, /if \(item\.p\) continue;/);
+  const panels = readFileSync('src/components/friends/FriendsPanels.tsx', 'utf8');
+  assert.match(panels, /<header data-friend-page-header="" className="flex shrink-0 items-center bg-\[#0b0b0f\]/);
+  assert.doesNotMatch(panels, /aria-label="Retour" className="absolute/, 'le Retour ne flotte plus sur les cartes');
   // « Recommander à » écarte tous les amis qui ont déjà le titre, même au-delà des 4 affichés.
   const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
   assert.match(bits, /const entries = onMedia\.slice\(0, 4\);/);
