@@ -246,8 +246,11 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   dans la liste des épisodes, et page d'un ami en plein écran (retour du 03/12), faite des composants existants :
   « En même temps » (mes cartes Reprendre des séries que nous regardons tous les deux, l'ami posé sur la barre,
   qui est devant et de combien), « Vous avez vu le même épisode », « Son historique » (lignes et frise de
-  l'Historique, où j'en suis à chaque ligne), « Il regarde, pas toi » (affiches d'Explorer avec Ajouter), « Vous
-  attendez tous les deux » (carte d'À venir) et « À recommander » (mes titres vus qu'il n'a pas). Les codes
+  l'Historique, où j'en suis à chaque ligne), « Il regarde, pas toi » (la grille et les cartes d'Explorer :
+  note, diffuseur, Série/Film, année, Ajouter), « Vous attendez tous les deux » (carte d'À venir) et « À recommander »
+  (mes titres likés qu'il n'a pas commencés, même s'ils sont dans sa liste à voir). Retour du 04/12 : la page prend
+  l'en-tête et les marges d'un écran des Réglages, garde la barre du bas (toucher un onglet la referme) et finit par
+  un « Retirer … de mes amis » discret ; Moi a une entrée Amis qui ouvre la liste. Les codes
   d'épisode s'écrivent `S04 | E06`. Le titre d'un épisode n'est montré que si je l'ai vu. Aucun point « en
   ligne » : SeenIt ne sait pas si un ami a l'appli ouverte à l'instant.
   Recommander un titre range une recommandation dans le graphe de l'ami (30 au plus, une seule par titre et par

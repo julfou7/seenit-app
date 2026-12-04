@@ -16,6 +16,7 @@ import { useToastStore } from '../store/toastStore';
 import { useShowsStore } from '../store/showsStore';
 import { useUpdateStore } from '../store/updateStore';
 import { getProfileAvatarUrl, getProfileInitials } from '../features/profile/profileAvatar';
+import { FriendsMoiRow } from '../components/friends/FriendsPanels';
 import './moi.css';
 
 // SEENIT-PROFILE-001 : Moi est une page unique ; Mes chiffres, Mon année, les séries laissées en route et la grille
@@ -65,6 +66,7 @@ const MoiHome = React.memo(function MoiHome({ onPage, onShowClick }: { onPage: (
     <div className="moi-home-top">
       <MoiYearCard viewings={viewings} onStats={() => onPage({ kind: 'stats' })} onYear={() => onPage({ kind: 'year' })} />
       <MoiFateRow left={fate.left.length} nearlyDone={fate.nearlyDone.length} onOpen={() => onPage({ kind: 'fate' })} />
+      <FriendsMoiRow />
     </div>
     <h2 className="moi-list-title">Ma liste<span>{shows.length.toLocaleString('fr-FR')}</span></h2>
     <LibraryScreen onShowClick={onShowClick} isEmbedded={true} view={libraryView} />
