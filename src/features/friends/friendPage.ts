@@ -38,7 +38,8 @@ export function friendTogether(items: readonly FriendCardItem[], mine: ReadonlyM
     const show = mine.get(item.k);
     if (!show || show.mediaType !== 'tv' || item.st !== 'watching' || item.s === undefined || show.status !== 'watching' || show.isArchived) return [];
     const gap = item.n !== undefined ? mySeenRegularCount(show) - item.n : 0;
-    const detail = gap > 0 ? `Tu as ${gap} ép. d’avance sur ${name}` : gap < 0 ? `${name} a ${-gap} ép. d’avance` : `Même point que ${name}`;
+    // Court, sinon la carte Reprendre coupe la ligne (retour du 04/12 : « Tu as 10 ép. d’avance s… »).
+    const detail = gap > 0 ? `Toi +${gap} ép.` : gap < 0 ? `${name} +${-gap} ép.` : `${name} au même point`;
     return [{ show, item, detail }];
   }).sort((a, b) => b.item.at - a.item.at);
 }

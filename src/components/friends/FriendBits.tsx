@@ -1,9 +1,9 @@
-import { MessageCircle, Send } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Show } from '../../types';
 import { useFriendsStore } from '../../features/friends/friendsStore';
-import { describeFriendOnMedia, episodeCode, friendTalkMessage, friendTone, friendsOnMedia, mySeenRegularCount, type FriendOnMedia } from '../../features/friends/friendPresentation';
+import { describeFriendOnMedia, episodeCode, friendTone, friendsOnMedia, mySeenRegularCount, type FriendOnMedia } from '../../features/friends/friendPresentation';
 import { useToastStore } from '../../store/toastStore';
 
 export const FRIEND_TEXT = '#D5DCFF';
@@ -18,22 +18,6 @@ export function FriendAvatar({ uid, name, size = 22, ring = '#09090b', className
   </span>;
 }
 
-
-/** « En parler » : partage natif d'un message sans spoiler, ou copie du message à défaut. */
-export async function talkToFriend(friendName: string, title: string, mediaType: 'tv' | 'movie'): Promise<void> {
-  const text = friendTalkMessage(friendName, title, mediaType);
-  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-    try { await navigator.share({ text }); return; } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return;
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(text);
-    useToastStore.getState().showToast(`Message pour ${friendName} copié`, 'info');
-  } catch {
-    useToastStore.getState().showToast(text, 'info');
-  }
-}
 
 function useFriendsOnMedia(mediaType: 'tv' | 'movie', tmdbId: number | string | null | undefined): FriendOnMedia[] {
   const enabled = useFriendsStore(state => state.enabled);
@@ -104,13 +88,10 @@ export function FriendMediaCard({ mediaType, tmdbId, title, myShow, totalEpisode
             {line.detail && <span className="mt-0.5 block text-[12px] text-zinc-400 truncate">{line.detail}</span>}
           </span>
         </button>
-        <button type="button" onClick={() => void talkToFriend(entry.friend.name, title, mediaType)} aria-label={`${line.talk} avec ${entry.friend.name}`}
-          className="h-9 shrink-0 rounded-full px-3 flex items-center gap-1.5 text-[12.5px] font-bold active:scale-95 transition-transform touch-manipulation" style={{ background: 'rgba(142,162,255,0.14)', color: '#8EA2FF' }}>
-          <MessageCircle size={16} aria-hidden="true" />{entries.length > 1 ? null : line.talk}
-        </button>
       </div>;
     })}
-    {bars.length > 0 && <div className="flex flex-col gap-1.5" role="img" aria-label="Progression comparée">
+    {bars.length > 0 && <div className="flex flex-col gap-1.5" role="img" aria-label="Progression comparée, dernier épisode vu">
+      <span className="self-end text-[11px] font-semibold text-zinc-500">Dernier épisode vu</span>
       {myShow && mine > 0 && <CompareBar label="Toi" color="#E5A93D" labelColor="#F2C36B" ratio={mine / (totalEpisodes || bars[0].item.tot || 1)} code={lastSeenCode(myShow)} />}
       {bars.map(entry => <CompareBar key={entry.friend.uid} label={entry.friend.name} color={friendTone(entry.friend.uid)} labelColor={FRIEND_TEXT}
         ratio={(entry.item.n ?? 0) / (totalEpisodes || entry.item.tot || 1)}

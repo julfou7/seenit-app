@@ -168,10 +168,13 @@ function Sheet({ label, onClose, covered = false, full = false, children }: { la
   // fiche (retour du 03/12) ; sur grand écran elle reste le panneau de droite.
   return <DialogLayer label={label} onDismiss={onClose} aboveOpenDialogs data-sheet-layer="" className={`fixed inset-0 z-[70] flex items-end justify-center bg-black/60${covered ? ' invisible' : ''}`} onClick={() => closeTopDialog()}>
     <section className={`relative flex w-full max-w-md flex-col ${full ? 'h-[100dvh] bg-[#0b0b0f]' : 'max-h-[88dvh] rounded-t-[26px] bg-[#111114] shadow-[0_-1px_0_rgba(255,255,255,0.08)]'}`} onClick={event => event.stopPropagation()}>
-      {full ? <button type="button" onClick={() => closeTopDialog()} aria-label="Retour" className="absolute left-3 top-[max(12px,env(safe-area-inset-top))] z-10 flex h-11 w-11 items-center justify-center rounded-full bg-black/60 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"><ChevronLeft size={22} /></button>
+      {/* Retour du 04/12 : le bouton flottant passait sur les cartes au défilement. Barre fixe opaque, le contenu défile dessous. */}
+      {full ? <header data-friend-page-header="" className="flex shrink-0 items-center bg-[#0b0b0f] px-2 pb-1.5 pt-[max(8px,env(safe-area-inset-top))]">
+          <button type="button" onClick={() => closeTopDialog()} aria-label="Retour" className="flex h-11 w-11 items-center justify-center rounded-full text-white active:bg-white/10"><ChevronLeft size={24} /></button>
+        </header>
         : <><div data-sheet-grabber="" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-zinc-700" aria-hidden="true" />
           <button type="button" onClick={() => closeTopDialog()} aria-label="Fermer" className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-zinc-400"><X size={20} /></button></>}
-      <div className={`reg-root overflow-y-auto px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] !bg-transparent ${full ? 'pt-[calc(max(12px,env(safe-area-inset-top))+60px)]' : 'pt-4'}`}>{children}</div>
+      <div className={`reg-root overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))] !bg-transparent ${full ? 'min-h-0 flex-1 px-4 pt-1' : 'px-5 pt-4'}`}>{children}</div>
     </section>
   </DialogLayer>;
 }

@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.365**
+Version applicative : **1.4.366**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -241,8 +241,8 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   activité » (désactivé : la carte publiée est vidée ; seul ce réglage explicite change le consentement, une
   publication automatique d'un autre appareil applique le réglage enregistré côté serveur). Les amis apparaissent sans prendre de place : avatar sur la
   barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté, bouton Amis dans l'en-tête d'À voir dès
-  qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, note,
-  « En parler » qui partage un message sans spoiler, « Recommander à » pour un ami qui n'a pas le titre), pastille
+  qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, dernier épisode vu de chacun, date du dernier
+  visionnage, « Recommander à » pour un ami qui n'a pas le titre ; ni note ni « En parler », retour du 04/12), pastille
   dans la liste des épisodes, et page d'un ami en plein écran (retour du 03/12), faite des composants existants :
   « En même temps » (mes cartes Reprendre des séries que nous regardons tous les deux, l'ami posé sur la barre,
   qui est devant et de combien), « Vous avez vu le même épisode », « Son historique » (lignes et frise de
