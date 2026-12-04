@@ -105,3 +105,11 @@ export function bothWaiting(shows: readonly Show[], items: readonly FriendCardIt
     return show.mediaType === 'tv' && item && item.st !== 'dropped' && item.st !== 'plan_to_watch' && !show.isArchived && show.status !== 'dropped' && Boolean(next?.air_date && next.air_date >= today);
   }).sort((a, b) => String((a.nextEpisodeToAir as { air_date?: string } | null)?.air_date).localeCompare(String((b.nextEpisodeToAir as { air_date?: string } | null)?.air_date)));
 }
+
+/** Lance `run` quand plus aucun Retour n'est en cours (aucun `popstate` depuis 80 ms, 150 ms au moins). */
+export function afterHistorySettles(run: () => void, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window): void {
+  let timer = setTimeout(done, 150);
+  function onPop() { clearTimeout(timer); timer = setTimeout(done, 80); }
+  function done() { target.removeEventListener('popstate', onPop); run(); }
+  target.addEventListener('popstate', onPop);
+}
