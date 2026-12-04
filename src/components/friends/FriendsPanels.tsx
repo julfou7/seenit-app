@@ -180,7 +180,10 @@ function Sheet({ label, onClose, covered = false, children }: { label: string; o
  */
 function FriendPageLayer({ friend, onOpenMedia, onClose }: { friend: FriendSummary; onOpenMedia: (tmdbId: number, mediaType: 'tv' | 'movie') => void; onClose: () => void }) {
   const ago = friend.card ? formatFriendAgo(friend.card.updatedAt, Date.now()) : null;
-  return <DialogLayer label={`Activité de ${friend.name}`} onDismiss={onClose} aboveOpenDialogs blocking={false} data-settings-layer="" data-friend-page=""
+  // Revue #1136 : un dialogue bloquant déjà ouvert (Réglages rapides du compte) passe au-dessus de z-index 1000 ;
+  // la page devient alors bloquante elle aussi pour s'empiler au-dessus, sans la barre du bas dans ce seul parcours.
+  const [blocking] = useState(() => typeof document !== 'undefined' && Boolean(document.querySelector('[data-dialog-layer][data-dialog-blocking="true"]:not([data-sheet-layer])')));
+  return <DialogLayer label={`Activité de ${friend.name}`} onDismiss={onClose} aboveOpenDialogs blocking={blocking} data-settings-layer="" data-friend-page=""
     className="reg-root fixed inset-0 z-[158] mx-auto flex max-w-md flex-col pt-safe">
     <div className="flex-1 overflow-y-auto pb-nav custom-scrollbar">
       <div className="reg-page">

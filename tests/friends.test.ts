@@ -278,7 +278,8 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   assert.doesNotMatch(panels, /aria-label="Retour" className="absolute/, 'le Retour ne flotte plus sur les cartes');
   // Retour du 04/12 sur la v1.4.367 : en-tête et marges des Réglages, barre du bas gardée, fermée par un changement d'onglet.
   assert.match(panels, /<div className="reg-head" data-friend-page-header="">/);
-  assert.match(panels, /aboveOpenDialogs blocking=\{false\} data-settings-layer="" data-friend-page=""/);
+  assert.match(panels, /aboveOpenDialogs blocking=\{blocking\} data-settings-layer="" data-friend-page=""/);
+  assert.match(panels, /useState\(\(\) => typeof document !== 'undefined' && Boolean\(document\.querySelector\('\[data-dialog-layer\]\[data-dialog-blocking="true"\]:not\(\[data-sheet-layer\]\)'\)\)\)/, 'au-dessus des Réglages rapides');
   assert.match(panels, /className="flex-1 overflow-y-auto pb-nav custom-scrollbar">\n\s+<div className="reg-page">/);
   assert.match(panels, /window\.addEventListener\('app-close-modals', close\);/);
   assert.match(panels, /data-settings-layer=\{covered \? '' : undefined\}/, 'la liste cachée sous la page ne masque pas la barre');
