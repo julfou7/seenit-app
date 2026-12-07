@@ -178,7 +178,8 @@ test('SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accè
   assert.match(server, /getFriendsOverview\(uid, name, req\.user\?\.picture\)/);
   assert.match(server, /publishFriendCard\(uid, name, req\.body, req\.user\?\.picture\)/);
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
-  assert.match(backend, /if \(update\.photo\) await spreadPhoto\(uid, existing, update\.photo\);/, 'compte existant : la photo rejoint la carte déjà publiée');
+  assert.match(backend, /if \(photo && existing\.photo !== photo && await spreadPhoto\(uid, existing, photo\)\) update\.photo = photo;/, 'compte existant : photo mémorisée seulement après recopie, sinon retentée');
+  assert.match(backend, /return results\.every\(result => result\.status === 'fulfilled'\);/);
   // Revue #1137 : une demande en attente n'a pas de carte, la photo est recopiée dans le lien chez l'autre.
   assert.match(backend, /const mirror = \{ friends: 'friends', incoming: 'outgoing', outgoing: 'incoming' \} as const;/);
   assert.match(backend, /if \(other\?\.\[theirs\]\[uid\]\) transaction\.update\(graphRef\(otherUid\), new FieldPath\(theirs, uid, 'photo'\), photo\)/);
