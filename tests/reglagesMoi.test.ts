@@ -43,7 +43,7 @@ test('Réglages · aucune fonction historique ne disparaît', () => {
     /void handlePlexLogout\(\)/,
     /void handleBackupToCloud\(\)/, /void handleRestoreFromCloud\(\)/, /onClick=\{handleLogin\}/,
     /onClick=\{handleStartUpdate\}/, /onClick=\{handleCheckUpdates\}/, /onClick=\{openVersionNotes\}/,
-    /setAnimatedBadges\(!animatedBadges\)/, /<DownloadFeatureSettingsRow \/>/, /<CsvImporter \/>/,
+    /setAnimatedBadges\(!animatedBadges\)/, /setStaleSeriesVisible\(!staleSeriesVisible\)/, /<DownloadFeatureSettingsRow \/>/, /<CsvImporter \/>/,
     /void handleForceSync\(\)/, /\{showLogsPanel && <div className="reg-inline">\{logsPanel\}<\/div>\}/,
   ]) assert.match(core, wiring);
   assert.doesNotMatch(core, /purgeAllPlexSlugsInDb|Vider les liens Plex/, 'les liens Plex en cache ne servent plus');
@@ -110,4 +110,12 @@ test('Accueil · raccourci Plex : rapide ou complète, appui long, point d’ét
   assert.match(home, /const LONG_PRESS_MS = 480;/);
   assert.match(home, /await import\('\.\.\/features\/plex\/syncPlex'\)/, 'le moteur Plex reste hors du bundle de l’accueil');
   assert.match(home, /lastSync && Date\.now\(\) - lastSync < PLEX_FRESH_MS \? 'ok' : 'warn'/);
+});
+
+test('Réglages · « Pas vu depuis un moment » se masque par compte, affiché par défaut', () => {
+  const home = readFileSync('src/screens/WatchNextSection.tsx', 'utf8');
+  const flags = readFileSync('src/hooks/useAnimatedBadges.ts', 'utf8');
+  assert.match(flags, /useUserScopedFlag\('home_stale_series_visible', true\)/);
+  assert.match(home, /\{staleSeriesVisible && renderSeriesGroup\(2\)\}/);
+  assert.match(home, /!series\.some\(show => staleSeriesVisible \|\| memberships\.current\.get\(show\.id\) !== 2\)/, 'masquée, la section ne cache pas l’état vide');
 });

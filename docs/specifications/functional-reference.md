@@ -301,7 +301,7 @@ regardable. Les cartes ne fabriquent donc pas `S01 | E01` / « SAISON DISPO » d
 inconnues.
 
 La [refonte accueil](../design/home-a-voir.md) conserve les trois sections séries Continuer à regarder,
-Nouveautés et Pas vu depuis un moment ; Films à voir précède cette dernière. Chaque section série affiche un rail de six
+Nouveautés et Pas vu depuis un moment ; Films à voir précède cette dernière. Pas vu depuis un moment se masque par l'interrupteur du même nom dans Réglages → Application (par compte, affiché par défaut). Chaque section série affiche un rail de six
 cartes 8f, puis la bascule à deux icônes ouvre la liste progressive (douze par lot) ou le carrousel.
 Les sections vides sont masquées. Les badges statut, sans emoji, sont à côté du code épisode dans la carte compacte ; Vu est centré verticalement. Les séries anciennes conservent leur nombre de jours exact. En liste, le swipe gauche
 révèle Archiver/Supprimer ; l’appui long et le clavier ouvrent les mêmes actions avec confirmation et
@@ -1363,7 +1363,8 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
 - **Connexions → Appareils** → ce téléphone ou ce navigateur et son autorisation de notifications ;
 - **Application** (badge « Mise à jour » si une version est disponible) → version installée ou à
   installer avec progression, « Vérifier les mises à jour », Nouveautés (historique des changelogs),
-  Badges animés, **Fonctionnalités → Téléchargements** (interrupteur désactivé par défaut, sans URL ni
+  Badges animés, Pas vu depuis un moment (affiche ou masque cette section d'À voir, activé par défaut),
+  **Fonctionnalités → Téléchargements** (interrupteur désactivé par défaut, sans URL ni
   clé C411/Sonarr/Radarr/qBittorrent), puis Avancé : import TV Time CSV, synchro TMDB forcée, interrupteur
   **Journal de diagnostic** (par appareil, activé par défaut ; désactivé, seules les alertes et erreurs
   sont gardées) et « Voir le journal » filtrable, copiable et effaçable.

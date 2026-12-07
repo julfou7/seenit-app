@@ -1,4 +1,4 @@
-import { useAnimatedBadges } from '../hooks/useAnimatedBadges';
+import { useAnimatedBadges, useStaleSeriesSection } from '../hooks/useAnimatedBadges';
 import { DialogLayer } from '../components/ui/DialogLayer';
 import { hydratePlatformPreferences } from '../features/providers/platformPreferenceHydration';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
@@ -103,6 +103,7 @@ type PlexAuthSession = Readonly<{
 
 export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
   const [animatedBadges, setAnimatedBadges] = useAnimatedBadges();
+  const [staleSeriesVisible, setStaleSeriesVisible] = useStaleSeriesSection();
   const [page, setPage] = useState<SettingsPage | null>(null);
   const friendsEnabled = useFriendsStore(state => state.enabled);
   const friendRequests = useFriendsStore(state => state.overview?.incoming.length ?? 0);
@@ -1019,6 +1020,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
           <SettingsGroup>
             <SettingsRow icon={Sparkles} label="Nouveautés" sub="Toutes les versions et leurs changements" onClick={openVersionNotes} />
             <SettingsRow icon={Sun} label="Badges animés" sub="Les sorties du jour bougent dans À voir" toggle={animatedBadges} onClick={() => setAnimatedBadges(!animatedBadges)} />
+            <SettingsRow icon={Clock} label="Pas vu depuis un moment" sub="Les séries en pause, en bas de À voir" toggle={staleSeriesVisible} onClick={() => setStaleSeriesVisible(!staleSeriesVisible)} />
           </SettingsGroup>
           <SettingsGroup title="Fonctionnalités">
             <DownloadFeatureSettingsRow />
