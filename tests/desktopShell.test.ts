@@ -42,6 +42,8 @@ test('SEENIT-UX-026 #467 styles desktop : toute adaptation d’écran dépend de
       assert.match(part, /^:root\[data-shell=desktop\]/, `règle non bornée au desktop : ${part}`);
     }
   }
+  // Revue #1137 : le logotype d'À voir reste masqué sur desktop (il est dans la barre latérale).
+  assert.match(css, /:root\[data-shell=desktop\] \.home-wordmark \{ display: none; \}/);
 });
 
 test('SEENIT-UX-026 #467 fiche média : deux colonnes sur desktop, ordre mobile inchangé', () => {
