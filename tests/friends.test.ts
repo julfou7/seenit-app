@@ -178,7 +178,10 @@ test('SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accè
   assert.match(server, /getFriendsOverview\(uid, name, req\.user\?\.picture\)/);
   assert.match(server, /publishFriendCard\(uid, name, req\.body, req\.user\?\.picture\)/);
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
-  assert.match(backend, /cardRef\(uid\)\.update\(\{ photo: update\.photo \}\)/, 'compte existant : la photo rejoint la carte déjà publiée');
+  assert.match(backend, /if \(update\.photo\) await spreadPhoto\(uid, existing, update\.photo\);/, 'compte existant : la photo rejoint la carte déjà publiée');
+  // Revue #1137 : une demande en attente n'a pas de carte, la photo est recopiée dans le lien chez l'autre.
+  assert.match(backend, /const mirror = \{ friends: 'friends', incoming: 'outgoing', outgoing: 'incoming' \} as const;/);
+  assert.match(backend, /if \(other\?\.\[theirs\]\[uid\]\) transaction\.update\(graphRef\(otherUid\), new FieldPath\(theirs, uid, 'photo'\), photo\)/);
   assert.match(readFileSync('src/features/friends/useFriendsSync.ts', 'utf8'), /syncGoogleProfilePhoto\(auth\.currentUser\)/);
   const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
   assert.match(bits, /referrerPolicy="no-referrer"[\s\S]{0,160}onError=\{\(\) => setFailedPhoto/);

@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { FieldPath } from 'firebase-admin/firestore';
 import { adminDb } from '../../lib/firebase-admin';
 import {
   FriendError,
@@ -38,6 +39,24 @@ const codeRef = (code: string) => adminDb.collection('friendCodes').doc(code);
 const cardRef = (uid: string) => adminDb.collection('friendCards').doc(uid);
 
 /**
+ * Une photo nouvelle rejoint la carte déjà publiée et chaque lien qui me désigne chez les autres (amis, demandes reçues
+ * ou envoyées) : une demande en attente n'a pas de carte, son lien est la seule source de photo (revue #1137). Rare
+ * (au changement de photo seulement), donc des écritures unitaires ; un document ou un lien disparu est ignoré.
+ */
+async function spreadPhoto(uid: string, graph: FriendGraph, photo: string): Promise<void> {
+  const writes: Promise<unknown>[] = [cardRef(uid).update({ photo })];
+  const mirror = { friends: 'friends', incoming: 'outgoing', outgoing: 'incoming' } as const;
+  for (const [mine, theirs] of Object.entries(mirror) as [keyof typeof mirror, (typeof mirror)[keyof typeof mirror]][]) {
+    // Relu en transaction : un lien retiré entre-temps n'est pas recréé par la seule photo (lien fantôme).
+    for (const otherUid of Object.keys(graph[mine])) writes.push(adminDb.runTransaction(async transaction => {
+      const other = normalizeFriendGraph((await transaction.get(graphRef(otherUid))).data());
+      if (other?.[theirs][uid]) transaction.update(graphRef(otherUid), new FieldPath(theirs, uid, 'photo'), photo);
+    }));
+  }
+  await Promise.all(writes.map(write => write.catch(() => undefined)));
+}
+
+/**
  * Le prénom et la photo viennent du jeton Google vérifié. Une photo nouvelle (comptes déjà créés, retour du 07/12) est
  * recopiée dans la carte existante, que lisent les amis : ils la voient sans attendre une nouvelle publication. Une
  * photo absente du jeton n'efface rien.
@@ -51,7 +70,7 @@ async function ensureGraph(uid: string, name: string, rawPhoto?: string): Promis
     if (photo && existing.photo !== photo) update.photo = existing.photo = photo;
     if (Object.keys(update).length) await graphRef(uid).set(update, { merge: true });
     // Carte absente (jamais publiée) : rien à recopier, `update` échoue et la première publication portera la photo.
-    if (update.photo) await cardRef(uid).update({ photo: update.photo }).catch(() => undefined);
+    if (update.photo) await spreadPhoto(uid, existing, update.photo);
     return existing;
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
