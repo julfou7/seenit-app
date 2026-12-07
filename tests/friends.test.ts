@@ -12,7 +12,10 @@ import {
   emptyFriendGraph,
   formatFriendCode,
   friendDisplayName,
+  friendPhotoUrl,
   generateFriendCode,
+  normalizeFriendCard,
+  normalizeFriendGraph,
   normalizeFriendCardItems,
   normalizeFriendCode,
   normalizeFriendHistory,
@@ -156,6 +159,34 @@ test('SEENIT-SOCIAL-001 les amis passent par le backend : aucune règle Firestor
   }
 });
 
+test('SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accès aux amis par Moi', () => {
+  const photo = 'https://lh3.googleusercontent.com/a/ACg8ocL-photo=s96-c';
+  assert.equal(friendPhotoUrl(photo), photo);
+  for (const bad of ['http://lh3.googleusercontent.com/a/x', 'https://evil.example/a.jpg', 'https://googleusercontent.com.evil.io/a', 'javascript:alert(1)', 42, '']) assert.equal(friendPhotoUrl(bad), undefined, String(bad));
+  // La photo voyage avec les liens créés et la carte ; la carte, republiée, prime sur le lien.
+  const julian = emptyFriendGraph('Julian', 'AAAAAAAA', photo), ludo = emptyFriendGraph('Ludo', 'BBBBBBBB');
+  applyFriendRequest('j', julian, 'l', ludo, 1);
+  assert.equal(ludo.incoming.j.photo, photo);
+  assert.equal(normalizeFriendGraph({ ...julian, friends: { l: { name: 'Ludo', at: 1, photo: 'https://evil.example/x' } } })?.friends.l.photo, undefined);
+  applyFriendAccept('l', ludo, 'j', julian, 2);
+  const card = normalizeFriendCard({ name: 'Julian', photo: 'https://lh5.googleusercontent.com/new', sharing: true, updatedAt: 3, items: [] });
+  const overview = buildFriendsOverview(ludo, new Map([['j', card]]));
+  assert.equal(overview.friends[0].photo, 'https://lh5.googleusercontent.com/new');
+  assert.equal(buildFriendsOverview(ludo, new Map()).friends[0].photo, photo);
+  assert.equal('photo' in (overview.friends[0].card ?? {}), false);
+  const server = readFileSync('server.ts', 'utf8');
+  assert.match(server, /getFriendsOverview\(uid, name, req\.user\?\.picture\)/);
+  assert.match(server, /publishFriendCard\(uid, name, req\.body, req\.user\?\.picture\)/);
+  const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
+  assert.match(backend, /cardRef\(uid\)\.update\(\{ photo: update\.photo \}\)/, 'compte existant : la photo rejoint la carte déjà publiée');
+  assert.match(readFileSync('src/features/friends/useFriendsSync.ts', 'utf8'), /syncGoogleProfilePhoto\(auth\.currentUser\)/);
+  const bits = readFileSync('src/components/friends/FriendBits.tsx', 'utf8');
+  assert.match(bits, /referrerPolicy="no-referrer"[\s\S]{0,160}onError=\{\(\) => setFailedPhoto/);
+  // Retour du 07/12 : plus de bouton Amis dans l'en-tête d'À voir ; une demande reçue se voit sur l'onglet Moi.
+  assert.doesNotMatch(readFileSync('src/screens/WatchListView.tsx', 'utf8'), /FriendsHeaderButton/);
+  assert.match(readFileSync('src/components/BottomNav.tsx', 'utf8'), /tab\.id === 'profile' && <FriendsNavBadge \/>/);
+});
+
 test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une réponse d’un autre compte est ignorée', () => {
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
   // Un set fusionné garderait l'entrée retirée dans Firestore (fusion récursive des maps).
@@ -175,7 +206,7 @@ test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une répons
 test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un partage coupé', () => {
   const backend = readFileSync('src/features/friends/friendsBackend.ts', 'utf8');
   assert.match(backend, /const explicit = typeof value\.sharing === 'boolean';/);
-  assert.match(backend, /explicit \? value\.sharing === true : normalizeFriendGraph\(graphSnapshot\.data\(\)\)\?\.sharing \?\? true/);
+  assert.match(backend, /const graph = normalizeFriendGraph\(graphSnapshot\.data\(\)\);\n\s+const sharing = explicit \? value\.sharing === true : graph\?\.sharing \?\? true/);
   assert.match(backend, /if \(explicit\) transaction\.set\(graphRef\(uid\), \{ sharing \}, \{ merge: true \}\);/);
   const store = readFileSync('src/features/friends/friendsStore.ts', 'utf8');
   assert.match(store, /const payload = explicit \? \{ sharing, items, history \} : \{ items, history \};/);
@@ -188,7 +219,7 @@ test('SEENIT-SOCIAL-001 une publication automatique ne réactive jamais un parta
   // Consentement lu et carte écrite dans une même transaction.
   const publish = backend.slice(backend.indexOf('export async function publishFriendCard'));
   assert.match(publish, /return adminDb\.runTransaction\(async transaction => \{\n\s+const graphSnapshot = await transaction\.get\(graphRef\(uid\)\);/);
-  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, sharing, updatedAt: Date\.now\(\), items, history \}\);/);
+  assert.match(publish, /transaction\.set\(cardRef\(uid\), \{ name, \.\.\.\(photo \? \{ photo \} : \{\}\), sharing, updatedAt: Date\.now\(\), items, history \}\);/);
   assert.doesNotMatch(publish, /await cardRef\(uid\)\.set|await graphRef\(uid\)\.(get|set)/, 'aucune lecture ni écriture hors transaction');
 });
 
@@ -317,7 +348,7 @@ test('SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon,
   assert.match(backend, /type: 'FRIEND_RECOMMENDATION', tmdbId, mediaType/);
   const server = readFileSync('server.ts', 'utf8');
   assert.match(server, /app\.post\('\/api\/friends\/recommend', requireAuth, rateLimit\('friends-recommend', 20, 60_000\)/);
-  assert.match(server, /requestFriend\(uid, name, req\.body\?\.code, notifyFriend\)/);
+  assert.match(server, /requestFriend\(uid, name, req\.body\?\.code, notifyFriend, req\.user\?\.picture\)/);
   assert.match(server, /sendPushToUserDevices\(uid, notification, data, \{ platform: 'android' \}\),\n\s+sendPushToUserDevices\(uid, null, \{ \.\.\.data, title: notification\.title, body: notification\.body \}, \{ platform: 'web' \}\),/, 'push d’ami : un seul affichage sur le Web');
   const notifications = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
   assert.match(notifications, /detail: `\$\{reco\.name\} te le recommande`/);

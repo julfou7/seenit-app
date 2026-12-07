@@ -70,7 +70,6 @@
 /* À voir : la marque et les amis sont déjà dans la barre latérale ; la page prend la largeur de travail. */
 :root[data-shell=desktop] .home-watchlist { max-width: none; padding-inline: max(16px, calc((100% - var(--desktop-content-w)) / 2)); }
 :root[data-shell=desktop] .home-wordmark,
-:root[data-shell=desktop] .home-header [data-friends-button] { display: none; }
 :root[data-shell=desktop] .home-header__top { min-height: 0; justify-content: flex-end; }
 
 /* Téléchargements : en-tête et contenu à largeur de lecture, cartes sur deux colonnes. */

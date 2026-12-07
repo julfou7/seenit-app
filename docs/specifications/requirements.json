@@ -4581,6 +4581,10 @@
         {
           "file": "tests/friends.test.ts",
           "contains": "SEENIT-SOCIAL-001 recommander un titre : réservé aux amis, sans doublon, annoncé par un push"
+        },
+        {
+          "file": "tests/friends.test.ts",
+          "contains": "SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accès aux amis par Moi"
         }
       ]
     }

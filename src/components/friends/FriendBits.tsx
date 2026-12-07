@@ -9,12 +9,21 @@ import { useToastStore } from '../../store/toastStore';
 export const FRIEND_TEXT = '#D5DCFF';
 const FRIEND_CARD_STYLE: CSSProperties = { boxShadow: 'inset 0 0 0 1px rgba(142,162,255,0.28)' };
 
-/** Pas de point « en ligne » : SeenIt ne sait pas si un ami a l'appli ouverte à l'instant (retour du 03/12). */
-export function FriendAvatar({ uid, name, size = 22, ring = '#09090b', className = '' }: { uid: string; name: string; size?: number; ring?: string; className?: string }) {
+/**
+ * Pas de point « en ligne » : SeenIt ne sait pas si un ami a l'appli ouverte à l'instant (retour du 03/12).
+ * Photo du compte Google quand l'ami en a une (retour du 07/12 : la seule initiale ne parlait à personne) ; l'initiale
+ * reste le repli, aussi quand l'image ne charge pas.
+ */
+export function FriendAvatar({ uid, name, photo, size = 22, ring = '#09090b', className = '' }: { uid: string; name: string; photo?: string; size?: number; ring?: string; className?: string }) {
   const tone = friendTone(uid);
-  return <span aria-hidden="true" className={`relative inline-flex shrink-0 items-center justify-center rounded-full font-extrabold text-[#0b0d1a] ${className}`}
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
+  const showPhoto = Boolean(photo) && failedPhoto !== photo;
+  return <span aria-hidden="true" data-friend-avatar={showPhoto ? 'photo' : 'initial'} className={`relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full font-extrabold text-[#0b0d1a] ${className}`}
     style={{ width: size, height: size, fontSize: Math.round(size * 0.48), background: `linear-gradient(135deg,color-mix(in srgb,${tone} 55%,white),${tone})`, boxShadow: `0 0 0 2px ${ring}` }}>
-    {(name.trim()[0] || '?').toUpperCase()}
+    {showPhoto
+      ? <img src={photo} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" draggable={false}
+        className="h-full w-full rounded-full object-cover" onError={() => setFailedPhoto(photo ?? null)} />
+      : (name.trim()[0] || '?').toUpperCase()}
   </span>;
 }
 
@@ -70,7 +79,7 @@ export function FriendMediaCard({ mediaType, tmdbId, title, myShow, totalEpisode
     <span className="text-[12.5px] font-bold text-zinc-400">Recommander à</span>
     {others.map(friend => <button key={friend.uid} type="button" disabled={sent.includes(friend.uid)} onClick={() => void send(friend.uid, friend.name)} aria-label={`Recommander ${title} à ${friend.name}`}
       className="flex h-9 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-[12.5px] font-bold disabled:opacity-60 touch-manipulation" style={{ background: 'rgba(142,162,255,0.14)', color: '#8EA2FF' }}>
-      <FriendAvatar uid={friend.uid} name={friend.name} size={26} ring="#18181b" />{sent.includes(friend.uid) ? 'Envoyé' : friend.name}{!sent.includes(friend.uid) && <Send size={13} aria-hidden="true" />}
+      <FriendAvatar uid={friend.uid} name={friend.name} photo={friend.photo} size={26} ring="#18181b" />{sent.includes(friend.uid) ? 'Envoyé' : friend.name}{!sent.includes(friend.uid) && <Send size={13} aria-hidden="true" />}
     </button>)}
   </div>;
   if (!entries.length) return recommendRow ? <div className="rounded-[20px] bg-[rgba(24,24,27,0.7)] p-3.5" style={FRIEND_CARD_STYLE} data-friend-media-card="">{recommendRow}</div> : null;
@@ -82,7 +91,7 @@ export function FriendMediaCard({ mediaType, tmdbId, title, myShow, totalEpisode
       const line = describeFriendOnMedia(entry, myShow, now);
       return <div key={entry.friend.uid} className="flex items-center gap-3">
         <button type="button" onClick={() => openFriend(entry.friend.uid)} className="flex min-w-0 flex-1 items-center gap-3 text-left touch-manipulation" aria-label={`Voir l’activité de ${entry.friend.name}`}>
-          <FriendAvatar uid={entry.friend.uid} name={entry.friend.name} size={36} ring="#18181b" />
+          <FriendAvatar uid={entry.friend.uid} name={entry.friend.name} photo={entry.friend.photo} size={36} ring="#18181b" />
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block text-[15px] font-bold text-white">{line.title}</span>
             {line.detail && <span className="mt-0.5 block text-[12px] text-zinc-400 truncate">{line.detail}</span>}
@@ -106,7 +115,7 @@ export function FriendEpisodeMarkers({ tmdbId, season, episode }: { tmdbId: numb
   const entries = useFriendsOnMedia('tv', tmdbId).filter(entry => entry.item.st !== 'completed' && entry.item.s === season && entry.item.e === episode);
   if (!entries.length) return null;
   return <span className="inline-flex shrink-0 items-center -space-x-1.5" title={entries.map(entry => `${entry.friend.name} s’est arrêté ici`).join(', ')}>
-    {entries.slice(0, 3).map(entry => <FriendAvatar key={entry.friend.uid} uid={entry.friend.uid} name={entry.friend.name} size={18} ring="#18181b" />)}
+    {entries.slice(0, 3).map(entry => <FriendAvatar key={entry.friend.uid} uid={entry.friend.uid} name={entry.friend.name} photo={entry.friend.photo} size={18} ring="#18181b" />)}
     <span className="sr-only">{entries.map(entry => entry.friend.name).join(', ')} en est là</span>
   </span>;
 }
@@ -128,7 +137,7 @@ export function FriendSeasonMarkers({ tmdbId, season, total }: { tmdbId: number 
     const fraction = friendSeason > season ? 1 : friendSeason < season ? 0 : Math.min(1, Math.max(0, (friendEpisode - 0.5) / total));
     const where = friendSeason === season ? `épisode ${friendEpisode}` : `saison ${friendSeason}, épisode ${friendEpisode}`;
     return <span key={entry.friend.uid} className="friend-season-marker" style={{ left: `${fraction * 100}%`, zIndex: 3 - index }} title={`${entry.friend.name} : ${where}`}>
-      <FriendAvatar uid={entry.friend.uid} name={entry.friend.name} size={20} ring="#101014" />
+      <FriendAvatar uid={entry.friend.uid} name={entry.friend.name} photo={entry.friend.photo} size={20} ring="#101014" />
       <span className="sr-only">{entry.friend.name} en est à {where}</span>
     </span>;
   })}</>;

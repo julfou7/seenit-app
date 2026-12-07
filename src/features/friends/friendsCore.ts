@@ -17,11 +17,14 @@ export const FRIEND_RECOMMENDATION_LIMIT = 30;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const FRIEND_CODE_LENGTH = 8;
 
-export interface FriendLink { name: string; at: number }
+/** `photo` : photo du compte Google de l'ami, quand il en a une (retour du 07/12 : la seule initiale ne parlait pas). */
+export interface FriendLink { name: string; at: number; photo?: string }
 
 /** Document serveur `friendGraph/{uid}`. */
 export interface FriendGraph {
   name: string;
+  /** Photo du compte Google, recopiée dans les liens et la carte que lisent les amis. */
+  photo?: string;
   code: string;
   sharing: boolean;
   friends: Record<string, FriendLink>;
@@ -63,6 +66,7 @@ export interface FriendViewing { k: string; s?: number; e?: number; at: number }
 /** Document serveur `friendCards/{uid}`. */
 export interface FriendCard {
   name: string;
+  photo?: string;
   sharing: boolean;
   updatedAt: number;
   items: FriendCardItem[];
@@ -71,11 +75,11 @@ export interface FriendCard {
 }
 
 export interface FriendSummary {
-  uid: string; name: string; since: number; card: Omit<FriendCard, 'sharing' | 'name'> | null;
+  uid: string; name: string; photo?: string; since: number; card: Omit<FriendCard, 'sharing' | 'name' | 'photo'> | null;
   /** Vrai seulement quand l'ami a coupé le partage ; sans carte ni ce drapeau, il n'a encore rien publié (retour v1.4.362). */
   sharingOff?: boolean;
 }
-export interface FriendPending { uid: string; name: string; at: number }
+export interface FriendPending { uid: string; name: string; at: number; photo?: string }
 
 export interface FriendsOverview {
   code: string;
@@ -122,8 +126,32 @@ export function friendDisplayName(rawName: unknown): string {
   return name.split(' ')[0].slice(0, 40);
 }
 
-export function emptyFriendGraph(name: string, code: string): FriendGraph {
-  return { name, code, sharing: true, friends: {}, incoming: {}, outgoing: {}, recos: [] };
+/**
+ * Photo affichée aux amis : seulement une photo de compte Google (https, `*.googleusercontent.com`), jamais une URL
+ * arbitraire qu'un client pourrait imposer à l'appareil de ses amis.
+ */
+export function friendPhotoUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const value = raw.trim();
+  if (!value || value.length > 1_000) return undefined;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port && /(^|\.)googleusercontent\.com$/.test(url.hostname) ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Lien d'ami avec sa photo quand il en a une (pas de champ vide en base). */
+function friendLink(graph: Pick<FriendGraph, 'name' | 'photo'>, at: number): FriendLink {
+  return graph.photo ? { name: graph.name, at, photo: graph.photo } : { name: graph.name, at };
+}
+
+export function emptyFriendGraph(name: string, code: string, photo?: string): FriendGraph {
+  const graph: FriendGraph = { name, code, sharing: true, friends: {}, incoming: {}, outgoing: {}, recos: [] };
+  const safePhoto = friendPhotoUrl(photo);
+  if (safePhoto) graph.photo = safePhoto;
+  return graph;
 }
 
 /** Relit un document Firestore sans lui faire confiance. */
@@ -136,11 +164,13 @@ export function normalizeFriendGraph(raw: unknown): FriendGraph | null {
     return Object.fromEntries(Object.entries(input as Record<string, unknown>).flatMap(([uid, link]) => {
       if (!isUid(uid) || !link || typeof link !== 'object') return [];
       const entry = link as Record<string, unknown>;
-      return [[uid, { name: friendDisplayName(entry.name), at: Number(entry.at) || 0 }]];
+      const photo = friendPhotoUrl(entry.photo);
+      return [[uid, { name: friendDisplayName(entry.name), at: Number(entry.at) || 0, ...(photo ? { photo } : {}) }]];
     }));
   };
+  const photo = friendPhotoUrl(value.photo);
   return {
-    name: friendDisplayName(value.name), code: value.code, sharing: value.sharing !== false,
+    name: friendDisplayName(value.name), ...(photo ? { photo } : {}), code: value.code, sharing: value.sharing !== false,
     friends: links(value.friends), incoming: links(value.incoming), outgoing: links(value.outgoing),
     recos: normalizeFriendRecommendations(value.recos),
   };
@@ -164,8 +194,8 @@ export function applyFriendRequest(meUid: string, me: FriendGraph, targetUid: st
   if (me.outgoing[targetUid]) throw new FriendError('already_requested', `Demande déjà envoyée à ${target.name}.`);
   if (Object.keys(me.friends).length >= FRIEND_LIMIT || Object.keys(target.friends).length >= FRIEND_LIMIT) throw new FriendError('limit', 'Nombre maximal d’amis atteint.');
   if (Object.keys(me.outgoing).length >= FRIEND_PENDING_LIMIT || Object.keys(target.incoming).length >= FRIEND_PENDING_LIMIT) throw new FriendError('limit', 'Trop de demandes en attente.');
-  me.outgoing[targetUid] = { name: target.name, at: now };
-  target.incoming[meUid] = { name: me.name, at: now };
+  me.outgoing[targetUid] = friendLink(target, now);
+  target.incoming[meUid] = friendLink(me, now);
   return false;
 }
 
@@ -175,8 +205,8 @@ export function applyFriendAccept(meUid: string, me: FriendGraph, requesterUid: 
   if (Object.keys(me.friends).length >= FRIEND_LIMIT || Object.keys(requester.friends).length >= FRIEND_LIMIT) throw new FriendError('limit', 'Nombre maximal d’amis atteint.');
   delete me.incoming[requesterUid];
   delete requester.outgoing[meUid];
-  me.friends[requesterUid] = { name: requester.name, at: now };
-  requester.friends[meUid] = { name: me.name, at: now };
+  me.friends[requesterUid] = friendLink(requester, now);
+  requester.friends[meUid] = friendLink(me, now);
 }
 
 /** Retirer un ami, refuser une demande reçue ou annuler une demande envoyée : le lien disparaît des deux côtés. */
@@ -288,11 +318,12 @@ export function normalizeFriendCard(raw: unknown): FriendCard | null {
   const value = raw as Record<string, unknown>;
   let items: FriendCardItem[] = [];
   try { items = normalizeFriendCardItems(value.items ?? []); } catch { items = []; }
-  return { name: friendDisplayName(value.name), sharing: value.sharing !== false, updatedAt: Number(value.updatedAt) || 0, items, history: normalizeFriendHistory(value.history) };
+  const photo = friendPhotoUrl(value.photo);
+  return { name: friendDisplayName(value.name), ...(photo ? { photo } : {}), sharing: value.sharing !== false, updatedAt: Number(value.updatedAt) || 0, items, history: normalizeFriendHistory(value.history) };
 }
 
 function pendingList(links: Record<string, FriendLink>): FriendPending[] {
-  return Object.entries(links).map(([uid, link]) => ({ uid, name: link.name, at: link.at })).sort((a, b) => b.at - a.at);
+  return Object.entries(links).map(([uid, link]) => ({ uid, name: link.name, at: link.at, ...(link.photo ? { photo: link.photo } : {}) })).sort((a, b) => b.at - a.at);
 }
 
 /**
@@ -302,8 +333,10 @@ function pendingList(links: Record<string, FriendLink>): FriendPending[] {
 export function buildFriendsOverview(graph: FriendGraph, cards: ReadonlyMap<string, FriendCard | null>): FriendsOverview {
   const friends = Object.entries(graph.friends).map(([uid, link]): FriendSummary => {
     const card = cards.get(uid);
+    // La carte porte la photo la plus récente (republiée par l'ami) ; le lien garde celle du jour de l'amitié.
+    const photo = card?.photo || link.photo;
     return {
-      uid, name: card?.name || link.name, since: link.at,
+      uid, name: card?.name || link.name, ...(photo ? { photo } : {}), since: link.at,
       card: card && card.sharing ? { updatedAt: card.updatedAt, items: card.items, history: card.history } : null,
       ...(card && !card.sharing ? { sharingOff: true } : {}),
     };

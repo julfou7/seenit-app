@@ -30,7 +30,7 @@ export function friendSubtitle(friend: FriendSummary, now: number): string {
   return [ago ? `Actif ${ago}` : null, current ? `${current.t} ${episodeCode(current.s!, current.e!)}` : null].filter(Boolean).join(' · ') || 'Pas encore d’activité';
 }
 
-function PendingRow({ uid, name, sub, primary, secondary }: { uid: string; name: string; sub: string; primary?: { label: string; run: () => Promise<boolean> }; secondary: { label: string; run: () => Promise<boolean> } }) {
+function PendingRow({ uid, name, photo, sub, primary, secondary }: { uid: string; name: string; photo?: string; sub: string; primary?: { label: string; run: () => Promise<boolean> }; secondary: { label: string; run: () => Promise<boolean> } }) {
   const [busy, setBusy] = useState(false);
   const run = async (action: () => Promise<boolean>) => {
     setBusy(true);
@@ -39,7 +39,7 @@ function PendingRow({ uid, name, sub, primary, secondary }: { uid: string; name:
     if (!ok) useToastStore.getState().showToast('Action impossible pour le moment', 'error');
   };
   return <div className="reg-row" aria-busy={busy || undefined}>
-    <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={uid} name={name} size={34} ring="#18181b" /></span>
+    <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={uid} name={name} photo={photo} size={34} ring="#18181b" /></span>
     <span className="reg-row-text"><span className="reg-row-label">{name}</span><span className="reg-row-sub">{sub}</span></span>
     {primary && <button type="button" disabled={busy} onClick={() => void run(primary.run)} className="h-9 shrink-0 rounded-full bg-[#E5A93D] px-3 text-[13px] font-extrabold text-black disabled:opacity-60">{primary.label}</button>}
     <button type="button" disabled={busy} onClick={() => void run(secondary.run)} className="h-9 shrink-0 rounded-full bg-zinc-800 px-3 text-[13px] font-bold text-zinc-200 disabled:opacity-60">{secondary.label}</button>
@@ -108,14 +108,14 @@ export function FriendsManager({ onOpenFriend }: { onOpenFriend: (uid: string) =
   const pending = overview.incoming.length + overview.outgoing.length;
   return <>
     {pending > 0 && <SettingsGroup title="Demandes">
-      {overview.incoming.map(request => <PendingRow key={request.uid} uid={request.uid} name={request.name} sub="Veut être ton ami"
+      {overview.incoming.map(request => <PendingRow key={request.uid} uid={request.uid} name={request.name} photo={request.photo} sub="Veut être ton ami"
         primary={{ label: 'Accepter', run: () => accept(request.uid) }} secondary={{ label: 'Refuser', run: () => remove(request.uid) }} />)}
-      {overview.outgoing.map(request => <PendingRow key={request.uid} uid={request.uid} name={request.name} sub="Demande envoyée, en attente"
+      {overview.outgoing.map(request => <PendingRow key={request.uid} uid={request.uid} name={request.name} photo={request.photo} sub="Demande envoyée, en attente"
         secondary={{ label: 'Annuler', run: () => remove(request.uid) }} />)}
     </SettingsGroup>}
     <SettingsGroup title={overview.friends.length ? `Mes amis · ${overview.friends.length}` : 'Mes amis'}>
       {overview.friends.map(friend => <button key={friend.uid} type="button" className="reg-row" onClick={() => onOpenFriend(friend.uid)}>
-        <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={friend.uid} name={friend.name} size={34} ring="#18181b" /></span>
+        <span className="reg-row-icon friend-row-avatar" aria-hidden="true"><FriendAvatar uid={friend.uid} name={friend.name} photo={friend.photo} size={34} ring="#18181b" /></span>
         <span className="reg-row-text"><span className="reg-row-label">{friend.name}</span><span className="reg-row-sub">{friendSubtitle(friend, now)}</span></span>
       </button>)}
       <SettingsRow icon={UserPlus} label="Ajouter un ami" sub={overview.friends.length ? 'Avec son code, ou en lui envoyant le tien' : 'Aucun ami pour l’instant : envoie ton code'} expanded={adding} chevron={false} onClick={() => setAdding(value => !value)} />
@@ -189,7 +189,7 @@ function FriendPageLayer({ friend, onOpenMedia, onClose }: { friend: FriendSumma
       <div className="reg-page">
         <div className="reg-head" data-friend-page-header="">
           <button type="button" className="reg-back" aria-label="Retour" onClick={() => closeTopDialog()} data-dialog-initial-focus><ChevronLeft size={21} strokeWidth={2.4} aria-hidden="true" /></button>
-          <FriendAvatar uid={friend.uid} name={friend.name} size={40} ring="#0B0B0D" />
+          <FriendAvatar uid={friend.uid} name={friend.name} photo={friend.photo} size={40} ring="#0B0B0D" />
           <div className="min-w-0 leading-tight">
             <h2 className="truncate">{friend.name}</h2>
             <p className="mt-0.5 truncate text-[12.5px] font-medium text-zinc-400">{ago ? `Dernière activité ${ago}` : friendNoCardText(friend).short}</p>
@@ -245,26 +245,10 @@ export function FriendsMoiRow() {
   const sub = incoming > 0 ? `${incoming} demande${incoming > 1 ? 's' : ''} d’ami` : list.length ? friendsSettingsSummary(true, list, 0) : 'Voir ce que regardent tes amis';
   return <button type="button" className="moi-fate-row" data-moi-friends="" onClick={() => setListOpen(true)}>
     <i aria-hidden="true" style={{ background: 'rgba(142,162,255,0.14)', color: '#8EA2FF' }}>{shown.length
-      ? <span className="flex -space-x-2">{shown.map(friend => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={shown.length > 1 ? 24 : 30} ring="#151518" />)}</span>
+      ? <span className="flex -space-x-2">{shown.map(friend => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} photo={friend.photo} size={shown.length > 1 ? 24 : 30} ring="#151518" />)}</span>
       : <Users size={20} />}</i>
     <span><strong>{title}</strong><small>{sub}</small></span>
     {incoming > 0 && <span className="flex h-[20px] min-w-[20px] flex-none items-center justify-center rounded-full bg-[#E5A93D] px-1 text-[11px] font-extrabold text-black">{incoming}</span>}
     <svg className="moi-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
-  </button>;
-}
-
-/** Bouton discret de l'en-tête À voir : n'apparaît qu'avec au moins un ami ou une demande reçue. */
-export function FriendsHeaderButton() {
-  const enabled = useFriendsStore(state => state.enabled);
-  const friends = useFriendsStore(state => state.overview?.friends);
-  const incoming = useFriendsStore(state => state.overview?.incoming.length ?? 0);
-  const setListOpen = useFriendsStore(state => state.setListOpen);
-  if (!enabled || (!friends?.length && !incoming)) return null;
-  const shown = (friends ?? []).slice(0, 2);
-  return <button type="button" onClick={() => setListOpen(true)} data-friends-button=""
-    aria-label={incoming ? `Amis, ${incoming} demande${incoming > 1 ? 's' : ''} reçue${incoming > 1 ? 's' : ''}` : 'Amis'}
-    className="relative flex h-10 min-w-10 items-center justify-center rounded-full px-1.5 touch-manipulation" style={{ background: 'rgba(142,162,255,0.14)' }}>
-    <span className="flex -space-x-2">{shown.length ? shown.map(friend => <FriendAvatar key={friend.uid} uid={friend.uid} name={friend.name} size={28} ring="#14151f" />) : <Users size={19} className="text-[#8EA2FF]" aria-hidden="true" />}</span>
-    {incoming > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#E5A93D] px-1 text-[11px] font-extrabold text-black">{incoming}</span>}
   </button>;
 }
