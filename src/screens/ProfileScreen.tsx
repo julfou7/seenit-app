@@ -281,6 +281,8 @@ export const ProfileScreen = React.memo(function ProfileScreen({
     <img
       src={avatarUrl}
       alt="Avatar"
+      // Retour du 07/12 : la photo Google (lh3.googleusercontent.com) est refusée quand le WebView envoie son Referer.
+      referrerPolicy="no-referrer"
       onError={() => setAvatarLoadFailed(true)}
     />
   ) : (

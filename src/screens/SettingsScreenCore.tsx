@@ -842,7 +842,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
   );
 
   const avatar = avatarUrl && !avatarFailed
-    ? <img src={avatarUrl} alt="" onError={() => setAvatarFailed(true)} />
+    ? <img src={avatarUrl} alt="" referrerPolicy="no-referrer" onError={() => setAvatarFailed(true)} />
     : <span aria-hidden="true">{getProfileInitials(user?.displayName, user?.email)}</span>;
   const accountName = user?.displayName || user?.email?.split('@')[0] || 'Compte';
   const accountState = isQuotaExceeded

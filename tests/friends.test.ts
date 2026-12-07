@@ -189,6 +189,9 @@ test('SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accè
   // Retour du 07/12 : plus de bouton Amis dans l'en-tête d'À voir ; une demande reçue se voit sur l'onglet Moi.
   assert.doesNotMatch(readFileSync('src/screens/WatchListView.tsx', 'utf8'), /FriendsHeaderButton/);
   assert.match(readFileSync('src/components/BottomNav.tsx', 'utf8'), /tab\.id === 'profile' && <FriendsNavBadge \/>/);
+  // Retour du 07/12 sur la v1.4.369 : ma propre photo (Moi, Compte) restait « JF » ; la photo Google est servie sans Referer.
+  assert.match(readFileSync('src/screens/ProfileScreen.tsx', 'utf8'), /src=\{avatarUrl\}[\s\S]{0,200}referrerPolicy="no-referrer"/);
+  assert.match(readFileSync('src/screens/SettingsScreenCore.tsx', 'utf8'), /<img src=\{avatarUrl\} alt="" referrerPolicy="no-referrer"/);
 });
 
 test('SEENIT-SOCIAL-001 retirer un ami remplace les maps en base, et une réponse d’un autre compte est ignorée', () => {
