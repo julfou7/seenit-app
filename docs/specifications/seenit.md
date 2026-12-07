@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.368**
+Version applicative : **1.4.369**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -221,7 +221,11 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   ambigu (affiché `ABCD-2345`) ; entrer le code d'un autre lui envoie une demande, qu'il accepte ou refuse ; deux
   demandes croisées deviennent une amitié. Retirer un ami, refuser une demande ou annuler une demande envoyée
   supprime le lien des deux côtés. Une demande seule ne donne accès à rien. Au plus 50 amis et 50 demandes en
-  attente. Le prénom affiché vient du compte Google, jamais de l'adresse e-mail.
+  attente. Le prénom affiché vient du compte Google, jamais de l'adresse e-mail. L'avatar d'un ami est la photo de
+  son compte Google (claim `picture` du jeton vérifié, seulement en https sur `*.googleusercontent.com`), recopiée
+  dans son graphe, ses liens et sa carte ; l'initiale colorée reste le repli sans photo ou si l'image ne charge pas.
+  Pour les comptes déjà créés, l'appli recopie au démarrage la photo du fournisseur Google dans le profil Firebase
+  quand il n'en a pas, et le backend l'ajoute à la carte déjà publiée (retour du 07/12).
   Chaque utilisateur publie une **carte d'activité** unique (`friendCards/{uid}`) : au plus 300 titres, les plus
   récents, avec titre, affiche et image de fond TMDB (chemin court, même si la bibliothèque garde l'URL complète),
   statut, dernier épisode vu, nombre d'épisodes vus et diffusés, note et date de dernière activité, plus ses 40
@@ -240,8 +244,8 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   UID (désactivé : rien n'est affiché ni chargé), les demandes, la liste d'amis, le code ami et « Partager mon
   activité » (désactivé : la carte publiée est vidée ; seul ce réglage explicite change le consentement, une
   publication automatique d'un autre appareil applique le réglage enregistré côté serveur). Les amis apparaissent sans prendre de place : avatar sur la
-  barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté, bouton Amis dans l'en-tête d'À voir dès
-  qu'il y a un ami ou une demande reçue, carte « amis » sur les fiches série et film (position relative, dernier épisode vu de chacun, date du dernier
+  barre de saison des cartes À voir à l'épisode où l'ami s'est arrêté (plus de bouton Amis dans l'en-tête d'À voir,
+  retour du 07/12 : l'accès est Moi > Amis et une demande reçue met une pastille sur l'onglet Moi), carte « amis » sur les fiches série et film (position relative, dernier épisode vu de chacun, date du dernier
   visionnage, « Recommander à » pour un ami qui n'a pas le titre ; ni note ni « En parler », retour du 04/12), pastille
   dans la liste des épisodes, et page d'un ami en plein écran (retour du 03/12), faite des composants existants :
   « En même temps » (mes cartes Reprendre des séries que nous regardons tous les deux, l'ami posé sur la barre,

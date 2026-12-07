@@ -3,6 +3,7 @@ import { auth } from '../../lib/firebase';
 import { useShowsStore } from '../../store/showsStore';
 import { useFriendsStore } from './friendsStore';
 import { FRIEND_PUSH_EVENT } from './friendPresentation';
+import { syncGoogleProfilePhoto } from '../profile/syncGoogleProfilePhoto';
 
 /** Délai avant de republier la carte après une série de coches : une écriture pour plusieurs épisodes. */
 const PUBLISH_DEBOUNCE_MS = 60_000;
@@ -29,7 +30,8 @@ export function useFriendsSync(): void {
   useEffect(() => {
     useFriendsStore.getState().hydrate(uid);
     if (!uid) return;
-    void useFriendsStore.getState().refresh();
+    // La photo Google recopiée d'abord : le premier rafraîchissement la transmet déjà aux amis (retour du 07/12).
+    void syncGoogleProfilePhoto(auth.currentUser).then(synced => useFriendsStore.getState().refresh(synced ? { force: true } : undefined));
     const onVisible = () => { if (document.visibilityState === 'visible') void useFriendsStore.getState().refresh(); };
     const onFriendPush = () => void useFriendsStore.getState().refresh({ force: true });
     document.addEventListener('visibilitychange', onVisible);

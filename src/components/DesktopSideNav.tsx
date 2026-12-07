@@ -37,7 +37,7 @@ function SidebarFriends() {
   return <section className="desktop-nav__friends" aria-label="Amis">
     <h2 className="desktop-nav__heading">Amis{incoming > 0 && <span className="desktop-nav__count" aria-label={`${incoming} demande${incoming > 1 ? 's' : ''} reçue${incoming > 1 ? 's' : ''}`}>{incoming}</span>}</h2>
     {shown.map(friend => <button key={friend.uid} type="button" className="desktop-nav__friend" onClick={() => { void useFriendsStore.getState().refresh(); openFriend(friend.uid); }}>
-      <FriendAvatar uid={friend.uid} name={friend.name} size={34} ring="#0c0c0f" />
+      <FriendAvatar uid={friend.uid} name={friend.name} photo={friend.photo} size={34} ring="#0c0c0f" />
       <span className="desktop-nav__friend-text"><span>{friend.name}</span><small>{friendSubtitle(friend, now)}</small></span>
     </button>)}
     <button type="button" className="desktop-nav__friend desktop-nav__friend--more" onClick={() => { void useFriendsStore.getState().refresh(); setListOpen(true); }}>

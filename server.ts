@@ -708,7 +708,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.368',
+        'X-Plex-Version': '1.4.369',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -1140,7 +1140,7 @@ async function startServer() {
         pageOptions: { pageSize?: number; onPage?: (count: number, totalSize?: number) => void } = {}
       ): Promise<any[]> => {
         const pageSize = pageOptions.pageSize || 100;
-        const collected: any[] = [];
+        const collected: unknown[] = [];
         let previousFingerprint = '';
 
         for (let page = 0; page < maxPages; page++) {
@@ -2967,7 +2967,7 @@ async function startServer() {
       return next(error);
     }
   };
-  app.get('/api/friends', requireAuth, rateLimit('friends-read', 30, 60_000), friendsRoute((uid, name) => getFriendsOverview(uid, name)));
+  app.get('/api/friends', requireAuth, rateLimit('friends-read', 30, 60_000), friendsRoute((uid, name, req) => getFriendsOverview(uid, name, req.user?.picture)));
   // Demandes, acceptations et recommandations préviennent l'ami par un push (retour du 03/12).
   // Comme l'échec de téléchargement : notification visible pour Android, data-only pour le Web, dont le service worker
   // affiche lui-même le push (sinon Firebase l'afficherait une seconde fois).
@@ -2975,11 +2975,11 @@ async function startServer() {
     sendPushToUserDevices(uid, notification, data, { platform: 'android' }),
     sendPushToUserDevices(uid, null, { ...data, title: notification.title, body: notification.body }, { platform: 'web' }),
   ]);
-  app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code, notifyFriend)));
+  app.post('/api/friends/request', requireAuth, rateLimit('friends-request', 10, 60_000), friendsRoute((uid, name, req) => requestFriend(uid, name, req.body?.code, notifyFriend, req.user?.picture)));
   app.post('/api/friends/accept', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => acceptFriend(uid, req.body?.uid, notifyFriend)));
   app.post('/api/friends/recommend', requireAuth, rateLimit('friends-recommend', 20, 60_000), friendsRoute((uid, name, req) => recommendToFriend(uid, name, req.body, notifyFriend)));
   app.post('/api/friends/remove', requireAuth, rateLimit('friends-write', 30, 60_000), friendsRoute((uid, _name, req) => removeFriend(uid, req.body?.uid)));
-  app.put('/api/friends/card', requireAuth, rateLimit('friends-card', 12, 60_000), friendsRoute((uid, name, req) => publishFriendCard(uid, name, req.body)));
+  app.put('/api/friends/card', requireAuth, rateLimit('friends-card', 12, 60_000), friendsRoute((uid, name, req) => publishFriendCard(uid, name, req.body, req.user?.picture)));
 
   app.post('/api/webhooks/config/rotate', requireAuth, rateLimit('webhook-rotate', 5, 60_000), async (req: AuthRequest, res) => {
     const uid = req.user?.uid;

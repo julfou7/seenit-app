@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { FieldPath } from 'firebase-admin/firestore';
 import { adminDb } from '../../lib/firebase-admin';
 import {
   FriendError,
@@ -8,6 +9,7 @@ import {
   applyFriendRequest,
   buildFriendsOverview,
   emptyFriendGraph,
+  friendPhotoUrl,
   generateFriendCode,
   normalizeFriendCard,
   normalizeFriendCardItems,
@@ -36,13 +38,43 @@ const graphRef = (uid: string) => adminDb.collection('friendGraph').doc(uid);
 const codeRef = (code: string) => adminDb.collection('friendCodes').doc(code);
 const cardRef = (uid: string) => adminDb.collection('friendCards').doc(uid);
 
-async function ensureGraph(uid: string, name: string): Promise<FriendGraph> {
+/**
+ * Une photo nouvelle rejoint la carte déjà publiée et chaque lien qui me désigne chez les autres (amis, demandes reçues
+ * ou envoyées) : une demande en attente n'a pas de carte, son lien est la seule source de photo (revue #1137). Rare
+ * (au changement de photo seulement), donc des écritures unitaires ; un document ou un lien disparu est ignoré.
+ * Renvoie `false` si une écriture a échoué pour une autre raison : la photo n'est alors pas mémorisée dans le graphe,
+ * et la prochaine ouverture refait la recopie (revue #1137).
+ */
+async function spreadPhoto(uid: string, graph: FriendGraph, photo: string): Promise<boolean> {
+  // Carte absente (jamais publiée, NOT_FOUND = 5) : rien à recopier, la première publication portera la photo.
+  const writes: Promise<unknown>[] = [cardRef(uid).update({ photo }).catch((error: { code?: unknown }) => { if (error?.code !== 5) throw error; })];
+  const mirror = { friends: 'friends', incoming: 'outgoing', outgoing: 'incoming' } as const;
+  for (const [mine, theirs] of Object.entries(mirror) as [keyof typeof mirror, (typeof mirror)[keyof typeof mirror]][]) {
+    // Relu en transaction : un lien retiré entre-temps n'est pas recréé par la seule photo (lien fantôme).
+    for (const otherUid of Object.keys(graph[mine])) writes.push(adminDb.runTransaction(async transaction => {
+      const other = normalizeFriendGraph((await transaction.get(graphRef(otherUid))).data());
+      if (other?.[theirs][uid]) transaction.update(graphRef(otherUid), new FieldPath(theirs, uid, 'photo'), photo);
+    }));
+  }
+  const results = await Promise.allSettled(writes);
+  return results.every(result => result.status === 'fulfilled');
+}
+
+/**
+ * Le prénom et la photo viennent du jeton Google vérifié. Une photo nouvelle (comptes déjà créés, retour du 07/12) est
+ * recopiée dans la carte existante, que lisent les amis : ils la voient sans attendre une nouvelle publication. Une
+ * photo absente du jeton n'efface rien.
+ */
+async function ensureGraph(uid: string, name: string, rawPhoto?: string): Promise<FriendGraph> {
+  const photo = friendPhotoUrl(rawPhoto);
   const existing = normalizeFriendGraph((await graphRef(uid).get()).data());
   if (existing) {
-    if (existing.name !== name) {
-      existing.name = name;
-      await graphRef(uid).set({ name }, { merge: true });
-    }
+    const update: { name?: string; photo?: string } = {};
+    if (existing.name !== name) update.name = existing.name = name;
+    // La photo n'est mémorisée qu'une fois recopiée partout : un échec passager est retenté à la prochaine ouverture.
+    if (photo && existing.photo !== photo && await spreadPhoto(uid, existing, photo)) update.photo = photo;
+    if (photo) existing.photo = photo;
+    if (Object.keys(update).length) await graphRef(uid).set(update, { merge: true });
     return existing;
   }
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -52,7 +84,7 @@ async function ensureGraph(uid: string, name: string): Promise<FriendGraph> {
       const raced = normalizeFriendGraph(graphSnapshot.data());
       if (raced) return raced;
       if (codeSnapshot.exists) return null;
-      const graph = emptyFriendGraph(name, code);
+      const graph = emptyFriendGraph(name, code, photo);
       transaction.set(codeRef(code), { uid });
       transaction.set(graphRef(uid), { ...graph, createdAt: Date.now() });
       return graph;
@@ -72,8 +104,8 @@ async function overviewFor(graph: FriendGraph): Promise<FriendsOverview> {
   return buildFriendsOverview(graph, cards);
 }
 
-export async function getFriendsOverview(uid: string, name: string): Promise<FriendsOverview> {
-  return overviewFor(await ensureGraph(uid, name));
+export async function getFriendsOverview(uid: string, name: string, photo?: string): Promise<FriendsOverview> {
+  return overviewFor(await ensureGraph(uid, name, photo));
 }
 
 export function linkFields(graph: FriendGraph): Pick<FriendGraph, 'friends' | 'incoming' | 'outgoing' | 'recos'> {
@@ -95,10 +127,10 @@ async function mutatePair(meUid: string, otherUid: string, mutate: (me: FriendGr
   });
 }
 
-export async function requestFriend(uid: string, name: string, rawCode: unknown, notify?: FriendNotifier): Promise<{ overview: FriendsOverview; becameFriends: boolean }> {
+export async function requestFriend(uid: string, name: string, rawCode: unknown, notify?: FriendNotifier, photo?: string): Promise<{ overview: FriendsOverview; becameFriends: boolean }> {
   const code = normalizeFriendCode(rawCode);
   if (!code) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
-  await ensureGraph(uid, name);
+  await ensureGraph(uid, name, photo);
   const targetUid = (await codeRef(code).get()).data()?.uid;
   if (typeof targetUid !== 'string' || !targetUid) throw new FriendError('unknown_code', 'Ce code ami n’existe pas.');
   let becameFriends = false;
@@ -138,15 +170,17 @@ export async function removeFriend(uid: string, otherUid: unknown): Promise<Frie
  * de la carte et du graphe se font dans une même transaction : un arrêt du partage concurrent ne peut pas être
  * suivi d'une carte pleine (revue #1128).
  */
-export async function publishFriendCard(uid: string, name: string, body: unknown): Promise<{ sharing: boolean; count: number }> {
+export async function publishFriendCard(uid: string, name: string, body: unknown, rawPhoto?: string): Promise<{ sharing: boolean; count: number }> {
   const value = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const explicit = typeof value.sharing === 'boolean';
   return adminDb.runTransaction(async transaction => {
     const graphSnapshot = await transaction.get(graphRef(uid));
-    const sharing = explicit ? value.sharing === true : normalizeFriendGraph(graphSnapshot.data())?.sharing ?? true;
+    const graph = normalizeFriendGraph(graphSnapshot.data());
+    const sharing = explicit ? value.sharing === true : graph?.sharing ?? true;
     const items = sharing ? normalizeFriendCardItems(value.items ?? []) : [];
     const history = sharing ? normalizeFriendHistory(value.history) : [];
-    transaction.set(cardRef(uid), { name, sharing, updatedAt: Date.now(), items, history });
+    const photo = friendPhotoUrl(rawPhoto) ?? graph?.photo;
+    transaction.set(cardRef(uid), { name, ...(photo ? { photo } : {}), sharing, updatedAt: Date.now(), items, history });
     if (explicit) transaction.set(graphRef(uid), { sharing }, { merge: true });
     return { sharing, count: items.length };
   });

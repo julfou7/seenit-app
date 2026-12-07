@@ -133,7 +133,7 @@ export function FriendPage({ friend, onOpenMedia, onClose }: { friend: FriendSum
       <div data-friend-together-rail="" className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-2.5 overflow-x-auto px-4 [scrollbar-width:none] [&>*]:shrink-0 [&>*]:snap-start">{together.map(entry => <div key={entry.show.id}><ContinueWatchingCard show={entry.show} today={today} layout="rail" detail={entry.detail}
         onShowClick={() => open(entry.item.k)} onMarkAsSeen={show => markWatchCardEpisode(show, getTodayStr(), markEpisodeWatched)} /></div>)}</div>
       {same && <div className="flex items-center gap-3 rounded-[20px] bg-[rgba(24,24,27,0.7)] p-3.5" style={FRIEND_CARD_STYLE} data-friend-same-episode="">
-        <FriendAvatar uid={friend.uid} name={friend.name} size={36} ring="#18181b" />
+        <FriendAvatar uid={friend.uid} name={friend.name} photo={friend.photo} size={36} ring="#18181b" />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block text-[15px] font-bold text-white">Vous avez vu le même épisode</span>
           <span className="mt-0.5 block text-[12.5px] text-zinc-400"><span className="seenit-media-title font-bold">{same.show.title}</span> · <strong className="text-white">{same.code}</strong> · vu par {friend.name} {formatFriendAgo(same.at, now)}</span>

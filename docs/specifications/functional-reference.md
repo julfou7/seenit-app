@@ -233,7 +233,7 @@ active) ouvrent leur activité, « Tous mes amis » ouvre la liste et le compte 
 
 Les écrans utilisent la largeur de la fenêtre, bornée à une colonne de lecture de 1180 px :
 
-- À Voir masque son logotype et le bouton Amis de l'en-tête (déjà dans la barre latérale) ;
+- À Voir masque son logotype (les amis sont dans la barre latérale) ;
 - la fiche média garde la barre latérale visible, élargit son bandeau et passe sur **deux colonnes** :
   contenu à gauche, suivi (progression, bouton principal, amis, téléchargement) et « Où regarder » dans
   une colonne droite qui reste visible au défilement ; sur mobile, l'ordre des blocs est inchangé ;
@@ -1329,8 +1329,9 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
 - **Amis** (prénoms des amis, nombre de demandes reçues ou « Désactivé ») → « Activer les amis » (activé par
   défaut, par appareil), demandes reçues (Accepter / Refuser) et envoyées (Annuler), « Mes amis », « Ajouter un
   ami » (son code ami à envoyer ou copier, champ pour le code d'un ami) et « Partager mon activité »
-  (`SEENIT-SOCIAL-001`). Un ami se voit aussi sur À voir (avatar sur la barre de saison de la carte, bouton Amis
-  de l'en-tête dès qu'il y a un ami ou une demande), sur les fiches série et film (où il en est par rapport à
+  (`SEENIT-SOCIAL-001`). L'avatar d'un ami est la photo de son compte Google, sinon son initiale. Un ami se voit
+  aussi sur À voir (avatar sur la barre de saison de la carte ; plus de bouton Amis dans l'en-tête, une demande
+  reçue met une pastille sur l'onglet Moi), sur les fiches série et film (où il en est par rapport à
   moi, dernier épisode vu de chacun, date de son dernier visionnage, « Recommander à » un ami qui n'a pas le
   titre ; ni note ni « En parler ») et dans la liste des épisodes ;
   toucher un ami ouvre sa page en plein écran, avec l'en-tête et les marges des Réglages et la barre du bas (En
