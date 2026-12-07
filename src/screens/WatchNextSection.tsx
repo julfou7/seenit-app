@@ -19,6 +19,7 @@ import { tmdb } from '../features/shows/tmdb';
 import { selectTicketActor, type TicketActor } from '../features/people/movieActors';
 import { useCardLayoutAnchor } from '../hooks/useCardLayoutAnchor';
 import { useMovieActors } from '../hooks/useMovieActors';
+import { useStaleSeriesSection } from '../hooks/useAnimatedBadges';
 import { useFavoritePeopleStore } from '../store/favoritePeopleStore';
 import { MovieActorProfile } from '../components/MovieActorProfile';
 import { HOME_PAGE_SIZE } from '../features/watchlist/homePresentation';
@@ -305,6 +306,7 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
     return actor;
   };
   const [movieCount, setMovieCount] = useState(3);
+  const [staleSeriesVisible] = useStaleSeriesSection();
   useEffect(() => {
     if (!active) return;
     const back = (event: Event) => {
@@ -375,7 +377,7 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
       {movieList && <HomeLoadMore items={visibleMovies.slice(movieCount)} onLoad={() => setMovieCount(count => count + HOME_PAGE_SIZE)} />}
     </>}
     {actorSheet && <MovieActorProfile actor={{ ...actorSheet.actor, seen: actorIndex[actorSheet.actor.id]?.seen || [] }} origin={actorSheet.origin} shows={allShows} onClose={() => setActorSheet(null)} onOpen={(id, type) => { const known = allShows.find(show => show.tmdbId === id && show.mediaType === type); if (known) onOpen(known.id, type); else onOpenMedia?.(id, type); }} />}
-    {renderSeriesGroup(2)}
+    {staleSeriesVisible && renderSeriesGroup(2)}
     {series.length === 0 && orderedMovies.length === 0 && <div className="home-empty"><h2>Rien à regarder pour le moment</h2>{onExplore && <button type="button" className="home-explore" onClick={onExplore}>Explorer</button>}</div>}
   </section>;
 }
