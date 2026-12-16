@@ -56,6 +56,7 @@ import { downloadAndInstallApk, getUpdateProgressPresentation, UpdateProgress } 
 import {
   activatePlexUserScope,
   clearPlexCredentials,
+  PLEX_CREDENTIALS_CLEARED_EVENT,
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   getStoredPlexUsername,
@@ -312,6 +313,9 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
       setUserPlatforms(readUserScopedJson<number[]>(auth.currentUser?.uid, 'platforms', []));
     };
     window.addEventListener('storage', handleStorage);
+    // Une synchro qui détecte une déconnexion Plex faite ailleurs repasse l'écran à « non connecté ».
+    const handlePlexCredentialsCleared = () => setPlexToken(getStoredPlexToken(auth.currentUser?.uid));
+    window.addEventListener(PLEX_CREDENTIALS_CLEARED_EVENT, handlePlexCredentialsCleared);
 
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       const scopeChanged = activatePlexUserScope(currentUser?.uid);
@@ -386,6 +390,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
 
     return () => {
       window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(PLEX_CREDENTIALS_CLEARED_EVENT, handlePlexCredentialsCleared);
       unsubscribe();
     };
   }, []);
@@ -406,11 +411,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         const notifRef = doc(db, 'users', user.uid, 'settings', 'notifications');
         await setDoc(notifRef, notificationPrefs, { merge: true });
 
-        const plexTokenLocal = getStoredPlexToken(user.uid);
-        if (plexTokenLocal) {
-          const plexRef = doc(db, 'users', user.uid, 'settings', 'plex');
-          await setDoc(plexRef, { authToken: plexTokenLocal, username: getStoredPlexUsername(user.uid) }, { merge: true });
-        }
+        // Le jeton Plex n'est pas recopié : le cloud fait foi (une déconnexion ailleurs doit tenir).
 
         showToast(`✅ ${res.count} série(s) & vos réglages synchronisés avec le Cloud !`, "success");
       } else {

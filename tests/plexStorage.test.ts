@@ -6,6 +6,8 @@ import {
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   mergePlexResolutionCaches,
+  PLEX_CREDENTIALS_CLEARED_EVENT,
+  reconcilePlexTokenWithCloud,
   setPlexLastSyncTimestamp,
   storePlexCredentials
 } from '../src/features/plex/plexStorage.ts';
@@ -73,4 +75,26 @@ test("purge le jeton Plex précédent lors d'un changement de compte", () => {
   assert.equal(getStoredPlexToken('user-a'), null);
   assert.equal(getStoredPlexToken('user-b'), null);
   assert.equal(localStorage.getItem('plex_auth_token'), null);
+});
+
+test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local sans le recopier', () => {
+  activatePlexUserScope('user-a');
+  storePlexCredentials('user-a', 'stale-token');
+  setPlexLastSyncTimestamp('user-a', 1000);
+
+  const cleared: unknown[] = [];
+  const scope = globalThis as { window?: unknown };
+  scope.window = { dispatchEvent: (event: CustomEvent) => { cleared.push(event.type === PLEX_CREDENTIALS_CLEARED_EVENT && event.detail.uid); return true; } };
+  try {
+    assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
+  } finally {
+    delete scope.window;
+  }
+  assert.deepEqual(cleared, ['user-a'], 'les Réglages ouverts sont prévenus de la déconnexion');
+  assert.equal(getStoredPlexToken('user-a'), null);
+  assert.equal(getPlexLastSyncTimestamp('user-a'), undefined);
+
+  assert.equal(reconcilePlexTokenWithCloud('user-a', { authToken: 'cloud-token', username: 'ludo' }), 'cloud-token');
+  assert.equal(getStoredPlexToken('user-a'), 'cloud-token');
+  assert.equal(reconcilePlexTokenWithCloud('user-b', { authToken: '  ' }), null);
 });

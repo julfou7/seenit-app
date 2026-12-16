@@ -1054,6 +1054,8 @@ pour le cache des sagas et univers.
   résolution sans échec transitoire et écritures Firestore réussies.
 - **SEENIT-PLEX-004** — Jeton Plex, curseur et caches de résolution/disponibilité sont cloisonnés
   par UID. Le jeton passe uniquement dans `X-Plex-Token`.
+  Le document cloud `settings/plex` fait foi : sans jeton cloud (déconnexion depuis un autre
+  appareil), la synchro efface le jeton local et s'arrête ; un jeton local n'est jamais recopié vers le cloud.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.
   Une activité `cloud` qui porte exactement la même identité technique qu'un film de la watchlist
   reste ambiguë. L'appartenance au **Watch History du compte Plex est elle aussi historique et ne

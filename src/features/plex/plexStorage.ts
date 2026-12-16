@@ -11,6 +11,8 @@ interface SeenItPlexBackgroundPlugin {
 const SeenItPlexBackground = registerPlugin<SeenItPlexBackgroundPlugin>('SeenItPlexBackground');
 
 export const PLEX_BACKGROUND_CAPABILITY_CHANGED_EVENT = 'seenit-plex-background-capability-changed';
+/** Émis quand le jeton Plex local est effacé (déconnexion ici ou détectée depuis un autre appareil). */
+export const PLEX_CREDENTIALS_CLEARED_EVENT = 'seenit-plex-credentials-cleared';
 
 export interface NativePlexAvailabilityDiagnosticEvent {
   traceId: string;
@@ -163,11 +165,32 @@ export function clearPlexCredentials(uid?: string | null): void {
   localStorage.removeItem(getPlexUserStorageKey(uid, 'username'));
   localStorage.removeItem(getPlexUserStorageKey(uid, 'lastSyncTimestamp'));
   localStorage.removeItem(getPlexUserStorageKey(uid, 'resolutionCache'));
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLEX_CREDENTIALS_CLEARED_EVENT, { detail: { uid } }));
   void clearNativePlexBackgroundCredentials(uid).finally(() => {
     // Le serveur doit cesser les vérifications silencieuses même si le plugin
     // natif refuse le nettoyage : annoncer "non capable" reste fail-closed.
     notifyPlexBackgroundCapabilityChanged();
   });
+}
+
+/**
+ * Le document cloud `settings/plex` fait foi pour la connexion Plex : s'il ne porte plus
+ * de jeton (déconnexion depuis un autre appareil), le jeton local est effacé et aucune
+ * synchro ne part. Un jeton local n'est jamais recopié vers le cloud.
+ */
+export function reconcilePlexTokenWithCloud(
+  uid: string,
+  cloudState: { authToken?: unknown; username?: unknown }
+): string | null {
+  const cloudToken = typeof cloudState.authToken === 'string' ? cloudState.authToken.trim() : '';
+  if (!cloudToken) {
+    if (getStoredPlexToken(uid)) clearPlexCredentials(uid);
+    return null;
+  }
+  if (getStoredPlexToken(uid) !== cloudToken) {
+    storePlexCredentials(uid, cloudToken, typeof cloudState.username === 'string' ? cloudState.username : '');
+  }
+  return cloudToken;
 }
 
 export function getPlexLastSyncTimestamp(uid?: string | null): number | undefined {

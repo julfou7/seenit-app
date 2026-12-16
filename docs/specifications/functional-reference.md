@@ -969,6 +969,10 @@ filmographie visible plus tôt ; les affiches de la filmographie utilisent deux 
   elle n'est plus utilisée comme destination de navigation et aucune URL PMS n'est priorisée par le CTA.
 - Si le TMDB ID ne peut pas résoudre exactement une fiche Plex, SeenIt n'utilise ni titre/année ni
   redirection aveugle vers l'accueil Plex.
+- « Déconnecter Plex » vaut pour tous les appareils du compte : le document cloud `settings/plex` fait
+  foi. Un appareil qui garde encore un jeton local l'efface à sa prochaine synchro (avec le cache de
+  disponibilité Plex), ne lance aucune requête Plex et les Réglages repassent à « non connecté ».
+  Aucun jeton local n'est recopié vers le cloud.
 
 ### 9.2 Synchronisation
 
