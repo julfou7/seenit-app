@@ -128,9 +128,8 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     setPlexResolutionCache(user.uid, sharedResolutionCache);
 
     if (!plexToken) {
-      if (!silent) {
-        // // appLogger.info('plex', 'Aucun compte Plex associé');
-      }
+      // Comme « Déconnecter Plex » : plus de disponibilité Plex affichée depuis le cache.
+      usePlexAvailabilityStore.getState().clearCache();
       return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Aucun compte Plex associé' };
     }
 
