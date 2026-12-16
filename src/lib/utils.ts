@@ -6,6 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { appLogger } from '../store/logStore';
 import { isExactPlexPmsWebUrl } from './plexExternalUrl';
 import { CANAL_ANDROID_PACKAGE, isCanalWebUrl } from './canalExternalUrl.ts';
+import { hasAiredUnseenEpisode } from '../features/shows/seriesRevival.ts';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -174,7 +175,7 @@ export function throttle<T extends (...args: any[]) => any>(
   limit: number
 ): (...args: Parameters<T>) => void {
   let inThrottle: boolean;
-  return function (this: any, ...args: Parameters<T>) {
+  return function (this: unknown, ...args: Parameters<T>) {
     if (!inThrottle) {
       func.apply(this, args);
       inThrottle = true;
@@ -183,12 +184,22 @@ export function throttle<T extends (...args: any[]) => any>(
   };
 }
 
+/** Prochain épisode à voir déjà diffusé (date passée ou du jour) et pas encore coché localement. */
+function hasAiredUnseenNextEpisode(show: { nextEpisodeToWatch?: { season_number?: number; episode_number?: number; air_date?: string | null } | null; seenEpisodes?: string[] }): boolean {
+  const next = show.nextEpisodeToWatch;
+  if (!next || !hasAiredUnseenEpisode(next, getTodayStr())) return false;
+  return !show.seenEpisodes?.includes(`${next.season_number}x${next.episode_number}`);
+}
+
 export function checkIsUpToDate(show: any): boolean {
   if (!show || show.status === 'dropped') return false;
   if (show.isArchived) return true;
   if (show.mediaType === 'movie') {
     return show.status === 'completed' || show.seenEpisodes?.includes('movie');
   }
+  // Retour terrain du 16/12 (La Cage) : S1 vue en entier, S02E01 diffusé le jour même. `totalAiredEpisodes` et
+  // `status` sont figés à la dernière synchro ; un prochain épisode non vu déjà diffusé prouve qu'on n'est plus à jour.
+  if (hasAiredUnseenNextEpisode(show)) return false;
   if (show.status === 'up_to_date' || show.status === 'completed') return true;
   
   const watchedCount = show.seenEpisodes ? show.seenEpisodes.length : 0;
