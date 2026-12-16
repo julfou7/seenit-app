@@ -11,7 +11,7 @@ const bundle = await build({ entryPoints: ['src/lib/utils.ts'], bundle: true, pl
     builder.onResolve({ filter: /store\/logStore$/ }, () => ({ path: 'logStore', namespace: 'ports' }));
     builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: 'export const appLogger={info(){},warn(){},error(){},debug(){}};' }));
   } }] });
-const { computeAutoArchiveStatus } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`) as { computeAutoArchiveStatus: (show: Record<string, unknown>) => boolean };
+const { computeAutoArchiveStatus, checkIsUpToDate, getTodayStr } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`) as { computeAutoArchiveStatus: (show: Record<string, unknown>) => boolean; checkIsUpToDate: (show: Record<string, unknown>) => boolean; getTodayStr: () => string };
 
 const DAY = 86_400_000;
 const today = '2026-09-14';
@@ -38,6 +38,15 @@ test('SEENIT-DATA-008 une série terminée ou archivée qui reprend l’antenne 
   assert.equal(reconcileSeriesStatus('completed', upcoming, today), 'completed', 'épisode seulement annoncé : rien ne se réactive (#304)');
   assert.equal(reconcileSeriesStatus('completed', { air_date: null }, today), 'completed', 'sans date : aucune disponibilité inventée');
   assert.equal(reconcileSeriesStatus('completed', null, today), 'completed', 'série vraiment finie : reste `completed`');
+
+  // Retour terrain du 16/12 (La Cage) : badge « À jour » d'Explorer alors que S02E01 sort le jour même. Le document
+  // garde l'instantané de la synchro précédente (5 épisodes diffusés, statut figé) ; le prochain épisode diffusé l'emporte.
+  const realToday = getTodayStr();
+  const caughtUpOnS1 = { mediaType: 'tv', seenEpisodes: ['1x1', '1x2', '1x3', '1x4', '1x5'], totalAiredEpisodes: 5, totalEpisodes: 5, nextEpisodeToWatch: { season_number: 2, episode_number: 1, air_date: realToday } };
+  for (const status of ['watching', 'completed', 'up_to_date']) assert.equal(checkIsUpToDate({ ...caughtUpOnS1, status }), false, `S02E01 diffusé : pas « À jour » (${status})`);
+  assert.equal(checkIsUpToDate({ ...caughtUpOnS1, status: 'watching', nextEpisodeToWatch: { ...caughtUpOnS1.nextEpisodeToWatch, air_date: '2999-01-01' } }), true, 'S02E01 seulement annoncé : reste « À jour »');
+  assert.equal(checkIsUpToDate({ ...caughtUpOnS1, status: 'watching', seenEpisodes: [...caughtUpOnS1.seenEpisodes, '2x1'] }), true, 'S02E01 coché avant la synchro : « À jour »');
+  assert.equal(checkIsUpToDate({ ...caughtUpOnS1, status: 'completed', isArchived: true }), true, 'archive manuelle respectée');
   assert.equal(reconcileSeriesStatus('dropped', next, today), 'dropped', 'abandonnée : intention préservée');
   assert.equal(reconcileSeriesStatus('plan_to_watch', next, today), 'plan_to_watch');
   assert.equal(hasAiredUnseenEpisode({ air_date: '2026-09-13' }, today), true, 'diffusé hier');
