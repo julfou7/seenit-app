@@ -6,6 +6,7 @@ import {
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   mergePlexResolutionCaches,
+  PLEX_CREDENTIALS_CLEARED_EVENT,
   reconcilePlexTokenWithCloud,
   setPlexLastSyncTimestamp,
   storePlexCredentials
@@ -81,7 +82,15 @@ test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local
   storePlexCredentials('user-a', 'stale-token');
   setPlexLastSyncTimestamp('user-a', 1000);
 
-  assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
+  const cleared: unknown[] = [];
+  const scope = globalThis as { window?: unknown };
+  scope.window = { dispatchEvent: (event: CustomEvent) => { cleared.push(event.type === PLEX_CREDENTIALS_CLEARED_EVENT && event.detail.uid); return true; } };
+  try {
+    assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
+  } finally {
+    delete scope.window;
+  }
+  assert.deepEqual(cleared, ['user-a'], 'les Réglages ouverts sont prévenus de la déconnexion');
   assert.equal(getStoredPlexToken('user-a'), null);
   assert.equal(getPlexLastSyncTimestamp('user-a'), undefined);
 
