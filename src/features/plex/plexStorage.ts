@@ -170,6 +170,26 @@ export function clearPlexCredentials(uid?: string | null): void {
   });
 }
 
+/**
+ * Le document cloud `settings/plex` fait foi pour la connexion Plex : s'il ne porte plus
+ * de jeton (déconnexion depuis un autre appareil), le jeton local est effacé et aucune
+ * synchro ne part. Un jeton local n'est jamais recopié vers le cloud.
+ */
+export function reconcilePlexTokenWithCloud(
+  uid: string,
+  cloudState: { authToken?: unknown; username?: unknown }
+): string | null {
+  const cloudToken = typeof cloudState.authToken === 'string' ? cloudState.authToken.trim() : '';
+  if (!cloudToken) {
+    if (getStoredPlexToken(uid)) clearPlexCredentials(uid);
+    return null;
+  }
+  if (getStoredPlexToken(uid) !== cloudToken) {
+    storePlexCredentials(uid, cloudToken, typeof cloudState.username === 'string' ? cloudState.username : '');
+  }
+  return cloudToken;
+}
+
 export function getPlexLastSyncTimestamp(uid?: string | null): number | undefined {
   if (!uid) return undefined;
   const raw = localStorage.getItem(getPlexUserStorageKey(uid, 'lastSyncTimestamp'));

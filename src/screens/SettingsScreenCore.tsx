@@ -406,11 +406,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         const notifRef = doc(db, 'users', user.uid, 'settings', 'notifications');
         await setDoc(notifRef, notificationPrefs, { merge: true });
 
-        const plexTokenLocal = getStoredPlexToken(user.uid);
-        if (plexTokenLocal) {
-          const plexRef = doc(db, 'users', user.uid, 'settings', 'plex');
-          await setDoc(plexRef, { authToken: plexTokenLocal, username: getStoredPlexUsername(user.uid) }, { merge: true });
-        }
+        // Le jeton Plex n'est pas recopié : le cloud fait foi (une déconnexion ailleurs doit tenir).
 
         showToast(`✅ ${res.count} série(s) & vos réglages synchronisés avec le Cloud !`, "success");
       } else {

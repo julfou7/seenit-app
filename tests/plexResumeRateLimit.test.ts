@@ -109,7 +109,7 @@ async function engineHarness() {
         export const getPlexLastSyncTimestamp=()=>42;export const setPlexLastSyncTimestamp=()=>{p().cursorWrites++};
         export const getPlexResolutionCache=()=>p().cache;export const setPlexResolutionCache=(_uid,value)=>{p().cache=value};
         export const mergePlexResolutionCaches=(a,b)=>({...a,...b});export const compactPlexResolutionCache=value=>value;
-        export const getPlexUserStorageKey=()=>'';export const storePlexCredentials=()=>{};
+        export const getPlexUserStorageKey=()=>'';export const reconcilePlexTokenWithCloud=(_uid,state)=>{if(state.authToken)return state.authToken;p().cleared++;return null};
         export const getPlexMediaKey=()=>'';export const usePlexAvailabilityStore={getState:()=>({})};
         export const buildPlexResolutionCacheKey=()=>'';export const cleanShowForFirestore=value=>value;export const extractTmdbIdFromPlex=()=>null;
         export const findShowInLocalLibrary=()=>null;export const getPlexGuid=()=>null;export const resolvePlexItem=()=>null;export const runPlexTasksWithConcurrency=()=>{};
@@ -117,7 +117,7 @@ async function engineHarness() {
     } }],
   });
   const cache = { 'movie:42': { available: true } };
-  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cache,
+  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, cache,
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
   const memory = storage();
@@ -137,17 +137,14 @@ test('SEENIT-PLEX-003 la synchronisation réelle ne touche pas au curseur ni à 
 });
 
 
-test('SEENIT-PLEX-004 annule le compte capturé si l’auth change pendant la migration Plex réelle', async () => {
+test('SEENIT-PLEX-004 sans jeton cloud la synchro réelle s’arrête sans recopier le jeton local ni appeler Plex', async () => {
   const h = await engineHarness(); h.ports.cloudAuthToken = null;
-  let release = () => {};
-  h.ports.migrationGate = new Promise<void>(resolve => { release = resolve; });
-  const sync = h.module.exports.performPlexSync({ ignoreCooldown: true });
-  while (h.ports.writes === 0) await new Promise(resolve => setImmediate(resolve));
-  h.ports.user = { uid: 'b' }; release();
-  assert.equal((await sync).success, false);
-  assert.equal(h.ports.requests, 0, 'aucun token Plex A envoyé avec une session B');
+  const result = await h.module.exports.performPlexSync({ ignoreCooldown: true });
+  assert.equal(result.success, false);
+  assert.equal(h.ports.cleared, 1, 'le jeton local resté après une déconnexion ailleurs est effacé');
+  assert.equal(h.ports.writes, 0, 'le jeton local n’est jamais recopié dans settings/plex');
+  assert.equal(h.ports.requests, 0, 'aucune requête Plex après la déconnexion');
   assert.equal(h.ports.cursorWrites, 0);
-  assert.equal(h.memory.getItem('seenit_user:b:plex_sync_retry_at'), null, 'la migration A ne met pas B en pause');
 });
 
 

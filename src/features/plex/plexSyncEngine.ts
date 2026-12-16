@@ -5,7 +5,7 @@ import { loadPlexCloudState, persistPlexCloudState } from './plexCloudState';
 import { getPlexSyncRetryAt, PlexSyncHttpError } from './plexSyncRetry';
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { db, auth } from '../../lib/firebase';
-import { collection, doc, writeBatch, getDocs, getDocFromServer, runTransaction, setDoc, updateDoc, deleteField } from 'firebase/firestore';
+import { collection, doc, writeBatch, getDocs, getDocFromServer, runTransaction, updateDoc, deleteField } from 'firebase/firestore';
 import { tmdb } from '../shows/tmdb';
 import { fetchAuthoritativeShowsForUser, useShowsStore } from '../../store/showsStore';
 import { getServerConfirmedLibrary } from '../shows/serverConfirmedLibrary';
@@ -40,12 +40,10 @@ import {
 import {
   getPlexLastSyncTimestamp,
   getPlexResolutionCache,
-  getStoredPlexToken,
-  getStoredPlexUsername,
   getPlexUserStorageKey,
   compactPlexResolutionCache,
   mergePlexResolutionCaches,
-  storePlexCredentials,
+  reconcilePlexTokenWithCloud,
   setPlexLastSyncTimestamp,
   setPlexResolutionCache
 } from './plexStorage';
@@ -113,25 +111,9 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     if (auth.currentUser?.uid !== user.uid) {
       return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Compte SeenIt modifié pendant la synchronisation' };
     }
-    const plexToken = getStoredPlexToken(user.uid) || cloudPlexState.authToken || null;
-    if (plexToken && !getStoredPlexToken(user.uid)) {
-      storePlexCredentials(user.uid, plexToken, cloudPlexState.username || '');
-    }
-    if (plexToken && !cloudPlexState.authToken) {
-      try {
-        await setDoc(doc(db, 'users', user.uid, 'settings', 'plex'), {
-          authToken: plexToken,
-          username: getStoredPlexUsername(user.uid) || cloudPlexState.username || ''
-        }, { merge: true });
-      } catch (error) {
-        const message = `Impossible de sécuriser les réglages Plex du compte : ${error instanceof Error ? error.message : String(error)}`;
-        appLogger.error('plex', message);
-        return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: message };
-      }
-    }
-    if (auth.currentUser?.uid !== user.uid) {
-      return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Compte SeenIt modifié pendant la migration Plex' };
-    }
+    // Le cloud fait foi : un jeton resté sur un autre appareil après « Déconnecter Plex »
+    // est effacé au lieu de reconnecter le compte (retour terrain Ludo, 16/12).
+    const plexToken = reconcilePlexTokenWithCloud(user.uid, cloudPlexState);
     const clientId = getPlexClientId();
     const localLastSyncTimestamp = getPlexLastSyncTimestamp(user.uid);
     const cloudLastSyncTimestamp = Number(cloudPlexState.lastSyncTimestamp);

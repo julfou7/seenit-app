@@ -6,6 +6,7 @@ import {
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   mergePlexResolutionCaches,
+  reconcilePlexTokenWithCloud,
   setPlexLastSyncTimestamp,
   storePlexCredentials
 } from '../src/features/plex/plexStorage.ts';
@@ -73,4 +74,18 @@ test("purge le jeton Plex précédent lors d'un changement de compte", () => {
   assert.equal(getStoredPlexToken('user-a'), null);
   assert.equal(getStoredPlexToken('user-b'), null);
   assert.equal(localStorage.getItem('plex_auth_token'), null);
+});
+
+test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local sans le recopier', () => {
+  activatePlexUserScope('user-a');
+  storePlexCredentials('user-a', 'stale-token');
+  setPlexLastSyncTimestamp('user-a', 1000);
+
+  assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
+  assert.equal(getStoredPlexToken('user-a'), null);
+  assert.equal(getPlexLastSyncTimestamp('user-a'), undefined);
+
+  assert.equal(reconcilePlexTokenWithCloud('user-a', { authToken: 'cloud-token', username: 'ludo' }), 'cloud-token');
+  assert.equal(getStoredPlexToken('user-a'), 'cloud-token');
+  assert.equal(reconcilePlexTokenWithCloud('user-b', { authToken: '  ' }), null);
 });
