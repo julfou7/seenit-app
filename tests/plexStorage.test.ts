@@ -6,6 +6,7 @@ import {
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   mergePlexResolutionCaches,
+  PLEX_CREDENTIALS_CHANGED_EVENT,
   PLEX_CREDENTIALS_CLEARED_EVENT,
   reconcilePlexTokenWithCloud,
   setPlexLastSyncTimestamp,
@@ -84,7 +85,7 @@ test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local
 
   const cleared: unknown[] = [];
   const scope = globalThis as { window?: unknown };
-  scope.window = { dispatchEvent: (event: CustomEvent) => { cleared.push(event.type === PLEX_CREDENTIALS_CLEARED_EVENT && event.detail.uid); return true; } };
+  scope.window = { dispatchEvent: (event: CustomEvent) => { if (event.type === PLEX_CREDENTIALS_CLEARED_EVENT) cleared.push(event.detail.uid); return true; } };
   try {
     assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
   } finally {
@@ -97,4 +98,17 @@ test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local
   assert.equal(reconcilePlexTokenWithCloud('user-a', { authToken: 'cloud-token', username: 'ludo' }), 'cloud-token');
   assert.equal(getStoredPlexToken('user-a'), 'cloud-token');
   assert.equal(reconcilePlexTokenWithCloud('user-b', { authToken: '  ' }), null);
+});
+
+test('SEENIT-PLEX-004 écrire ou effacer le jeton Plex prévient la fenêtre courante', () => {
+  const changed: unknown[] = [];
+  const scope = globalThis as { window?: unknown };
+  scope.window = { dispatchEvent: (event: CustomEvent) => { if (event.type === PLEX_CREDENTIALS_CHANGED_EVENT) changed.push(event.detail.uid); return true; } };
+  try {
+    storePlexCredentials('user-a', 'cloud-token');
+    reconcilePlexTokenWithCloud('user-a', {});
+  } finally {
+    delete scope.window;
+  }
+  assert.deepEqual(changed, ['user-a', 'user-a'], 'l’icône de l’accueil se met à jour sans changement de synchro');
 });

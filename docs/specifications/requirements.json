@@ -1343,6 +1343,10 @@
           "contains": "SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local"
         },
         {
+          "file": "tests/plexStorage.test.ts",
+          "contains": "SEENIT-PLEX-004 écrire ou effacer le jeton Plex prévient la fenêtre courante"
+        },
+        {
           "file": "tests/reglagesMoi.test.ts",
           "contains": "Accueil · raccourci Plex : rapide ou complète, appui long, point d’état"
         },

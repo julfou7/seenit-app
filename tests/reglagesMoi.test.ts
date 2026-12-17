@@ -104,7 +104,7 @@ test('Réglages · retours v1.4.238 : journal désactivable, barre visible, vrai
 test('Accueil · raccourci Plex : rapide ou complète, appui long, point d’état', () => {
   const home = readFileSync('src/components/HomeSyncIndicator.tsx', 'utf8');
   assert.match(home, /useState\(\(\) => Boolean\(getStoredPlexToken\(uid\)\)\)/);
-  assert.match(home, /window\.addEventListener\(PLEX_CREDENTIALS_CLEARED_EVENT, refresh\)/, 'une déconnexion Plex retire l’icône sans recharger l’accueil');
+  assert.match(home, /window\.addEventListener\(PLEX_CREDENTIALS_CHANGED_EVENT, refresh\)/, 'une (dé)connexion Plex dans cette fenêtre met l’icône à jour sans recharger l’accueil');
   assert.match(home, /window\.addEventListener\('storage', refreshFromStorage\)/, 'une (dé)connexion dans un autre onglet met l’icône à jour');
   assert.match(home, /plexConnected && !details && lastReport\?\.progress\?\.uid === uid \? lastReport : null/, 'Plex déconnecté : le dernier rapport ne garde pas l’icône affichée');
   assert.match(home, /if \(!plex && !details && !open && !plexConnected\) return null;/, 'l’icône reste dès que Plex est connecté');
