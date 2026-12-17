@@ -567,7 +567,7 @@ export function useDetailsSyncWorker() {
       // Retour terrain v1.4.308 : le dernier passage est mémorisé par compte, pas seulement pour la session.
       const now = Date.now(), last = lastAutoSyncRun(uid, 'details', lastRunRef.current.get(uid));
       if (last !== undefined && now - last < 60_000) return;
-      const boundaryDue = useShowsStore.getState().shows.some(show => show.mediaType === 'tv' && show.status !== 'dropped' && (needsSeasonProgressRefresh(show) || hasSeasonReleaseDue(show, now)));
+      const boundaryDue = useShowsStore.getState().shows.some(show => show.mediaType === 'tv' && show.status !== 'dropped' && (needsSeasonProgressRefresh(show, now) || hasSeasonReleaseDue(show, now)));
       if (last !== undefined && now - last < 12 * 60 * 60 * 1000 && !boundaryDue) return;
       lastRunRef.current.set(uid, now);
       runningDetailsRef.current.add(uid);
@@ -672,7 +672,7 @@ export async function syncSingleItem(showId: string, silent: boolean = false): P
     const details = detailsRes.value;
     const seasons = (details.seasons || []).filter((s: { season_number: number }) => s.season_number > 0);
 
-    const seasonsCache: any[] = [];
+    const seasonsCache: TmdbSeasonPayload[] = [];
     for (const season of seasons) {
       await new Promise(resolve => setTimeout(resolve, 150));
       const seasonDetailsRes = await tmdb.getSeasonDetails(tmdbIdNum, season.season_number, true);
