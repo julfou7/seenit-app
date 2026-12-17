@@ -13,6 +13,12 @@ const SeenItPlexBackground = registerPlugin<SeenItPlexBackgroundPlugin>('SeenItP
 export const PLEX_BACKGROUND_CAPABILITY_CHANGED_EVENT = 'seenit-plex-background-capability-changed';
 /** Émis quand le jeton Plex local est effacé (déconnexion ici ou détectée depuis un autre appareil). */
 export const PLEX_CREDENTIALS_CLEARED_EVENT = 'seenit-plex-credentials-cleared';
+/** Émis dans la fenêtre courante à chaque écriture ou effacement du jeton Plex local. */
+export const PLEX_CREDENTIALS_CHANGED_EVENT = 'seenit-plex-credentials-changed';
+
+function notifyPlexCredentialsChanged(uid: string): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLEX_CREDENTIALS_CHANGED_EVENT, { detail: { uid } }));
+}
 
 export interface NativePlexAvailabilityDiagnosticEvent {
   traceId: string;
@@ -149,6 +155,7 @@ export function getStoredPlexUsername(uid?: string | null): string {
 
 export function storePlexCredentials(uid: string, token: string, username = ''): void {
   localStorage.setItem(getPlexUserStorageKey(uid, 'token'), token);
+  notifyPlexCredentialsChanged(uid);
   void persistNativePlexBackgroundCredentials(uid, token).then(ready => {
     if (ready) notifyPlexBackgroundCapabilityChanged();
   });
@@ -166,6 +173,7 @@ export function clearPlexCredentials(uid?: string | null): void {
   localStorage.removeItem(getPlexUserStorageKey(uid, 'lastSyncTimestamp'));
   localStorage.removeItem(getPlexUserStorageKey(uid, 'resolutionCache'));
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(PLEX_CREDENTIALS_CLEARED_EVENT, { detail: { uid } }));
+  notifyPlexCredentialsChanged(uid);
   void clearNativePlexBackgroundCredentials(uid).finally(() => {
     // Le serveur doit cesser les vérifications silencieuses même si le plugin
     // natif refuse le nettoyage : annoncer "non capable" reste fail-closed.

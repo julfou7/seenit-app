@@ -1,6 +1,6 @@
 import { canPausePlexSync, isPlexSyncTerminal } from '../features/plex/plexSyncPresentation';
 import { countPlexSyncErrors, formatPlexSyncResult, overallPlexPercent, serverStatusLabel } from '../features/plex/plexSyncProgressModel';
-import { getPlexLastSyncTimestamp, getStoredPlexToken } from '../features/plex/plexStorage';
+import { getPlexLastSyncTimestamp, getPlexUserStorageKey, getStoredPlexToken, PLEX_CREDENTIALS_CHANGED_EVENT } from '../features/plex/plexStorage';
 import { auth } from '../lib/firebase';
 import { useEffect, useRef, useState } from 'react';
 import { useToastStore } from '../store/toastStore';
@@ -30,7 +30,18 @@ export function HomeSyncIndicator() {
   const [lastReport, setLastReport] = useState<PlexSyncStatus | null>(null);
   useEffect(() => { const refresh = () => setLastReport(readUserScopedJson<PlexSyncStatus | null>(uid, 'plex_last_sync_report_v1', null)); refresh(); return subscribeUserScopedStorageField(uid, 'plex_last_sync_report_v1', refresh); }, [uid]);
   const ownedActivePlex = activePlex?.progress && activePlex.progress.uid !== uid ? null : activePlex;
-  const plex = ownedActivePlex || (!details && lastReport?.progress?.uid === uid ? lastReport : null);
+  // Retour Ludo du 17/12 : Plex déconnecté = plus de pastille Plex héritée du dernier rapport.
+  const [plexConnected, setPlexConnected] = useState(() => Boolean(getStoredPlexToken(uid)));
+  useEffect(() => {
+    const refresh = () => setPlexConnected(Boolean(getStoredPlexToken(uid)));
+    refresh();
+    // Autre onglet : (dé)connexion Plex visible via l'événement storage sur la clé du jeton.
+    const refreshFromStorage = (event: StorageEvent) => { if (event.key === null || event.key === getPlexUserStorageKey(uid || '', 'token')) refresh(); };
+    window.addEventListener(PLEX_CREDENTIALS_CHANGED_EVENT, refresh);
+    window.addEventListener('storage', refreshFromStorage);
+    return () => { window.removeEventListener(PLEX_CREDENTIALS_CHANGED_EVENT, refresh); window.removeEventListener('storage', refreshFromStorage); };
+  }, [uid, activePlex]);
+  const plex = ownedActivePlex || (plexConnected && !details && lastReport?.progress?.uid === uid ? lastReport : null);
   const pausedUid = useSyncStore(state => state.plexPauseUid);
   const [open, setOpen] = useState(false);
   const message = plex?.message || (details ? `Actualisation de ${details.current}` : 'Synchronisation terminée');
@@ -47,7 +58,6 @@ export function HomeSyncIndicator() {
   const percent = progress ? overallPlexPercent(progress) : total && completed !== undefined ? Math.min(100, Math.max(0, Math.round(completed / total * 100))) : undefined;
   const stepCount = progress && (progress.phase === 'watched' || progress.phase === 'watchlist') && progress.total ? `${progress.processed} / ${progress.total}` : null;
   // Le raccourci reste là dès que Plex est connecté ; le point dit si la dernière synchro va bien.
-  const plexConnected = Boolean(getStoredPlexToken(uid));
   const busy = Boolean(ownedActivePlex && !isPlexSyncTerminal(ownedActivePlex.progress?.phase, ownedActivePlex.message));
   const lastSync = getPlexLastSyncTimestamp(uid);
   const failed = !busy && (lastReport?.progress?.phase === 'error' || /erreur|expir/i.test(lastReport?.message || ''));
