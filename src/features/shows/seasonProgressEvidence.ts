@@ -5,9 +5,25 @@ export function isCurrentSeasonProgress(evidence: SeasonProgressEvidence | undef
   return Boolean(evidence && Object.hasOwn(evidence, 'episode_count') && 'total_evidence_version' in evidence && [2, 3, 4, 5].includes(Number(evidence.total_evidence_version)));
 }
 
+const DAY_MS = 86_400_000;
+/** Saison au total inconnu dont le dernier épisode connu vient de sortir : TMDB la complète souvent dans les jours qui suivent. */
+const FRESH_SEASON_WINDOW_MS = 30 * DAY_MS;
+const FRESH_SEASON_RECHECK_MS = 12 * 3_600_000;
+
+/**
+ * Délai avant de revérifier une saison au total inconnu. Retour terrain du 17/12 (La Cage) : le jour de sortie,
+ * TMDB ne listait que S02E01 ; vu chez Ludo, la série semblait finie et attendait 7 jours avant de découvrir
+ * S02E02-E05, absente de « Continuer à regarder ». Une saison fraîche est revérifiée toutes les 12 h.
+ */
+function unknownTotalRecheckMs(evidence: SeasonProgressEvidence, now: number): number {
+  const lastAired = evidence.last_known_episode_air_date;
+  const airedMs = typeof lastAired === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lastAired) ? new Date(lastAired + 'T00:00:00').getTime() : NaN;
+  return airedMs <= now && now - airedMs <= FRESH_SEASON_WINDOW_MS ? FRESH_SEASON_RECHECK_MS : 7 * DAY_MS;
+}
+
 /** Répare une seule fois les anciennes preuves qui confondaient liste et total. */
-export function needsSeasonProgressRefresh(show: Pick<Show, 'seasonProgress' | 'nextEpisodeToWatch' | 'nextEpisodeToAir'>): boolean {
-  return Object.values(show.seasonProgress || {}).some(evidence => !isCurrentSeasonProgress(evidence) || Number(evidence.total_evidence_version) < 5 || evidence.episode_count == null && (!evidence.total_checked_at || Date.now() - evidence.total_checked_at >= 7 * 86_400_000))
+export function needsSeasonProgressRefresh(show: Pick<Show, 'seasonProgress' | 'nextEpisodeToWatch' | 'nextEpisodeToAir'>, now = Date.now()): boolean {
+  return Object.values(show.seasonProgress || {}).some(evidence => !isCurrentSeasonProgress(evidence) || Number(evidence.total_evidence_version) < 5 || evidence.episode_count == null && (!evidence.total_checked_at || now - evidence.total_checked_at >= unknownTotalRecheckMs(evidence, now)))
     || [show.nextEpisodeToWatch, show.nextEpisodeToAir].some(pointer => Number(pointer?.season_number) > 0
       && !isCurrentSeasonProgress(show.seasonProgress?.[String(pointer.season_number)]));
 }
