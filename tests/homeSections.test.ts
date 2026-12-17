@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Show } from '../src/types.ts';
+import { removeWatchRecord } from '../src/features/watchlist/watchNext18c.ts';
 import { compareContinueWatching, continueWatchingKey, isSeasonStartNouveaute, newEpisodeArrival } from '../src/features/watchlist/homeSections.ts';
 
 // Retour terrain du 08/11 : « Un nouvel épisode d'une série en cours, genre MobLand, où je suis à jour doit
@@ -35,6 +36,15 @@ test('SEENIT-UX-021 Nouveautés = une saison dont tu en es à l’épisode 1, so
   assert.equal(isSeasonStartNouveaute(unstarted, today, now), true, 'série pas encore commencée, épisode 1');
   const oldSeason = series({ seenEpisodes: ['1x1'], nextEpisodeToWatch: { season_number: 2, episode_number: 1, air_date: iso(90) } as Show['nextEpisodeToWatch'] });
   assert.equal(isSeasonStartNouveaute(oldSeason, today, now), false, 'au-delà de 60 jours');
+  // Retour terrain du 17/12 (La Cage) : « non vu » depuis l'Historique a réécrit S02E01 sans date (cache des saisons
+  // supprimé). La preuve de saison garde la date : la série reste en Nouveautés au lieu de « Pas vu depuis un moment ».
+  const proof = { episode_air_dates: { '1': iso(1), '2': iso(1) } } as unknown as NonNullable<Show['seasonProgress']>[string];
+  const undone = series({ seenEpisodes: ['1x1', '1x2'], seasonProgress: { '2': proof },
+    nextEpisodeToWatch: { season_number: 2, episode_number: 1, air_date: null } as Show['nextEpisodeToWatch'] });
+  assert.equal(isSeasonStartNouveaute(undone, today, now), true, 'date retrouvée dans la preuve de saison');
+  const historyUnseen = removeWatchRecord(series({ seenEpisodes: ['1x1', '1x2', '2x1'], seasonProgress: { '2': proof },
+    episodeRecords: { '2x1': { watchedAt: now } } as Show['episodeRecords'] }), { season_number: 2, episode_number: 1 });
+  assert.equal(historyUnseen?.updates.nextEpisodeToWatch?.air_date, iso(1), '« non vu » réécrit la date connue');
 });
 
 test('SEENIT-UX-021 Continuer : le nouvel épisode passe en tête, puis le visionnage le plus récent', () => {
