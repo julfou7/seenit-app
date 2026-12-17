@@ -16,6 +16,8 @@ const FRESH_SEASON_RECHECK_MS = 12 * 3_600_000;
  * S02E02-E05, absente de « Continuer à regarder ». Une saison fraîche est revérifiée toutes les 12 h.
  */
 function unknownTotalRecheckMs(evidence: SeasonProgressEvidence, now: number): number {
+  // Codex #1148 : une finale datée sans total (`season_total_unknown: false`) est une saison finie, pas une suite à découvrir.
+  if (evidence.season_total_unknown !== true) return 7 * DAY_MS;
   const lastAired = evidence.last_known_episode_air_date;
   const airedMs = typeof lastAired === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(lastAired) ? new Date(lastAired + 'T00:00:00').getTime() : NaN;
   return airedMs <= now && now - airedMs <= FRESH_SEASON_WINDOW_MS ? FRESH_SEASON_RECHECK_MS : 7 * DAY_MS;

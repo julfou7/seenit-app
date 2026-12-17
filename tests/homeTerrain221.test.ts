@@ -23,6 +23,8 @@ test('SEENIT-UX-014 réévalue les totaux inconnus sans polling ni boucle de mig
   assert.equal(needsSeasonProgressRefresh({ seasonProgress: checkedAt(2) }, now), false, 'pas de polling continu');
   const oldSeason = { ...fresh, '2': { ...fresh['2'], last_known_episode_air_date: '2026-10-01', total_checked_at: now - 13 * 3_600_000 } };
   assert.equal(needsSeasonProgressRefresh({ seasonProgress: oldSeason }, now), false, 'saison ancienne : rythme hebdomadaire inchangé');
+  const finale = buildSeasonProgressEvidence([{ season_number:1, episodes:[{episode_number:1, episode_type:'finale', air_date:'2026-12-16'}] }], false, '2026-12-16')['1'];
+  assert.equal(needsSeasonProgressRefresh({ seasonProgress: { '1': { ...finale, total_checked_at: now - 13 * 3_600_000 } } }, now), false, 'finale datée : saison finie, rythme hebdomadaire');
 });
 
 test('SEENIT-UX-015 affiche le jour et la vraie heure sans ce soir ni heure inventée', () => {
