@@ -1343,6 +1343,10 @@
           "contains": "SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local"
         },
         {
+          "file": "tests/reglagesMoi.test.ts",
+          "contains": "Accueil · raccourci Plex : rapide ou complète, appui long, point d’état"
+        },
+        {
           "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 sans jeton cloud la synchro réelle s’arrête"
         },

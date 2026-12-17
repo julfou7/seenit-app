@@ -1,6 +1,6 @@
 import { canPausePlexSync, isPlexSyncTerminal } from '../features/plex/plexSyncPresentation';
 import { countPlexSyncErrors, formatPlexSyncResult, overallPlexPercent, serverStatusLabel } from '../features/plex/plexSyncProgressModel';
-import { getPlexLastSyncTimestamp, getStoredPlexToken, PLEX_CREDENTIALS_CLEARED_EVENT } from '../features/plex/plexStorage';
+import { getPlexLastSyncTimestamp, getPlexUserStorageKey, getStoredPlexToken, PLEX_CREDENTIALS_CLEARED_EVENT } from '../features/plex/plexStorage';
 import { auth } from '../lib/firebase';
 import { useEffect, useRef, useState } from 'react';
 import { useToastStore } from '../store/toastStore';
@@ -35,8 +35,11 @@ export function HomeSyncIndicator() {
   useEffect(() => {
     const refresh = () => setPlexConnected(Boolean(getStoredPlexToken(uid)));
     refresh();
+    // Autre onglet : (dé)connexion Plex visible via l'événement storage sur la clé du jeton.
+    const refreshFromStorage = (event: StorageEvent) => { if (event.key === null || event.key === getPlexUserStorageKey(uid || '', 'token')) refresh(); };
     window.addEventListener(PLEX_CREDENTIALS_CLEARED_EVENT, refresh);
-    return () => window.removeEventListener(PLEX_CREDENTIALS_CLEARED_EVENT, refresh);
+    window.addEventListener('storage', refreshFromStorage);
+    return () => { window.removeEventListener(PLEX_CREDENTIALS_CLEARED_EVENT, refresh); window.removeEventListener('storage', refreshFromStorage); };
   }, [uid, activePlex]);
   const plex = ownedActivePlex || (plexConnected && !details && lastReport?.progress?.uid === uid ? lastReport : null);
   const pausedUid = useSyncStore(state => state.plexPauseUid);
