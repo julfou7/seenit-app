@@ -99,7 +99,7 @@ test('SEENIT-UX-024 l’accueil place « Ça revient » entre Continuer à regar
   const view = readFileSync(new URL('../src/screens/WatchListView.tsx', import.meta.url), 'utf8');
   assert.match(view, /onUpcoming=\{\(\) => scrollToSection\(upcomingRef, 'upcoming'\)\}/);
   const card = readFileSync(new URL('../src/components/cards/ComingBackRail.tsx', import.meta.url), 'utf8');
-  assert.match(card, /<HomeLayoutSwitch label="Ça revient" list=\{list\} onChange=\{setList\} \/>/, 'même bascule carrousel / liste que les autres sections');
+  assert.match(card, /<HomeLayoutSwitch label="Bientôt disponible" list=\{list\} onChange=\{setList\} \/>/, 'même bascule carrousel / liste que les autres sections');
   assert.match(card, /label="Tout À venir"/);
   assert.match(card, /if \(!items\.length\) return null;/, 'section masquée quand elle est vide');
 });
