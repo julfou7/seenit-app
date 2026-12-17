@@ -11,6 +11,20 @@ function validEpisode(value: SeriesCardEpisode | null | undefined): value is Ser
 }
 
 /** Le pointeur de diffusion sert au calendrier, jamais de repli pour une reprise. */
+/**
+ * Date de diffusion connue d'un épisode sans appel TMDB : pointeur courant, preuve de saison, puis cache.
+ * Retour terrain du 17/12 (La Cage) : un « non vu » depuis l'Historique écrivait S02E01 sans date (le cache des
+ * saisons est supprimé après synchro) ; sans date, la carte quittait Nouveautés pour « Pas vu depuis un moment ».
+ */
+export function knownEpisodeAirDate(show: Pick<Show, 'nextEpisodeToWatch' | 'seasonProgress' | 'seasonsCache'>, season: number, episode: number): string | null {
+  const pointer = show.nextEpisodeToWatch as SeriesCardEpisode | null | undefined;
+  if (pointer?.season_number === season && pointer.episode_number === episode && pointer.air_date) return pointer.air_date;
+  const proof = show.seasonProgress?.[String(season)]?.episode_air_dates?.[String(episode)];
+  if (proof) return proof;
+  const cached = ((show.seasonsCache || []) as CachedSeason[]).find(item => item.season_number === season)?.episodes?.find(item => item.episode_number === episode);
+  return cached?.air_date || null;
+}
+
 export function resolveWatchCardResume(show: Show, today: string): WatchCardResume {
   const seen = new Set((show.seenEpisodes || []).flatMap(key => {
     const match = /^(?:s\s*)?(\d+)\s*(?:x|e)\s*(\d+)$/i.exec(key.trim());
@@ -21,7 +35,9 @@ export function resolveWatchCardResume(show: Show, today: string): WatchCardResu
     || (typeof total === 'number' && total > 0 && seen.size >= total);
   if (complete) return { episode: null, upToDate: true };
   if (show.status === 'dropped' || !hasAiredEpisodeEvidence(show, today)) return { episode: null, upToDate: false };
-  const pointer = show.nextEpisodeToWatch as CachedEpisode | null | undefined;
+  const stored = show.nextEpisodeToWatch as CachedEpisode | null | undefined;
+  const storedDate = validEpisode(stored) && !stored.air_date ? knownEpisodeAirDate(show, stored.season_number, stored.episode_number) : null;
+  const pointer = storedDate ? { ...stored!, air_date: storedDate } : stored;
   if (validEpisode(pointer) && !seen.has(`${pointer.season_number}x${pointer.episode_number}`)
     && (!pointer.air_date || isAiredDate(pointer.air_date, today))) return { episode: pointer, upToDate: false };
 

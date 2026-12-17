@@ -1,5 +1,6 @@
 import type { Show } from '../../types';
 import type { SeriesCardEpisode } from './seriesCardPresentation.ts';
+import { knownEpisodeAirDate } from './watchCardResume.ts';
 import { historyEpisodeKey, historyLastWatchedAt, historyRecordsWithoutTarget, materializeHistoryRecords } from '../history/historyRecords.ts';
 
 export function movieRuntime(show: Show, details?: unknown): number | null {
@@ -55,7 +56,8 @@ export function removeWatchRecord(show: Show, episode: SeriesCardEpisode | null,
   return { rollback, updates: { seenEpisodes, episodeRecords,
     status: show.mediaType === 'movie' ? 'plan_to_watch' : show.status === 'completed' ? 'watching' : show.status,
     isArchived: false, lastWatchedAt: historyLastWatchedAt(episodeRecords, seenEpisodes),
-    ...(episode ? { nextEpisodeToWatch: { ...episode, ...show.seasonProgress?.[String(episode.season_number)] } } : {}),
+    ...(episode ? { nextEpisodeToWatch: { ...episode, ...show.seasonProgress?.[String(episode.season_number)],
+      air_date: episode.air_date || knownEpisodeAirDate(show, episode.season_number, episode.episode_number) } } : {}),
     updatedAt: now, isSynced: false,
   } };
 }

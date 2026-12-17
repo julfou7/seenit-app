@@ -361,7 +361,8 @@ annulation.
 
 - L'[historique mixte](../design/history-16d.md) suit la liste compacte de la SPEC accueil v3 : un bloc arrondi, films et épisodes triés depuis leurs `watchedAt`, sans groupes de date ni barres de progression. La date courte apparaît dans chaque ligne (ce soir aujourd’hui) ; une heure inconnue reste inconnue.
 - « Marquer non vu » retire uniquement la progression ciblée et propose Annuler. Son enregistrement
-  ne dépend d'aucun appel TMDB ; le prochain épisode conserve les compteurs déjà connus de sa saison.
+  ne dépend d'aucun appel TMDB ; le prochain épisode conserve les compteurs déjà connus de sa saison et sa date
+  de diffusion connue (pointeur ou preuve de saison) : une saison qui vient de sortir reste en Nouveautés (retour du 17/12).
   Un échec d'écriture est signalé explicitement, sans annoncer une suppression réussie.
 - Films et épisodes ont la même ligne (minimum 76 px), vignette still/backdrop 92×52, titre or, code/date et titre d’épisode, pastille SeenIt or 26 px. Un film n’affiche ni année ni mention Film. Le tap ouvre
   l'épisode exact ou le film ; la pastille, l'appui long ou le clavier ouvrent un menu ancré sous la ligne

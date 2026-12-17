@@ -1,5 +1,6 @@
 import { compareHistoryEntries, buildHistoryRows, historyGroupCode, indexHistoryPeriods, historyPeriodSummary, type TimelineRow } from '../features/history/historyTimeline';
 import { HomeLoadMore } from './cards/HomeLoadMore';
+import { knownEpisodeAirDate } from '../features/watchlist/watchCardResume';
 import { HISTORY_PAGE_SIZE } from '../features/watchlist/homePresentation';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useShows } from '../hooks/useShows';
@@ -454,7 +455,7 @@ export const HistoryFeed = memo(function HistoryFeed({
         ...targetShow.seasonProgress?.[String(item.season)],
         season_number: item.season,
         episode_number: item.episode,
-        air_date: epDetails?.air_date || null,
+        air_date: epDetails?.air_date || knownEpisodeAirDate(targetShow, item.season, item.episode),
         name: epDetails?.name || item.episodeTitle || null,
         still_path: epDetails?.still_path || null,
       };
