@@ -62,7 +62,7 @@ async function testWatchNextHarness(client, root) {
     // SEENIT-UX-024 : « Ça revient » entre Continuer à regarder et Nouveautés ; retour terrain du 03/12 : cartes de l'onglet À venir.
     await evaluate(client, 'window.__watch18c.addComingBack()');
     await check(client, 'document.querySelectorAll(".home-series-section").length===4 && document.documentElement.scrollWidth<=innerWidth', 'quatre sections sans débordement avec « Ça revient »');
-    await check(client, '[...document.querySelectorAll(".home-watch .home-section-name")].map(el=>el.textContent).slice(0,3).join("|")==="Continuer à regarder|Ça revient|Nouveautés"', 'Ça revient juste sous Continuer à regarder');
+    await check(client, '[...document.querySelectorAll(".home-watch .home-section-name")].map(el=>el.textContent).slice(0,3).join("|")==="Continuer à regarder|Bientôt disponible|Nouveautés"', 'Ça revient juste sous Continuer à regarder');
     await check(client, '(()=>{const card=document.querySelector(".coming-back [data-coming-back=return] article.series-8f");const twin=document.querySelector("#home-series-0 article.series-8f");const a=card?.getBoundingClientRect(),b=twin?.getBoundingClientRect();return card && card.dataset.context==="upcoming" && card.classList.contains("series-8f--rail") && Math.round(a.width)===Math.round(b.width) && Math.round(a.height)===Math.round(b.height) && card.querySelector(".series-8f__code strong").textContent==="S02 | E01" && card.querySelector(".series-8f__days strong").textContent==="J-3" && document.querySelector(".coming-back .home-layout-switch")})()', 'carte À venir de même gabarit que Continuer : S02 | E01, J-3 et bascule carrousel/liste');
     if (width===412) await evaluate(client, 'document.querySelector(".coming-back").scrollIntoView({block:"start"})');
     if (width===412) fs.writeFileSync(path.join(root,'quality-reports','coming-back-412.png'),Buffer.from((await client.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
@@ -75,9 +75,9 @@ async function testWatchNextHarness(client, root) {
     await check(client, 'window.__watch18c.telemetry.opens.includes("coming-back:2x1")', 'la carte ouvre l’épisode qui revient');
     await click(client, '.coming-back .home-load-more--tile');
     await check(client, 'window.__watch18c.telemetry.opens.includes("upcoming")', '« Tout À venir » ouvre l’onglet À venir');
-    await click(client, '[aria-label="Ça revient en liste"]');
+    await click(client, '[aria-label="Bientôt disponible en liste"]');
     await check(client, 'document.querySelector(".coming-back .home-series-list article.series-8f--list") && document.querySelector(".coming-back > .home-load-more:not(.home-load-more--tile)")', 'Ça revient passe en liste comme les autres sections');
-    await click(client, '[aria-label="Ça revient en carrousel"]');
+    await click(client, '[aria-label="Bientôt disponible en carrousel"]');
     await evaluate(client, 'window.__watch18c.removeComingBack();window.__watch18c.telemetry.opens.length=0;window.scrollTo(0,0)');
     await check(client, '!document.querySelector(".coming-back")', 'Ça revient retiré avant la suite des contrôles');
     await click(client, '#home-series-0 .home-load-more--tile');

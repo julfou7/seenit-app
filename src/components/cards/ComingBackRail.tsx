@@ -27,8 +27,8 @@ export function ComingBackRail({ shows, today, onOpen, onEpisode, actions, onUpc
   const all = onUpcoming && <LoadMore previews={[]} remainingCount={1} onLoad={onUpcoming} tile={!list} label="Tout À venir" />;
   return <section className="home-series-section coming-back" aria-labelledby="home-section-coming-back">
     <header className="home-section-heading">
-      <h2 id="home-section-coming-back"><span className="home-section-name">Ça revient</span><span className="home-count">{items.length}</span></h2>
-      <HomeLayoutSwitch label="Ça revient" list={list} onChange={setList} />
+      <h2 id="home-section-coming-back"><span className="home-section-name">Bientôt disponible</span><span className="home-count">{items.length}</span></h2>
+      <HomeLayoutSwitch label="Bientôt disponible" list={list} onChange={setList} />
     </header>
     <div className={list ? 'home-series-list' : 'home-series-rail'} id="home-series-coming-back">
       {items.map(item => <div key={item.show.id} data-coming-back={item.kind} data-behind={item.behind || undefined}>

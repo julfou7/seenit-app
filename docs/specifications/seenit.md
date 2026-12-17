@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.372**
+Version applicative : **1.4.373**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -317,7 +317,7 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   Ordre : la dernière activité en tête — le dernier visionnage, ou la sortie d'un nouvel épisode depuis ce
   visionnage : un épisode sorti aujourd'hui passe devant ce qui a été vu avant, et ce qu'on regarde ensuite
   (ici ou ailleurs) repasse devant lui (`SEENIT-UX-018`).
-- **SEENIT-UX-024** — **Ça revient** (`USR-2026-11-27-001`, maquette validée), entre « Continuer à regarder »
+- **SEENIT-UX-024** — **Bientôt disponible** (`USR-2026-11-27-001`, maquette validée ; nommée « Ça revient » jusqu'au retour du 17/12, qui la renomme car elle annonce aussi des premières), entre « Continuer à regarder »
   et « Nouveautés » : les séries de la liste, ni archivées ni abandonnées, dont le prochain épisode annoncé
   (`nextEpisodeToAir`) sort dans 1 à 45 jours et qui entrent dans l'un de ces cas :
   **retour** (épisode 1 d'une saison 2 ou plus, la saison précédente vue en entier — par son total prouvé,
@@ -330,7 +330,7 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   (`SEENIT-NOTIFICATION-009`) ; la carte ouvre cet épisode, et la tuile de fin « Tout À venir » ouvre l'onglet
   À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
   ci-dessus (Nouveautés ou Continuer à regarder).
-- **SEENIT-UX-025** — **Ça revient, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
+- **SEENIT-UX-025** — **Bientôt disponible, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est
   commencée mais pas finie, ou une **finale** d'une saison commencée où il reste des épisodes sortis, entre aussi,

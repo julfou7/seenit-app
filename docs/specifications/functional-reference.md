@@ -110,7 +110,7 @@ servent que des releases officielles, avec un débit borné.
   as vu avant). Nouveautés est réservé aux saisons dont tu en es à
   l'épisode 1 (nouvelle saison ou série pas commencée, `SEENIT-UX-021`). Annuler un Vu qui avait fait passer
   une série de Nouveautés à Continuer la ramène aussitôt dans Nouveautés (`SEENIT-UX-018`).
-- Sous Continuer à regarder, « Ça revient » montre jusqu'à huit séries de ta liste qui reviennent dans les 45
+- Sous Continuer à regarder, « Bientôt disponible » montre jusqu'à huit séries de ta liste qui reviennent dans les 45
   jours : nouvelle saison d'une série dont tu as vu toute la saison précédente, saison 1 d'une série pas encore
   commencée, ou finale d'une saison où tu es à jour. Ses cartes sont celles de l'onglet À venir (affiche,
   épisode, date, « J-N » avec la cloche de l'épisode), en carrousel ou en liste comme les autres sections ;
