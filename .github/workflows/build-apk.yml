@@ -187,7 +187,7 @@ jobs:
           name: SeenIt-Quality-Gates-${{ github.run_id }}
           path: quality-reports
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 3
 
       - name: Save Trusted node_modules Cache
         if: >-
@@ -433,7 +433,7 @@ jobs:
             SeenIt-v${{ steps.release_candidate.outputs.APP_VERSION }}.apk
             SeenIt-v${{ steps.release_candidate.outputs.APP_VERSION }}.apk.sha256
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       - name: Upload Android Upgrade Test Harness
         if: inputs.fast_terrain != true
@@ -442,7 +442,7 @@ jobs:
           name: SeenIt-Android-Upgrade-Test-v${{ steps.release_candidate.outputs.APP_VERSION }}
           path: android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 1
 
       - name: Download and Verify Previous Official Release
         if: inputs.fast_terrain != true
@@ -545,7 +545,7 @@ jobs:
             upgrade-reports/android-36
             upgrade-reports/android-36-retry
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 3
 
       - name: Publish Release Critical Path Metrics
         if: always()
@@ -655,7 +655,7 @@ jobs:
           name: SeenIt-APK-Upgrade-Smoke-Android-31-v${{ needs.build.outputs.app_version }}
           path: upgrade-reports/android-31
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 3
 
   publish:
     name: Publish Immutable APK Release
@@ -837,7 +837,7 @@ jobs:
           name: SeenIt-Quality-Gates-Browser-${{ github.run_id }}
           path: quality-reports
           if-no-files-found: warn
-          retention-days: 30
+          retention-days: 3
 
   auto_release:
     name: Auto-release prepared APK

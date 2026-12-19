@@ -64,9 +64,9 @@ test('applique 1 jour aux APK/harness et 7 jours aux preuves qualité', () => {
   assert.equal(retentionPolicyForArtifact('seenit-apk-v1.4.190')?.days, 1);
   assert.equal(retentionPolicyForArtifact('SeenIt-Android-Upgrade-Test-v1.4.208')?.days, 1);
   assert.equal(retentionPolicyForArtifact('seenit-test-harness-123')?.days, 1);
-  assert.equal(retentionPolicyForArtifact('SeenIt-Quality-Gates-123')?.days, 7);
-  assert.equal(retentionPolicyForArtifact('SeenIt-Agent-Quality-Gates-123')?.days, 7);
-  assert.equal(retentionPolicyForArtifact('SeenIt-APK-Upgrade-Smoke-Android-36-v1.4.208')?.days, 7);
+  assert.equal(retentionPolicyForArtifact('SeenIt-Quality-Gates-123')?.days, 3);
+  assert.equal(retentionPolicyForArtifact('SeenIt-Agent-Quality-Gates-123')?.days, 3);
+  assert.equal(retentionPolicyForArtifact('SeenIt-APK-Upgrade-Smoke-Android-36-v1.4.208')?.days, 3);
   assert.equal(retentionPolicyForArtifact('unrelated-artifact'), null);
 });
 
@@ -76,8 +76,8 @@ test('supprime seulement les artefacts SeenIt ayant dépassé leur fenêtre', ()
   const artifacts = [
     { id: 1, name: 'SeenIt-Android-APK-v1.4.208', created_at: created(0.5), size_in_bytes: 13 },
     { id: 2, name: 'SeenIt-Android-APK-v1.4.207', created_at: created(1.1), size_in_bytes: 13 },
-    { id: 3, name: 'SeenIt-Quality-Gates-1', created_at: created(6), size_in_bytes: 2 },
-    { id: 4, name: 'SeenIt-Quality-Gates-2', created_at: created(8), size_in_bytes: 3 },
+    { id: 3, name: 'SeenIt-Quality-Gates-1', created_at: created(2), size_in_bytes: 2 },
+    { id: 4, name: 'SeenIt-Quality-Gates-2', created_at: created(4), size_in_bytes: 3 },
     { id: 5, name: 'unrelated-artifact', created_at: created(100), size_in_bytes: 999 },
     { id: 6, name: 'SeenIt-Agent-Quality-Gates-expired', created_at: created(1), expired: true, size_in_bytes: 5 }
   ];
