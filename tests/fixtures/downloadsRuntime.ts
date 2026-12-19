@@ -33,7 +33,12 @@ export const searchC411Torrents = async ({ query }: { query: string }) => { tele
 export const formatTorrentSize = formatBytes;
 export const openC411Magnet = async () => false;
 export const DownloadConfigSection = () => null;
-export const AlternativeReleaseModal = () => null;
+// #906 : la vraie page « Autre version » est montée ; seule la recherche interactive Sonarr/Radarr est simulée.
+export const searchManualArrReleases = async (scope: { mediaType: string; tmdbId: number }) => { telemetry.opened.push(`arr-search:${scope.mediaType}:${scope.tmdbId}`); return { scope, candidates: [
+  { key: 'r1', title: 'The.Boys.S01.FRENCH.1080p.WEB.H264-NoTag', audio: { label: 'VF', french: true }, quality: 'WEBDL-1080p', size: 2.1e9, seeders: 120, indexer: 'Fixture', rejections: [], selectable: true }
+] }; };
+export const assertManualReleaseSearchCurrent = () => {};
+export const grabManualArrRelease = async () => {};
 export const beginDownloadRequest = (request: { quality: string }) => { telemetry.mutations.push(request); return 'fixture-request'; };
 export const acceptDownloadRequest = () => {};
 export const failDownloadRequest = () => {};
