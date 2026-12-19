@@ -117,6 +117,8 @@ servent que des releases officielles, avec un débit borné.
   une carte ouvre l'épisode, « Tout À venir » ouvre l'onglet À venir, et le jour de la sortie la série passe dans Nouveautés ou Continuer (`SEENIT-UX-024`).
   Un retour où tu es à jour s'y annonce jusqu'à 120 jours, et sous 45 jours un retour ou une finale d'une saison
   commencée y figure avec « N à rattraper » après la date ; huit cartes au plus (`SEENIT-UX-025`).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder pour
+  le moment » à côté, même si « Pas vu depuis un moment » est masquée et qu'il n'y a ni film ni autre série (#1140).
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
