@@ -248,7 +248,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
           }
           return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: reason };
         }
-        setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
+        tokenWatch.assertActive(); setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
         await persistPlexCloudState(user.uid, {
           lastSyncTimestamp: nextSyncCursor,
           resolutionCache: compactPlexResolutionCache(sharedResolutionCache)
@@ -949,7 +949,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       }
 
       if (cacheModified) {
-        setPlexResolutionCache(user.uid, resolutionCache);
+        tokenWatch.assertActive(); setPlexResolutionCache(user.uid, resolutionCache);
         await persistPlexCloudState(user.uid, {
           resolutionCache: compactPlexResolutionCache(resolutionCache)
         });
@@ -966,6 +966,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         for (let i = 0; i < showEntries.length; i += BATCH_SIZE) {
           const chunk = showEntries.slice(i, i + BATCH_SIZE);
           await runTransaction(db, async (transaction) => {
+            tokenWatch.assertActive(); // #1145 : aucune écriture après une déconnexion Plex, même sur un nouvel essai
             const refs = chunk.map(([id, data]) => ({
               id,
               data,
@@ -995,6 +996,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         for (let i = 0; i < watchlistRemovalCandidates.length; i += BATCH_SIZE) {
           const chunk = watchlistRemovalCandidates.slice(i, i + BATCH_SIZE);
           const removedChunk = await runTransaction(db, async (transaction) => {
+            tokenWatch.assertActive();
             const refs = chunk.map(show => ({
               show,
               ref: doc(db, `users/${user.uid}/shows`, show.id)

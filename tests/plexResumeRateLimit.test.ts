@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 
 const now = Date.UTC(2026, 9, 23, 16);
 const storage = () => {
@@ -169,6 +170,11 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   const continued = await cached.module.exports.performPlexSync({ ignoreCooldown: true }) as { success: boolean; error?: string };
   assert.doesNotMatch(continued.error || '', /Plex déconnecté/);
   assert.equal(cached.ports.cleared, 0);
+  // Revue Codex PR #1157 : une déconnexion pendant la résolution n'écrit plus rien ensuite (cache, lots, curseur).
+  const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
+  assert.equal((engine.match(/runTransaction\(db, async \(transaction\) => \{\n\s+tokenWatch\.assertActive\(\);/g) || []).length, 2, 'chaque lot de sauvegarde, nouvel essai compris');
+  assert.equal((engine.match(/tokenWatch\.assertActive\(\); set(?:PlexLastSyncTimestamp|PlexResolutionCache)\(/g) || []).length, 2, 'curseur rapide et cache de résolution');
+  assert.match(engine, /tokenWatch\.assertActive\(\);\n\s+if \(canCommitCursor\)/);
 });
 
 test('SEENIT-PLEX-004 conserve l’UID d’origine après une réponse en vol et arrête les en-têtes d’un autre compte', async () => {
