@@ -966,7 +966,6 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         for (let i = 0; i < showEntries.length; i += BATCH_SIZE) {
           const chunk = showEntries.slice(i, i + BATCH_SIZE);
           await runTransaction(db, async (transaction) => {
-            tokenWatch.assertActive(); // #1145 : aucune écriture après une déconnexion Plex, même sur un nouvel essai
             const refs = chunk.map(([id, data]) => ({
               id,
               data,
@@ -975,6 +974,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
             const currentSnapshots = await Promise.all(
               refs.map(({ ref }) => transaction.get(ref))
             );
+            tokenWatch.assertActive(); // #1145 : après les lectures, aucune écriture si Plex a été déconnecté (nouvel essai compris)
 
             for (let index = 0; index < refs.length; index++) {
               const { data, ref } = refs[index];
@@ -996,12 +996,12 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         for (let i = 0; i < watchlistRemovalCandidates.length; i += BATCH_SIZE) {
           const chunk = watchlistRemovalCandidates.slice(i, i + BATCH_SIZE);
           const removedChunk = await runTransaction(db, async (transaction) => {
-            tokenWatch.assertActive();
             const refs = chunk.map(show => ({
               show,
               ref: doc(db, `users/${user.uid}/shows`, show.id)
             }));
             const currentSnapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
+            tokenWatch.assertActive();
             const removed: Show[] = [];
 
             for (let index = 0; index < refs.length; index++) {

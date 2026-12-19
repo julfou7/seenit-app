@@ -172,7 +172,7 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   assert.equal(cached.ports.cleared, 0);
   // Revue Codex PR #1157 : une déconnexion pendant la résolution n'écrit plus rien ensuite (cache, lots, curseur).
   const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
-  assert.equal((engine.match(/runTransaction\(db, async \(transaction\) => \{\n\s+tokenWatch\.assertActive\(\);/g) || []).length, 2, 'chaque lot de sauvegarde, nouvel essai compris');
+  assert.equal((engine.match(/transaction\.get\(ref\)\)\)?;?\n\s+(?:\);\n\s+)?tokenWatch\.assertActive\(\);/g) || []).length, 2, 'chaque lot vérifie après ses lectures, avant ses écritures (nouvel essai compris)');
   assert.equal((engine.match(/tokenWatch\.assertActive\(\); set(?:PlexLastSyncTimestamp|PlexResolutionCache)\(/g) || []).length, 2, 'curseur rapide et cache de résolution');
   assert.match(engine, /tokenWatch\.assertActive\(\);\n\s+if \(canCommitCursor\)/);
 });
