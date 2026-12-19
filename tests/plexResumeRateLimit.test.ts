@@ -95,11 +95,11 @@ async function engineHarness() {
         const p=()=>globalThis.__ports;
       export const App={addListener:async()=>({remove:async()=>{}})};
         export const auth={get currentUser(){return p().user}}; export const db={};
-        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
+        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
         export const getAuthenticatedHeaders=async()=>({});export const authenticatedFetch=()=>{throw new Error('fallback interdit')};
         export const resolveSeenItApiCandidates=()=>['https://example.invalid/api/plex/history'];export const resolveSeenItApiUrl=value=>value;
         export const appLogger={info:()=>{},warn:()=>{},error:()=>{},success:()=>{}};export const tmdb={};export const CURRENT_APP_VERSION='1.4.219';
-        export const collection=(...args)=>args;export const doc=(...args)=>args;export const onSnapshot=()=>()=>{};
+        export const collection=(...args)=>args;export const doc=(...args)=>args;export const onSnapshot=(ref,next)=>{p().snapshots.push({ref,next});return ()=>{p().unsubscribed++}};export const PLEX_CREDENTIALS_CLEARED_EVENT='cleared';
         export const getDocFromServer=async()=>{p().reads++;return {exists:()=>true,data:()=>({authToken:p().cloudAuthToken,lastSyncTimestamp:42})}};
         export const runTransaction=async()=>{p().writes++};export const setDoc=async()=>{p().writes++;if(p().migrationGate)await p().migrationGate};export const updateDoc=setDoc;export const getDocs=async()=>({docs:[]});export const writeBatch=()=>{};export const deleteField=()=>{};
         export const fetchAuthoritativeShowsForUser=async()=>{throw new Error('lecture progression interdite après refus')};export const useShowsStore={getState:()=>({})};
@@ -118,6 +118,7 @@ async function engineHarness() {
   });
   const cache = { 'movie:42': { available: true } };
   const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
+    snapshots: [] as Array<{ ref: unknown[]; next: (snapshot: unknown) => void }>, unsubscribed: 0, cloudSnapshotDuringRequest: null as unknown,
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
   const memory = storage();
@@ -148,6 +149,27 @@ test('SEENIT-PLEX-004 sans jeton cloud la synchro réelle s’arrête sans recop
   assert.equal(h.ports.cursorWrites, 0);
 });
 
+
+test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la synchro réelle déjà lancée', async () => {
+  const h = await engineHarness();
+  h.ports.cloudSnapshotDuringRequest = { exists: () => false, data: () => ({}), metadata: { fromCache: false } };
+  const result = await h.module.exports.performPlexSync({ ignoreCooldown: true }) as { success: boolean; error?: string };
+  assert.equal(result.success, false);
+  assert.match(result.error || '', /Plex déconnecté pendant la synchronisation/);
+  assert.equal(h.ports.requests, 1, 'la collecte avait bien démarré avec le jeton');
+  assert.equal(h.ports.cleared, 1, 'le jeton local restant est effacé');
+  assert.equal(h.ports.availabilityCleared, 1, 'plus de disponibilité Plex affichée');
+  assert.equal(h.ports.writes, 0, 'rien n’est écrit après la déconnexion');
+  assert.equal(h.ports.cursorWrites, 0);
+  assert.ok(h.ports.unsubscribed >= 1, 'l’écoute de settings/plex est arrêtée');
+  assert.deepEqual(h.ports.toasts.map(toast => toast.tone), ['info']);
+  // Un instantané du seul cache local (vide) ne vaut pas déconnexion : la synchro continue.
+  const cached = await engineHarness();
+  cached.ports.cloudSnapshotDuringRequest = { exists: () => false, data: () => ({}), metadata: { fromCache: true } };
+  const continued = await cached.module.exports.performPlexSync({ ignoreCooldown: true }) as { success: boolean; error?: string };
+  assert.doesNotMatch(continued.error || '', /Plex déconnecté/);
+  assert.equal(cached.ports.cleared, 0);
+});
 
 test('SEENIT-PLEX-004 conserve l’UID d’origine après une réponse en vol et arrête les en-têtes d’un autre compte', async () => {
   const inFlight = await harness(); inFlight.ports.switchDuringReply = true;

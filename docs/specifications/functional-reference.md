@@ -976,6 +976,8 @@ filmographie visible plus tôt ; les affiches de la filmographie utilisent deux 
   foi. Un appareil qui garde encore un jeton local l'efface à sa prochaine synchro (avec le cache de
   disponibilité Plex), ne lance aucune requête Plex et les Réglages repassent à « non connecté ».
   Aucun jeton local n'est recopié vers le cloud.
+  Une synchro déjà en cours s'arrête dès la déconnexion (ici ou sur un autre appareil), avec le toast
+  « Plex a été déconnecté : synchronisation arrêtée. », sans rien enregistrer de plus.
 
 ### 9.2 Synchronisation
 

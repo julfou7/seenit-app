@@ -1356,6 +1356,10 @@
         },
         {
           "file": "tests/plexResumeRateLimit.test.ts",
+          "contains": "SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte"
+        },
+        {
+          "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 conserve l’UID d’origine"
         },
         {
