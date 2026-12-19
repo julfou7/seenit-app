@@ -330,6 +330,8 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   (`SEENIT-NOTIFICATION-009`) ; la carte ouvre cet épisode, et la tuile de fin « Tout À venir » ouvre l'onglet
   À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
   ci-dessus (Nouveautés ou Continuer à regarder).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder
+  pour le moment » à côté (revue Codex #1140).
 - **SEENIT-UX-025** — **Bientôt disponible, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est

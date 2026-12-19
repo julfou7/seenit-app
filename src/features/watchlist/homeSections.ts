@@ -53,3 +53,11 @@ export function continueWatchingKey(show: Show, lastWatched: number, today: stri
 export function compareContinueWatching(a: ContinueWatchingKey, b: ContinueWatchingKey): number {
   return b.activity - a.activity;
 }
+
+/**
+ * « Rien à regarder pour le moment » ne s'affiche que si À voir n'a vraiment rien à montrer : ni série visible
+ * (une section masquée ne compte pas), ni film, ni carte « Bientôt disponible » (retour Codex #1140).
+ */
+export function isWatchNextEmpty(counts: { visibleSeries: number; movies: number; comingBack: number }): boolean {
+  return counts.visibleSeries === 0 && counts.movies === 0 && counts.comingBack === 0;
+}

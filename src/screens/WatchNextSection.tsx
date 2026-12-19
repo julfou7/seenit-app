@@ -14,7 +14,8 @@ import { readWatchProviderCache } from '../features/providers/watchProviderCache
 import { getPlexMediaKey, usePlexAvailabilityStore } from '../features/plex/plexAvailability';
 import { auth } from '../lib/firebase';
 import { readUserScopedJson } from '../lib/userIsolation';
-import { compareContinueWatching, continueWatchingKey, type ContinueWatchingKey } from '../features/watchlist/homeSections';
+import { compareContinueWatching, continueWatchingKey, isWatchNextEmpty, type ContinueWatchingKey } from '../features/watchlist/homeSections';
+import { selectComingBack } from '../features/watchlist/comingBack';
 import { tmdb } from '../features/shows/tmdb';
 import { selectTicketActor, type TicketActor } from '../features/people/movieActors';
 import { useCardLayoutAnchor } from '../hooks/useCardLayoutAnchor';
@@ -359,6 +360,7 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
         {expanded && <HomeLoadMore items={items.slice(limit)} onLoad={() => setGroupLimits(previous => ({ ...previous, [index]: limit + HOME_PAGE_SIZE }))} />}
       </section>;
   };
+  const comingBackCount = useMemo(() => selectComingBack(allShows, today).length, [allShows, today]);
   return <section className="watch-next-18c home-watch" aria-label="À regarder">
     {renderSeriesGroup(0)}
     <ComingBackRail shows={allShows} today={today} onOpen={onOpen} onEpisode={onEpisode} actions={actions} onUpcoming={onUpcoming} />
@@ -378,6 +380,6 @@ export function WatchNextSection({ onExplore, onUpcoming, onOpenMedia, allShows,
     </>}
     {actorSheet && <MovieActorProfile actor={{ ...actorSheet.actor, seen: actorIndex[actorSheet.actor.id]?.seen || [] }} origin={actorSheet.origin} shows={allShows} onClose={() => setActorSheet(null)} onOpen={(id, type) => { const known = allShows.find(show => show.tmdbId === id && show.mediaType === type); if (known) onOpen(known.id, type); else onOpenMedia?.(id, type); }} />}
     {staleSeriesVisible && renderSeriesGroup(2)}
-    {!series.some(show => staleSeriesVisible || memberships.current.get(show.id) !== 2) && orderedMovies.length === 0 && <div className="home-empty"><h2>Rien à regarder pour le moment</h2>{onExplore && <button type="button" className="home-explore" onClick={onExplore}>Explorer</button>}</div>}
+    {isWatchNextEmpty({ visibleSeries: series.filter(show => staleSeriesVisible || memberships.current.get(show.id) !== 2).length, movies: orderedMovies.length, comingBack: comingBackCount }) && <div className="home-empty"><h2>Rien à regarder pour le moment</h2>{onExplore && <button type="button" className="home-explore" onClick={onExplore}>Explorer</button>}</div>}
   </section>;
 }
