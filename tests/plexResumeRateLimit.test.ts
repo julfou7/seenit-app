@@ -175,6 +175,28 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   assert.equal((engine.match(/transaction\.get\(ref\)\)\)?;?\n\s+(?:\);\n\s+)?tokenWatch\.assertActive\(\);/g) || []).length, 2, 'chaque lot vérifie après ses lectures, avant ses écritures (nouvel essai compris)');
   assert.equal((engine.match(/tokenWatch\.assertActive\(\); set(?:PlexLastSyncTimestamp|PlexResolutionCache)\(/g) || []).length, 2, 'curseur rapide et cache de résolution');
   assert.match(engine, /tokenWatch\.assertActive\(\);\n\s+if \(canCommitCursor\)/);
+  assert.equal((engine.match(/expectedAuthToken: plexToken/g) || []).length, 3, 'chaque écriture de settings/plex exige le jeton de la synchro');
+  // La transaction de settings/plex relit le document : sans le jeton de départ, elle n'écrit rien et arrête la synchro.
+  const cloud = await build({ entryPoints: ['src/features/plex/plexCloudState.ts'], bundle: true, write: false, platform: 'node', format: 'cjs',
+    plugins: [{ name: 'cloud-ports', setup(builder) {
+      builder.onResolve({ filter: /^firebase\/firestore$|\/firebase$|\/plexStorage$/ }, () => ({ path: 'ports', namespace: 'ports' }));
+      builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: `
+        const p=()=>globalThis.__cloud; export const db={}; export const doc=(...args)=>args; export const onSnapshot=()=>()=>{};
+        export const getDocFromServer=async()=>({exists:()=>false}); export const mergePlexResolutionCaches=(a,b)=>({...a,...b});
+        export const PLEX_CREDENTIALS_CLEARED_EVENT='cleared';
+        export const runTransaction=async(_db,run)=>run({get:async()=>({exists:()=>p().doc!==null,data:()=>p().doc}),set:(_ref,value)=>p().sets.push(value)});
+      ` }));
+    } }] });
+  const cloudModule = { exports: {} as { persistPlexCloudState: (uid: string, values: Record<string, unknown>) => Promise<void> } };
+  const cloudPorts = { doc: null as Record<string, unknown> | null, sets: [] as unknown[] };
+  vm.runInContext(cloud.outputFiles[0].text, vm.createContext({ module: cloudModule, __cloud: cloudPorts }));
+  await assert.rejects(cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' }), { name: 'PlexTokenRevokedError' });
+  cloudPorts.doc = { authToken: 'autre' };
+  await assert.rejects(cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' }), { name: 'PlexTokenRevokedError' });
+  assert.equal(cloudPorts.sets.length, 0, 'settings/plex n’est ni recréé ni modifié après la déconnexion');
+  cloudPorts.doc = { authToken: 'opaque' };
+  await cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' });
+  assert.deepEqual(JSON.parse(JSON.stringify(cloudPorts.sets)), [{ lastSyncTimestamp: 9 }], 'jeton inchangé : écrit, sans recopier le jeton');
 });
 
 test('SEENIT-PLEX-004 conserve l’UID d’origine après une réponse en vol et arrête les en-têtes d’un autre compte', async () => {

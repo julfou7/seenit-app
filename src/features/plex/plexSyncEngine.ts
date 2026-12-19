@@ -250,7 +250,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         }
         tokenWatch.assertActive(); setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
         await persistPlexCloudState(user.uid, {
-          lastSyncTimestamp: nextSyncCursor,
+          lastSyncTimestamp: nextSyncCursor, expectedAuthToken: plexToken,
           resolutionCache: compactPlexResolutionCache(sharedResolutionCache)
         });
         clearPlexSyncStatusDelayed(`${completedServerStatus} • à jour`, 5000);
@@ -951,7 +951,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       if (cacheModified) {
         tokenWatch.assertActive(); setPlexResolutionCache(user.uid, resolutionCache);
         await persistPlexCloudState(user.uid, {
-          resolutionCache: compactPlexResolutionCache(resolutionCache)
+          resolutionCache: compactPlexResolutionCache(resolutionCache), expectedAuthToken: plexToken
         });
       }
 
@@ -1074,7 +1074,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       if (canCommitCursor) {
         setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
         await persistPlexCloudState(user.uid, {
-          lastSyncTimestamp: nextSyncCursor, ...(watchlistSnapshotComplete ? { watchlistFingerprint: plexWatchlistFingerprint(watchlist) } : {}),
+          lastSyncTimestamp: nextSyncCursor, expectedAuthToken: plexToken, ...(watchlistSnapshotComplete ? { watchlistFingerprint: plexWatchlistFingerprint(watchlist) } : {}),
           resolutionCache: compactPlexResolutionCache(resolutionCache)
         });
         clearPlexSyncStatusDelayed(completedServerStatus, 5000);
