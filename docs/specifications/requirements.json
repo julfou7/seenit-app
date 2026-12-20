@@ -1054,6 +1054,21 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-013",
+      "title": "Conventions de données Firestore documentées, sans valeur factice",
+      "targets": [
+        "pwa",
+        "apk",
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/dataConventions.test.ts",
+          "contains": "SEENIT-DATA-013 conventions de données documentées et aucun jeton factice dans un rappel"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [

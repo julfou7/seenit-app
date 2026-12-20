@@ -41,7 +41,7 @@ test('SEENIT-NOTIFICATION-009 cloche d’épisode à venir : même écriture que
   // Retour terrain du 18/11 (« une cloche = cet épisode seul ») : la série n'est plus modifiée.
   assert.equal(await writeEpisodeReminder({ target: show, ownerUid: 'u1', nextState: true, episode }), true);
   assert.equal(calls.writes[0][0], 'users/u1/reminders/s1_S01E03');
-  assert.deepEqual({ ...(calls.writes[0][1] as Record<string, unknown>), createdAt: 0 }, { showId: 's1', showTitle: 'Harry Potter', episodeString: 'S01E03', seasonNumber: 1, episodeNumber: 3, episodeTitle: '', air_date: '2027-01-12', fcmToken: 'fcm', createdAt: 0 });
+  assert.deepEqual({ ...(calls.writes[0][1] as Record<string, unknown>), createdAt: 0 }, { showId: 's1', showTitle: 'Harry Potter', episodeString: 'S01E03', seasonNumber: 1, episodeNumber: 3, episodeTitle: '', air_date: '2027-01-12', createdAt: 0 }, 'SEENIT-DATA-013 aucun jeton factice dans un rappel');
   assert.deepEqual(calls.local, [['set', 'u1:reminder_s1_S1E3', true]]);
   calls.local.length = 0;
   assert.equal(await writeEpisodeReminder({ target: show, ownerUid: 'u1', nextState: false, episode }), true);
