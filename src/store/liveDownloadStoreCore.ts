@@ -45,6 +45,7 @@ import { processTrackedSeasonPackFallbacks, removeTrackedSeasonPack } from '../f
 import { normalizeDownloadClientId } from '../features/downloads/downloadIdentity';
 import { canHandoffAvailability, parseDownloadAvailability } from '../features/downloads/downloadAvailability';
 import { cancelArrAvailabilityWatch } from '../services/arrAvailabilityWatch';
+import { isUnresolvedRequestExpired, unresolvedRequestExpiresAt } from '../features/downloads/unresolvedRequestRetention';
 
 interface LiveDownloadState {
   downloads: LiveDownloadItem[];
@@ -133,7 +134,8 @@ function serializeSharedDownloadRequest(item: LiveDownloadItem): Record<string, 
     availability: item.availability,
     addedAt: item.addedAt || Date.now(),
     sharedUpdatedAt: Date.now(),
-    sharedExpiresAt: item.status === 'waiting' || item.status === 'error' ? Number.MAX_SAFE_INTEGER : Date.now() + SHARED_DOWNLOAD_REQUEST_TTL_MS
+    statusChangedAt: item.statusChangedAt,
+    sharedExpiresAt: unresolvedRequestExpiresAt(item, Date.now()) ?? Date.now() + SHARED_DOWNLOAD_REQUEST_TTL_MS
   };
   return Object.fromEntries(Object.entries(raw).filter(([, value]) => value !== undefined));
 }
@@ -191,7 +193,11 @@ function startSharedDownloadRequestSync(uid: string) {
           void deleteDoc(entry.ref).catch(() => {});
           continue;
         }
-        if (data.status !== 'waiting' && data.status !== 'error' && Number(data.sharedExpiresAt || 0) <= now) {
+        const unresolved = data.status === 'waiting' || data.status === 'error';
+        const expired = unresolved
+          ? isUnresolvedRequestExpired({ status: data.status, statusChangedAt: data.statusChangedAt ?? data.sharedUpdatedAt, addedAt: data.addedAt }, now)
+          : Number(data.sharedExpiresAt || 0) <= now;
+        if (expired) {
           void deleteDoc(entry.ref).catch(() => {});
           continue;
         }
@@ -222,6 +228,7 @@ function startSharedDownloadRequestSync(uid: string) {
           errorMessage: data.errorMessage,
           availability: parseDownloadAvailability(data.availability),
           addedAt: Number(data.addedAt || data.sharedUpdatedAt || now),
+          statusChangedAt: data.statusChangedAt != null ? Number(data.statusChangedAt) : undefined,
           isOptimistic: true,
           isRestored: false
         });
@@ -519,13 +526,14 @@ export const useLiveDownloadStore = create<LiveDownloadState>()(
           optimisticTimestamps[id] = Date.now();
         }
 
+        const statusPatch = patch.status && patch.status !== existing?.status ? { statusChangedAt: Date.now() } : {};
         set(state => ({
           downloads: state.downloads.map(download =>
-            download.id === id ? { ...download, ...patch, id: download.id } : download
+            download.id === id ? { ...download, ...patch, ...statusPatch, id: download.id } : download
           )
         }));
         if (existing) {
-          const next = { ...existing, ...patch, id: existing.id } as LiveDownloadItem;
+          const next = { ...existing, ...patch, ...statusPatch, id: existing.id } as LiveDownloadItem;
           if (next.isOptimistic) void publishSharedDownloadRequest(next);
         }
       },
@@ -770,6 +778,13 @@ export const useLiveDownloadStore = create<LiveDownloadState>()(
               continue;
             }
 
+            if (isUnresolvedRequestExpired(optimistic, now)) {
+              // #1170 : une attente (90 j) ou une erreur (30 j) sans suite quitte
+              // l'onglet et son document partagé, au lieu de rester à vie.
+              delete optimisticTimestamps[optimistic.id];
+              sharedRequestsToRetire.set(sharedRequestDocId(optimistic), optimistic);
+              continue;
+            }
             if (!optimisticTimestamps[optimistic.id]) optimisticTimestamps[optimistic.id] = now;
             const age = now - optimisticTimestamps[optimistic.id];
             const ttl = optimistic.status === 'waiting' || optimistic.status === 'error' ? Infinity : OPTIMISTIC_TTL_MS;
@@ -777,7 +792,7 @@ export const useLiveDownloadStore = create<LiveDownloadState>()(
             if (age < ttl) {
               pendingOptimistic.push(optimistic);
             } else {
-              const waiting: LiveDownloadItem = { ...optimistic, status: 'waiting',
+              const waiting: LiveDownloadItem = { ...optimistic, status: 'waiting', statusChangedAt: now,
                 statusText: 'En attente de vérification', availability: { reason: 'unconfirmed', automatic: false } };
               pendingOptimistic.push(waiting);
               void publishSharedDownloadRequest(waiting);

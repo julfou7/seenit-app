@@ -198,6 +198,38 @@ test('SEENIT-DOWNLOAD-012 l’attente survit au vrai stockage et au redémarrage
   } finally { Date.now = originalNow; }
 });
 
+test('SEENIT-DOWNLOAD-012 une attente sans suite part après 90 jours et une erreur après 30, document partagé compris', async () => {
+  const { runtime, state } = await fixture();
+  const id = runtime.beginDownloadRequest(movieInput);
+  runtime.store.getState().stopPolling();
+  runtime.failDownloadRequest(id, 'Aucune release', 'no_release', { reason: 'no_release', automatic: true });
+  await runtime.store.getState().fetchDownloads();
+  const published = state.published.filter(entry => entry.status === 'waiting').at(-1);
+  assert.ok(published && Number(published.sharedExpiresAt) < Number.MAX_SAFE_INTEGER, 'plus de sentinelle infinie');
+  const originalNow = Date.now;
+  const start = originalNow();
+  try {
+    Date.now = () => start + 89 * 86400_000;
+    const kept = await fixture(state.storage);
+    kept.runtime.store.getState().stopPolling();
+    await kept.runtime.store.getState().fetchDownloads();
+    assert.equal(kept.runtime.store.getState().downloads.length, 1);
+    Date.now = () => start + 91 * 86400_000;
+    const expired = await fixture(state.storage);
+    expired.runtime.store.getState().stopPolling();
+    await expired.runtime.store.getState().fetchDownloads();
+    assert.equal(expired.runtime.store.getState().downloads.length, 0);
+    assert.equal(expired.state.retired.length, 1);
+    assert.equal(expired.state.posts.length, 0);
+    const error = { ...movieInput, id: 'shared-error', requestId: 'shared-error', addedAt: start - 40 * 86400_000,
+      status: 'error', statusText: 'Échec', errorMessage: 'HTTP 503', sharedUpdatedAt: start - 31 * 86400_000, sharedExpiresAt: Number.MAX_SAFE_INTEGER };
+    const recentError = { ...error, id: 'recent-error', requestId: 'recent-error', statusChangedAt: start + 70 * 86400_000 };
+    expired.state.onSnapshot?.({ docs: [error, recentError].map(data => ({ id: data.id, data: () => data, ref: ['users', 'owner', 'downloadRequests', data.id] })), docChanges: () => [] });
+    assert.deepEqual(expired.runtime.store.getState().downloads.map(item => item.id), ['recent-error']);
+    assert.equal(expired.state.retired.length, 2);
+  } finally { Date.now = originalNow; }
+});
+
 test('une recherche interrompue reste visible après son délai sans inventer no_release ou une surveillance', async () => {
   const { runtime } = await fixture();
   runtime.beginDownloadRequest(movieInput);

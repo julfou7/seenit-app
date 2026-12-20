@@ -1460,7 +1460,11 @@ pour le cache des sagas et univers.
   elle est alors nommée (« Indexers en défaut : … ») ; les autres alertes (mise à jour, dossier, client) n'y
   changent rien. Son
   intention reste persistée par UID, localement et dans `downloadRequests`, jusqu'au transfert/import
-  prouvé ou au retrait explicite ; le TTL des intentions de handoff ne s'applique pas à cette attente.
+  prouvé, au retrait explicite ou à son expiration ; le TTL des intentions de handoff ne s'applique pas à cette attente.
+  Décision du propriétaire du 20/12/2026 (#1170, audit AUD-FS-08) : aucune demande n'est gardée à vie. Une demande
+  en attente part après 90 jours et une demande en erreur après 30 jours, comptés depuis son dernier changement
+  d'état (`statusChangedAt`, à défaut la dernière publication puis la date de demande), localement comme dans
+  `downloadRequests` ; son échéance `sharedExpiresAt` est datée, jamais une sentinelle infinie.
   Le téléchargement futur n'est promis qu'après confirmation du média/scope exact surveillé par
   Sonarr/Radarr et du RSS actif (indexer RSS + intervalle positif). La surveillance ne lance aucune
   recherche ni transfert supplémentaire. Une ancienne recherche sans résultat conclusif reste

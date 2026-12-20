@@ -4148,7 +4148,7 @@
     },
     {
       "id": "SEENIT-DOWNLOAD-012",
-      "title": "Attente durable sans transfert et surveillance future prouvée",
+      "title": "Attente durable mais bornée sans transfert et surveillance future prouvée",
       "targets": [
         "pwa",
         "apk"
@@ -4161,6 +4161,10 @@
         {
           "file": "tests/downloadAvailabilityRuntime.test.ts",
           "contains": "SEENIT-DOWNLOAD-012 l’attente survit au vrai stockage et au redémarrage au-delà des anciens TTL"
+        },
+        {
+          "file": "tests/downloadAvailabilityRuntime.test.ts",
+          "contains": "SEENIT-DOWNLOAD-012 une attente sans suite part après 90 jours et une erreur après 30, document partagé compris"
         }
       ]
     },
