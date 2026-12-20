@@ -6,6 +6,8 @@ import { createServer as createViteServer } from "vite";
 import cron from "node-cron";
 import { getMessaging } from "firebase-admin/messaging";
 import { adminAuth, adminDb } from "./src/lib/firebase-admin.ts";
+import { FieldValue } from 'firebase-admin/firestore';
+import { planPersonalWebhookConfig } from './src/features/downloads/downloadWebhookSecretStore.ts';
 import { createPlexSyncProgressReporter } from "./src/features/runtime/plexSyncProgressReporter.ts";
 import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurrency.ts";
 
@@ -722,7 +724,13 @@ async function startServer() {
       /**
        * Extrait les résultats Plex quel que soit le format retourné.
        */
-      const extractResults = (data: any): any[] => {
+      type PlexSearchPayload = {
+        MediaContainer?: { SearchResult?: unknown; Metadata?: unknown; Hub?: Array<{ Metadata?: unknown[] }> };
+        SearchResult?: unknown;
+        Metadata?: unknown;
+      };
+      type PlexSearchItem = Record<string, unknown> & { slug?: string };
+      const extractResults = (data: PlexSearchPayload | null | undefined): PlexSearchItem[] => {
         const results =
           data?.MediaContainer?.SearchResult ||
           data?.MediaContainer?.Metadata ||
@@ -730,7 +738,7 @@ async function startServer() {
           data?.SearchResult ||
           data?.Metadata;
 
-        return Array.isArray(results) ? results : [];
+        return Array.isArray(results) ? results as PlexSearchItem[] : [];
       };
 
       /**
@@ -2936,13 +2944,27 @@ async function startServer() {
   });
 
   const ensurePersonalWebhookConfig = async (uid: string, rotate = false) => {
+    // SEENIT-SECURITY-005 : le secret reste dans le document serveur de l'endpoint, jamais dans `settings`.
     const settingsRef = adminDb.doc(`users/${uid}/settings/downloadWebhooks`);
     let resolved: { endpointId: string; secret: string } | null = null;
     await adminDb.runTransaction(async transaction => {
       const currentSnapshot = await transaction.get(settingsRef);
       const current = currentSnapshot.data() || {};
-      if (!rotate && current.endpointId && current.secret) {
-        resolved = { endpointId: String(current.endpointId), secret: String(current.secret) };
+      const currentEndpointRef = typeof current.endpointId === 'string' && current.endpointId
+        ? adminDb.doc(`downloadWebhookEndpoints/${current.endpointId}`)
+        : null;
+      const currentEndpoint = currentEndpointRef ? await transaction.get(currentEndpointRef) : null;
+      const plan = planPersonalWebhookConfig(uid, {
+        settings: current,
+        endpoint: currentEndpoint?.exists ? currentEndpoint.data() || {} : null
+      }, rotate);
+
+      if (plan.kind === 'reuse' && currentEndpointRef) {
+        if (plan.migrateLegacySecret) {
+          transaction.set(currentEndpointRef, { secret: plan.secret }, { merge: true });
+          transaction.set(settingsRef, { secret: FieldValue.delete() }, { merge: true });
+        }
+        resolved = { endpointId: plan.endpointId, secret: plan.secret };
         return;
       }
 
@@ -2951,11 +2973,13 @@ async function startServer() {
       transaction.set(adminDb.doc(`downloadWebhookEndpoints/${endpointId}`), {
         uid,
         secretHash: hashDownloadSecret(secret),
+        secret,
         createdAt: new Date()
       });
-      transaction.set(settingsRef, { endpointId, secret, rotatedAt: new Date() }, { merge: true });
-      if (current.endpointId && current.endpointId !== endpointId) {
-        transaction.delete(adminDb.doc(`downloadWebhookEndpoints/${String(current.endpointId)}`));
+      transaction.set(settingsRef, { endpointId, secret: FieldValue.delete(), rotatedAt: new Date() }, { merge: true });
+      // Le document settings est modifiable par le client : on ne supprime que l'endpoint de ce compte.
+      if (currentEndpointRef && currentEndpoint?.exists && currentEndpoint.get('uid') === uid) {
+        transaction.delete(currentEndpointRef);
       }
       resolved = { endpointId, secret };
     });

@@ -2002,6 +2002,19 @@
       ]
     },
     {
+      "id": "SEENIT-SECURITY-005",
+      "title": "Le secret des webhooks téléchargement n'est jamais lisible depuis l'arbre utilisateur",
+      "targets": [
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/downloadWebhookSecretStore.test.ts",
+          "contains": "SEENIT-SECURITY-005 le secret webhook vit côté serveur et l’ancien champ settings est migré puis effacé"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-OBSERVABILITY-001",
       "title": "Anomalies de logs transformées en backlog sans secret ni spam",
       "targets": [
