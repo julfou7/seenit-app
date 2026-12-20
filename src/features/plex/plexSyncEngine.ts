@@ -329,6 +329,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         const mediaType: 'tv' | 'movie' = isEpisode ? 'tv' : 'movie';
         const directTmdbId = extractTmdbIdFromPlex(identityItem);
         if (findShowInLocalLibrary(showsList, directTmdbId, mediaType)) continue;
+        if (item.datingOnly === true && directTmdbId) continue; // #977 : rien à dater, jamais de TMDB en préchauffage.
         const cacheKey = buildPlexResolutionCacheKey(mediaType, identityItem);
         if (cacheKey && !resolutionCache[cacheKey]) {
           resolutionCandidates.set(cacheKey, { cacheKey, item });

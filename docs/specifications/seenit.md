@@ -1119,7 +1119,8 @@ pour le cache des sagas et univers.
   seul fil Activité reprend l'identité exacte (GUID, identifiants externes, saison/épisode, TMDB de la série) de l'élément
   de bibliothèque de même GUID, sans appel provider ni date ou état de lecture de bibliothèque ; sans identité, elle est
   écartée. Une datation seule non résolue, ou dont le TMDB ne correspond à aucun Vu SeenIt, est ignorée : elle n'est
-  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre.
+  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre Aucune résolution TMDB n'est lancée pour une datation seule dont le TMDB
+  ne correspond à aucun Vu SeenIt, préchauffage compris (#977).
   Retour v1.4.306 (27 non résolus de l'historique PC-JULIAN, dont Harry Potter 7.2 le 03/12/2024 21:32:05) : une ligne
   d'historique serveur d'un média supprimé ne garde que type, titre et date. Elle reprend le GUID de l'événement du fil
   Activité du compte de **même type** et de **même horodatage à 1 s près**, seulement si un seul GUID correspond : c'est la
