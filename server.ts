@@ -6,7 +6,7 @@ import { createServer as createViteServer } from "vite";
 import cron from "node-cron";
 import { getMessaging } from "firebase-admin/messaging";
 import { adminAuth, adminDb } from "./src/lib/firebase-admin.ts";
-import { FieldValue } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { planPersonalWebhookConfig } from './src/features/downloads/downloadWebhookSecretStore.ts';
 import { loadSettingsEncryptionKey, readStoredSettingsSecret, sealSettingsSecret, settingsSecretAad } from './src/features/security/settingsSecretCipher.ts';
 import { DOWNLOAD_CONFIG_SECRET_FIELDS, isSealedSettingsSecret, type DownloadConfigSecretField } from './src/features/security/settingsSecretFormat.ts';
@@ -191,6 +191,8 @@ async function writePersistedParentalEvidence(
     batch.set(adminDb.collection(PARENTAL_EVIDENCE_COLLECTION).doc(entry.key), {
       schemaVersion: PARENTAL_EVIDENCE_SCHEMA_VERSION,
       updatedAt,
+      // #1166 : la politique TTL Firestore supprime la preuve une fois périmée (elle exige un Timestamp).
+      expireAt: Timestamp.fromMillis(updatedAt + PARENTAL_EVIDENCE_TTL_MS),
       details: entry.details,
     });
   }
@@ -802,7 +804,7 @@ async function startServer() {
       /**
        * Vérifie avec rigueur qu'un item Plex correspond au média recherché
        */
-      const isItemStrictMatch = (item: any): boolean => {
+      const isItemStrictMatch = (item: (PlexSearchItem & { guid?: string }) | null | undefined): boolean => {
         if (!item) return false;
 
         const itemType = String(item.type || '').toLowerCase();
