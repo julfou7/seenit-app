@@ -1022,6 +1022,24 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-011",
+      "title": "Type Show fidèle aux champs réellement écrits, sans null fabriqué",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/showTypeAlignment.test.ts",
+          "contains": "SEENIT-DATA-011 le type Show décrit les champs réellement écrits par la synchro et l’archivage"
+        },
+        {
+          "file": "tests/showTypeAlignment.test.ts",
+          "contains": "SEENIT-DATA-011 un ajout n’écrit jamais null pour un champ absent"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [

@@ -40,6 +40,9 @@ export interface UpcomingEpisodePointer extends Partial<SeasonProgressEvidence> 
   series_ended?: boolean;
 }
 
+/** Prochain épisode à voir : toujours un épisode précis, saison et numéro connus (#1176). */
+export type NextEpisodeToWatchPointer = UpcomingEpisodePointer & { season_number: number; episode_number: number };
+
 export interface Show {
   id: string; // Document ID from Firestore
   userId: string;
@@ -53,8 +56,11 @@ export interface Show {
   backdropPath: string | null;
   status: 'watching' | 'completed' | 'plan_to_watch' | 'dropped';
   isArchived: boolean;
-  /** `manual` : archivage explicite de l'utilisateur, jamais levé par la synchronisation (SEENIT-DATA-008). */
-  archiveSource?: 'manual';
+  /** `manual` : archivage explicite de l'utilisateur, jamais levé par la synchronisation (SEENIT-DATA-008).
+   * `inactivity` : archivage automatique d'une série inactive ; `null` une fois levé (#1176). */
+  archiveSource?: 'manual' | 'inactivity' | null;
+  /** Date de l'archivage automatique pour inactivité (#1176). */
+  inactivityArchivedAt?: number;
   isFavorite?: boolean;
   notificationsEnabled?: boolean;
   updatedAt: number;
@@ -68,6 +74,8 @@ export interface Show {
   plexWatchState?: Record<string, boolean>;
   isSynced?: boolean;
   lastSyncedAt?: number;
+  /** Version des règles de dates du calendrier appliquée lors de la dernière synchro (#1176). */
+  calendarDatesRevision?: number;
   lastWatchedAt?: number;
   totalEpisodes?: number;
   totalAiredEpisodes?: number;
@@ -75,8 +83,9 @@ export interface Show {
   seasonsCache?: Array<{ season_number: number; episode_count?: number; poster_path?: string | null; episodes?: import('./features/shows/tmdbClient').TmdbEpisodeDetails[] }> ; // Deprecated, kept only to clean it up from Firestore
   seasonProgress?: Record<string, SeasonProgressEvidence>;
   nextEpisodeToAir?: UpcomingEpisodePointer | null;
-  nextEpisodeToWatch?: any;
-  networks?: Array<{ id?: number; name?: string; logo_path?: string | null }>;
+  nextEpisodeToWatch?: NextEpisodeToWatchPointer | null;
+  /** `null` : TMDB ne connaît aucun diffuseur (écrit tel quel par la synchro, #1176). */
+  networks?: Array<{ id?: number; name?: string; logo_path?: string | null }> | null;
   userRating?: number;
   seriesEnded?: boolean;
   tmdbStatus?: string;

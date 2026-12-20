@@ -30,9 +30,9 @@ export function convergeTrackedSeasonProgress(tmdbId: number, details: DetailsPa
   const { total_checked_at: _newTime, ...newProof } = next;
   if (JSON.stringify(oldProof) === JSON.stringify(newProof)) return;
   const patch: Partial<Show> = { seasonProgress: { ...show.seasonProgress, [String(season.season_number)]: next } };
-  for (const key of ['nextEpisodeToWatch', 'nextEpisodeToAir'] as const) {
-    if (show[key]?.season_number === season.season_number) patch[key] = { ...show[key], ...next };
-  }
+  // #1176 : le prochain épisode à voir garde son type strict (saison et numéro connus).
+  if (show.nextEpisodeToWatch?.season_number === season.season_number) patch.nextEpisodeToWatch = { ...show.nextEpisodeToWatch, ...next, season_number: show.nextEpisodeToWatch.season_number, episode_number: (next as { episode_number?: number }).episode_number ?? show.nextEpisodeToWatch.episode_number };
+  if (show.nextEpisodeToAir?.season_number === season.season_number) patch.nextEpisodeToAir = { ...show.nextEpisodeToAir, ...next };
   useShowsStore.getState().updateShowOptimistic(show.id, patch);
   const writeKey = `${uid}:${show.id}:${season.season_number}`;
   if (pending.has(writeKey)) return;
