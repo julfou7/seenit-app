@@ -7,6 +7,7 @@ import { appLogger } from '../store/logStore';
 import { isExactPlexPmsWebUrl } from './plexExternalUrl';
 import { CANAL_ANDROID_PACKAGE, isCanalWebUrl } from './canalExternalUrl.ts';
 import { hasAiredUnseenEpisode } from '../features/shows/seriesRevival.ts';
+import type { UpcomingEpisodePointer } from '../types';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -381,8 +382,8 @@ export function computeAutoArchiveStatus(show: {
   status?: string;
   tmdbStatus?: string;
   seriesEnded?: boolean;
-  nextEpisodeToWatch?: any;
-  nextEpisodeToAir?: any;
+  nextEpisodeToWatch?: UpcomingEpisodePointer | null;
+  nextEpisodeToAir?: UpcomingEpisodePointer | null;
   seenEpisodes?: string[];
   totalAiredEpisodes?: number;
   totalEpisodes?: number;
@@ -400,8 +401,6 @@ export function computeAutoArchiveStatus(show: {
   // 2. Est officiellement terminée ou annulée par la chaîne/TMDB
   const isEnded = Boolean(
     show.seriesEnded ||
-    show.status === 'Ended' ||
-    show.status === 'Canceled' ||
     show.tmdbStatus === 'Ended' ||
     show.tmdbStatus === 'Canceled' ||
     show.nextEpisodeToWatch?.series_ended ||

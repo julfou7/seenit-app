@@ -207,6 +207,13 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   de plus de 3 ans (même borne civile) est archivée en silence, et réactivée dès qu'un épisode est annoncé ou diffusé. L'identité est
   `mediaType + TMDB ID`, jamais le titre ; la réconciliation est idempotente et identique sur PWA et APK
   (même document Firestore).
+- **SEENIT-DATA-009** — `status` décrit uniquement le suivi de l'utilisateur (`watching`, `completed`,
+  `plan_to_watch`, `dropped`) ; l'état de diffusion TMDB vit dans `tmdbStatus` (#1163, audit Firestore du
+  20/12/2026 : 192 séries importées portaient `Ended`/`Canceled` dans `status` et sortaient de toutes les sections).
+  Toute valeur `Ended`/`Canceled` trouvée dans `status` est convertie à la lecture de la bibliothèque et avant
+  chaque envoi groupé vers Firestore : `completed` si la série est à jour ou n'a plus de prochain épisode à voir,
+  sinon `watching`, et l'ancienne valeur est reportée dans `tmdbStatus` s'il est vide. Les données existantes ont
+  été migrées le 20/12/2026 avec la même règle ; aucun autre champ n'est modifié par cette conversion.
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans
