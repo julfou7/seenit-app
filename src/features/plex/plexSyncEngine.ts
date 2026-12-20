@@ -48,7 +48,7 @@ import {
   setPlexResolutionCache
 } from './plexStorage';
 import { PLEX_AUTO_SYNC_INTERVAL_MS } from './plexAutoSync';
-import { PlexTokenRevokedError, watchPlexTokenRevocation } from './plexTokenRevocation';
+import { assertPlexTokenInTransaction, PlexTokenRevokedError, watchPlexTokenRevocation } from './plexTokenRevocation';
 import { getPlexMediaKey, usePlexAvailabilityStore } from './plexAvailability';
 import type { PlexMediaInfo } from './plexAvailability';
 import {
@@ -182,7 +182,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     try {
       const syncId = createPlexSyncId(); // SEENIT-PLEX-012 : vrai % de collecte publié par le backend
       const stopLiveProgress = watchPlexCollectProgress(user.uid, syncId, live => { if (progress.phase !== 'collect') return; progress.collectPercent = Math.max(progress.collectPercent || 0, live.percent); progress.servers = live.servers; if (!silent) publishStatus({ message: describePlexCollect(live) }); });
-      const plexData = await Promise.race([fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId).finally(stopLiveProgress), tokenWatch.whenRevoked]);
+      const plexData = await Promise.race([fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId), tokenWatch.whenRevoked]).finally(stopLiveProgress);
       if (auth.currentUser?.uid !== user.uid) {
         throw new Error('Compte SeenIt modifié pendant la synchronisation Plex');
       }
@@ -974,7 +974,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
             const currentSnapshots = await Promise.all(
               refs.map(({ ref }) => transaction.get(ref))
             );
-            tokenWatch.assertActive(); // #1145 : après les lectures, aucune écriture si Plex a été déconnecté (nouvel essai compris)
+            tokenWatch.assertActive(); await assertPlexTokenInTransaction(transaction, user.uid, plexToken); // #1145 : après les lectures, jamais d'écriture si Plex est déconnecté
 
             for (let index = 0; index < refs.length; index++) {
               const { data, ref } = refs[index];
@@ -1001,7 +1001,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
               ref: doc(db, `users/${user.uid}/shows`, show.id)
             }));
             const currentSnapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
-            tokenWatch.assertActive();
+            tokenWatch.assertActive(); await assertPlexTokenInTransaction(transaction, user.uid, plexToken);
             const removed: Show[] = [];
 
             for (let index = 0; index < refs.length; index++) {

@@ -71,3 +71,16 @@ export function watchPlexTokenRevocation(uid: string, token: string): PlexTokenR
     },
   };
 }
+
+/**
+ * Revue Codex PR #1157 : relit `settings/plex` dans la transaction qui écrit la bibliothèque. Une déconnexion
+ * concurrente fait alors échouer le commit (conflit de lecture) au lieu de laisser passer les écritures.
+ */
+export async function assertPlexTokenInTransaction(
+  transaction: { get: (ref: ReturnType<typeof doc>) => Promise<{ exists: () => boolean; data: () => Record<string, unknown> | undefined }> },
+  uid: string,
+  token: string
+): Promise<void> {
+  const snapshot = await transaction.get(doc(db, 'users', uid, 'settings', 'plex'));
+  if (isPlexTokenRevoked(snapshot.exists() ? snapshot.data() : undefined, token)) throw new PlexTokenRevokedError();
+}
