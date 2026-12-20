@@ -13,7 +13,7 @@ import { lastAutoSyncRun, writeAutoSyncRun } from '../lib/autoSyncThrottle';
 import { isFirestoreReadBrakeEngaged } from '../lib/firestoreReadBudget';
 import { meterOneShotRead } from '../lib/firestoreReadMeter';
 import { db, auth, sendNativeNotification } from '../lib/firebase';
-import { doc, updateDoc, getDoc, getDocs, collection, addDoc } from 'firebase/firestore';
+import { doc, updateDoc, getDoc, getDocs, collection, addDoc, deleteField } from 'firebase/firestore';
 import { tmdb } from '../features/shows/tmdb';
 import { getNextEpisodeNumber, computeAutoArchiveStatus, getTodayStr } from '../lib/utils';
 import { useSyncStore } from '../store/syncStore';
@@ -479,10 +479,11 @@ export async function performDetailsSync(forceAll = false): Promise<{ success: b
           ...(hasStatusChanged ? { status: finalStatus } : {})
         };
 
-        updatePayload['seasonsCache'] = null;
+        // #1173 : champ déprécié supprimé du document au lieu d'y rester à null.
+        updatePayload['seasonsCache'] = deleteField();
 
         await updateDoc(docRef, updatePayload);
-        if (auth.currentUser?.uid === userUid) useShowsStore.getState().updateShowOptimistic(showId, updatePayload);
+        if (auth.currentUser?.uid === userUid) useShowsStore.getState().updateShowOptimistic(showId, { ...updatePayload, seasonsCache: undefined });
         changesMade = true;
         syncedCount++;
 
@@ -622,12 +623,12 @@ export async function syncSingleItem(showId: string, silent: boolean = false): P
     }
 
     const dbShow = showSnap.exists() ? { ...showSnap.data(), id: String(showSnap.id) } : {};
-    const showToSync: any = {
+    const showToSync = {
       ...dbShow,
       ...(localShow || {}),
       seenEpisodes: localShow?.seenEpisodes?.length ? localShow.seenEpisodes : (dbShow as Partial<Show>).seenEpisodes || [],
       episodeRecords: localShow?.episodeRecords ? localShow.episodeRecords : (dbShow as Partial<Show>).episodeRecords || {}
-    };
+    } as Show & { tmdb_id?: number | string; runtime?: number; genres?: unknown[]; releaseDate?: string; voteAverage?: number; overview?: string; tagline?: string };
     if (!silent) setSyncStatus({ current: showToSync.title || 'Mise à jour', total: 1, pending: 1 });
 
     const tmdbIdNum = Number(showToSync.tmdbId || showToSync.tmdb_id);
@@ -803,10 +804,10 @@ export async function syncSingleItem(showId: string, silent: boolean = false): P
     const reconciledStatus = reconcileSeriesStatus(showToSync.status, nextEpisodeToWatch, todayStr2);
     if (reconciledStatus !== showToSync.status) updatePayload.status = reconciledStatus;
 
-    updatePayload['seasonsCache'] = null;
+    updatePayload['seasonsCache'] = deleteField();
 
     await updateDoc(showRef, updatePayload);
-    useShowsStore.getState().updateShowOptimistic(showId, updatePayload);
+    useShowsStore.getState().updateShowOptimistic(showId, { ...updatePayload, seasonsCache: undefined });
     if (!silent) setSyncStatus(null);
     return { success: true, title: showToSync.title };
   } catch (err) {
