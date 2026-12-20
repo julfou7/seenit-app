@@ -7,9 +7,21 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // SEENIT-SECURITY-006 : les secrets de téléchargement ne sont écrits que par le backend (SDK Admin),
+    // qui les scelle. Un client, même ancien, ne peut ni les créer ni les modifier directement.
+    function downloadSecretsUntouched(userId) {
+      let secretFields = ['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword'];
+      let downloadConfigPath = /databases/$(database)/documents/users/$(userId)/settings/downloadConfig;
+      return request.path != downloadConfigPath
+        || request.method == 'delete'
+        || (resource == null && !request.resource.data.keys().hasAny(secretFields))
+        || (resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(secretFields));
+    }
+
     // L'utilisateur a accès à son document et à TOUTES ses sous-collections (shows, settings, reminders, etc.)
     match /users/{userId}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if request.auth != null && request.auth.uid == userId && downloadSecretsUntouched(userId);
     }
   }
 }

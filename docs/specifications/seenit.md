@@ -2118,7 +2118,8 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   Un hachage est exclu : l'appareil appelle ces services directement et a besoin de la valeur d'origine.
   L'appareil n'écrit jamais ces champs : il enregistre le reste du document puis confie les secrets à
   `PUT /api/settings/download-config/secrets`, et lit leurs valeurs en clair par
-  `GET /api/settings/download-config/secrets`, réservé au propriétaire authentifié. Une valeur héritée en clair
+  `GET /api/settings/download-config/secrets`, réservé au propriétaire authentifié. Les règles Firestore refusent
+  toute création ou modification directe de ces quatre champs par un client, ancien APK compris. Une valeur héritée en clair
   est scellée à la première lecture. Sans clé côté serveur, l'API répond 503 et aucun chiffré n'est jamais rendu
   comme clé utilisable. La clé C411, utilisée par le seul backend, est lue scellée. Une fuite de la base ou d'une
   sauvegarde ne livre donc aucun secret ; une session valide du compte peut toujours les obtenir par l'API.

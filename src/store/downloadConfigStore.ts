@@ -254,10 +254,11 @@ export const useDownloadConfigStore = create<DownloadConfigState>()((set, get) =
       const known = revealedSecrets?.uid === user.uid ? revealedSecrets : null;
       // Retour Codex PR #1185 : seuls les champs modifiés ici partent, jamais une copie en cache.
       const secrets = api.selectDownloadSecretsToSeal(api.pickDownloadConfigSecrets(dataToSave), known);
-      if (known) revealedSecrets = { ...known, values: { ...known.values, ...secrets } };
       const docRef = doc(db, 'users', user.uid, 'settings', 'downloadConfig');
       await setDoc(docRef, api.withoutDownloadConfigSecrets(dataToSave), { merge: true });
       await api.sealDownloadConfigSecrets(user.uid, secrets);
+      // Retour Codex PR #1185 : le cache n'adopte les nouvelles valeurs qu'une fois acceptées par le backend.
+      if (known && revealedSecrets === known) revealedSecrets = { ...known, values: { ...known.values, ...secrets } };
       await provisionDownloadWebhooks(dataToSave, user.uid, true);
       if (requestEpoch !== downloadConfigEpoch || auth.currentUser?.uid !== user.uid) return true;
       set({ isSaving: false, saveError: null, isHydrated: true });
