@@ -1063,7 +1063,9 @@ pour le cache des sagas et univers.
   ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
   serveur. Une requête native déjà partie ne peut pas être fermée : l'APK demande alors au serveur d'arrêter la
   collecte de ce `syncId` (`POST /api/plex/history/cancel`, même compte SeenIt, sans jeton Plex) et ignore son
-  résultat (#1158). Best effort : avec deux instances Cloud Run, une demande reçue par l'autre instance ne coupe rien.
+  résultat (#1158). Un arrêt reçu avant le départ de la collecte est gardé deux minutes et l'arrête dès son départ ;
+  une collecte en échec, arrêtée ou abandonnée ne lance plus le complément delta (second passage sur les serveurs).
+  Best effort : avec deux instances Cloud Run, une demande reçue par l'autre instance ne coupe rien.
   La résolution d'identité des titres (film, série, saison, épisode) s'arrête aussi : plus aucun appel
   Plex portant le jeton après la révocation, et l'appel en cours est coupé sans être retenté (#1159).
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;

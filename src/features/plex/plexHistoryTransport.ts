@@ -193,6 +193,8 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
         continue;
       }
       assertCurrentUser(uid);
+      // Revue Codex #1160 : une révocation pendant la lecture du jeton SeenIt ne laisse partir aucune collecte.
+      assertNotCancelled();
 
       let response: Awaited<ReturnType<typeof CapacitorHttp.post>>;
       // #1158 : la requête native ne se ferme pas ; à la révocation, le serveur est prié d'arrêter cette collecte.

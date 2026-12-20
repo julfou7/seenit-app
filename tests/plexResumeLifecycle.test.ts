@@ -19,7 +19,7 @@ const bundle = build({
         export const App={addListener:async (_event,callback)=>{p().appStateListener=callback;return{remove:async()=>{if(p().appStateListener===callback)p().appStateListener=null}}}};
         export const Capacitor={isNativePlatform:()=>p().native};
         export const CapacitorHttp={post:async request=>{p().nativeCalls.push(request);if(p().nativeResponder)return p().nativeResponder(request);if(p().nativeError)throw p().nativeError;return p().nativeReply}};
-        export const getAuthenticatedHeaders=async headers=>({...headers,Authorization:'opaque-auth'});
+        export const getAuthenticatedHeaders=async headers=>{p().onAuthHeaders?.();return {...headers,Authorization:'opaque-auth'}};
         export const authenticatedFetch=async (url,request)=>{p().webCalls.push({url,request});return p().webResponder(url,request)};
         export const resolveSeenItApiCandidates=()=>['https://primary.invalid/api/plex/history'];
         export const appLogger={info:(...args)=>p().logs.push(['info',...args]),warn:(...args)=>p().logs.push(['warn',...args]),success:(...args)=>p().logs.push(['success',...args])};
@@ -69,6 +69,7 @@ async function harness() {
     nativeError: null as Error | null,
     nativeReply: { status: 200, headers: {}, data: '{"history":[],"watchlist":[]}' },
     nativeResponder: null as null | ((request: NativeRequest) => Promise<unknown>),
+    onAuthHeaders: null as null | (() => void),
     webResponder: async (_url: string, _request: RequestInit) => response(),
     logs: [] as unknown[][],
     appStateListener: null as null | ((state: { isActive: boolean }) => void),
@@ -180,4 +181,12 @@ test('SEENIT-PLEX-004 #1158 la révocation pendant la requête native demande au
   quiet.abort();
   await new Promise(resolve => setTimeout(resolve, 10));
   assert.equal(finished.ports.nativeCalls.length, 1, 'une collecte terminée ne déclenche pas de demande d’arrêt');
+
+  // Revue Codex #1160 : déconnexion pendant la lecture du jeton SeenIt, avant le départ de la requête native.
+  const duringAuth = await harness();
+  const early = new AbortController();
+  duringAuth.ports.onAuthHeaders = () => early.abort();
+  const outcome = await duringAuth.runCancellable('sync-1158-ghi', early.signal).then(() => 'résolu', error => String(error?.message || error));
+  assert.match(outcome, /annulée/);
+  assert.equal(duringAuth.ports.nativeCalls.length, 0, 'aucune collecte native ne part après la révocation');
 });

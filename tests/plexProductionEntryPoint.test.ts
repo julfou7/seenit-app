@@ -221,6 +221,14 @@ test('SEENIT-PLEX-004 #1158 la demande d’arrêt du compte ferme la collecte Pl
     const base = `http://127.0.0.1:${server.port}/api/plex/history`;
     const auth = { 'Content-Type': 'application/json', Authorization: 'Bearer id-token-user-a' };
     const cancel = async (syncId: string) => (await (await realFetch(`${base}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ syncId }) })).json()) as { cancelled: boolean };
+    // Revue Codex #1160 : un arrêt arrivé avant l'enregistrement de la collecte l'arrête dès son départ (état serveur vierge).
+    assert.equal((await cancel('sync-1158-early')).cancelled, false);
+    const earlyCollect = realFetch(base, { method: 'POST', headers: { ...auth, 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, syncId: 'sync-1158-early' }) }).then(response => response.text());
+    const earlyOutcome = await Promise.race([earlyCollect.then(() => 'terminée'), new Promise(resolve => setTimeout(() => resolve('toujours en cours'), 2_000))]);
+    assert.equal(earlyOutcome, 'terminée', 'la collecte annulée d’avance ne tourne pas jusqu’à son délai');
+    assert.ok(pending.every(call => call.signal?.aborted), 'la collecte annulée d’avance ne garde aucun appel Plex ouvert');
+    pending.length = 0;
+
     const collect = realFetch(base, { method: 'POST', headers: { ...auth, 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, syncId: 'sync-1158-server' }) });
     for (let i = 0; i < 200 && pending.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(pending.length > 0, 'la collecte interroge Plex');
@@ -234,6 +242,7 @@ test('SEENIT-PLEX-004 #1158 la demande d’arrêt du compte ferme la collecte Pl
     await new Promise(resolve => setTimeout(resolve, 30));
     assert.equal(pending.length, callsAfterCancel, 'aucun nouvel appel Plex après l’arrêt');
     assert.equal((await cancel('sync-1158-server')).cancelled, false, 'la collecte terminée n’est plus référencée');
+
   } finally {
     server.close();
     globalThis.fetch = realFetch;

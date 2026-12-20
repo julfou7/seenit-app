@@ -900,8 +900,9 @@ async function enrichPlexDeltaResponse(req: any, body: any): Promise<any> {
     try {
       const snapshot = await collectPlexDeltaWatchedSnapshot(req);
       return mergePlexDeltaWatchedSnapshot(body, snapshot);
-    } catch (error: any) {
-      const code = String(error?.code ?? error?.name ?? 'PLEX_DELTA_SNAPSHOT_FAILED').slice(0, 80);
+    } catch (error: unknown) {
+      const failure = error as { code?: unknown; name?: unknown } | null;
+      const code = String(failure?.code ?? failure?.name ?? 'PLEX_DELTA_SNAPSHOT_FAILED').slice(0, 80);
       emitOperationalEvent({
         code: 'PLEX_DELTA_SNAPSHOT_FAILED',
         context: { errorCode: code },
@@ -971,9 +972,13 @@ function installPlexWatchEvidenceResponseGuard(app: Application): void {
 
     const originalJson = res.json.bind(res);
     let responseScheduled = false;
+    let connectionClosed = false;
+    res.once('close', () => { connectionClosed = true; });
     (res as any).json = (body: any) => {
       if (responseScheduled) return res;
       responseScheduled = true;
+      // #1158 : une collecte en échec, arrêtée ou abandonnée par l'app n'interroge plus Plex pour enrichir sa réponse.
+      if (connectionClosed || res.statusCode >= 400) return originalJson(sanitizePlexSyncWatchEvidence(body));
       void enrichPlexDeltaResponse(req, body)
         .then(enriched => sendPlexJsonResponse(req, res, originalJson, sanitizePlexSyncWatchEvidence(enriched)))
         .catch(() => originalJson(sanitizePlexSyncWatchEvidence(body)));
