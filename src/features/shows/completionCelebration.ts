@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import type { ToastMessageObj } from '../../store/toastStore';
 
 /**
  * #436 — Célébration d'une fin réelle de saison, ou du final absolu d'une série.
@@ -38,23 +38,16 @@ export function detectCompletionCelebration(input: {
   return !nextEpisodeToWatch && seriesEnded ? { kind: 'series' } : { kind: 'season', season };
 }
 
-export interface CelebrationEntry { celebration: CompletionCelebration; title: string; id: number }
-
-interface CelebrationState {
-  current: CelebrationEntry | null;
-  celebrate: (celebration: CompletionCelebration | null, title: string) => void;
-  dismiss: () => void;
+/**
+ * #1046 (retour terrain du 15/11, Lupin) : une seule confirmation. La fin de saison ne pose plus de bandeau en haut
+ * de l'écran, elle remplace le texte du toast « marqué comme vu » : même emplacement, même carte, Annuler compris.
+ */
+export function celebrationHeadline(celebration: CompletionCelebration): string {
+  return celebration.kind === 'series' ? 'Série terminée, bravo !' : `Saison ${celebration.season} terminée !`;
 }
 
-let sequence = 0;
-export const useCelebrationStore = create<CelebrationState>(set => ({
-  current: null,
-  celebrate: (celebration, title) => { if (celebration) set({ current: { celebration, title, id: ++sequence } }); },
-  dismiss: () => set({ current: null }),
-}));
-
-export function celebrationCopy(entry: CelebrationEntry): { heading: string; body: string } {
-  return entry.celebration.kind === 'series'
-    ? { heading: 'Série terminée !', body: `Tu as vu tout « ${entry.title} ». Bravo !` }
-    : { heading: `Saison ${entry.celebration.season} terminée !`, body: `Encore une saison de « ${entry.title} » dans la poche.` };
+export function episodeSeenToast(input: { title: string; season: number; episode: number; posterPath?: string | null; celebration: CompletionCelebration | null }): string | ToastMessageObj {
+  const label = `S${String(input.season).padStart(2, '0')} | E${String(input.episode).padStart(2, '0')}`;
+  if (!input.celebration) return `« ${input.title} » ${label} marqué comme vu !`;
+  return { title: input.title, subtitle: label, action: celebrationHeadline(input.celebration), posterPath: input.posterPath ?? null, celebration: input.celebration.kind };
 }

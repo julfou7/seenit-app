@@ -22,7 +22,6 @@ import { BottomNav } from './components/BottomNav';
 import { DesktopSideNav } from './components/DesktopSideNav';
 import { usePublishedShellMode } from './features/navigation/desktopShell';
 import { ToastContainer } from './components/ToastContainer';
-import { CompletionCelebration } from './components/CompletionCelebration';
 import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { useNavigation } from './features/navigation/useNavigation';
@@ -828,7 +827,6 @@ function MainApp() {
         <FriendsLayer onOpenMedia={openFriendMedia} />
 
         <ToastContainer />
-        <CompletionCelebration />
       </div>
     </div>
   );

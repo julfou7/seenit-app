@@ -812,10 +812,13 @@ swipes de suppression/abandon sur les cartes.
   prochain épisode à voir.
 - #436 : depuis la fiche Série ou le bouton « Vu » d'une carte de l'accueil (depuis le 15/11), un
   marquage individuel qui fait passer une saison de « au moins un
-  épisode diffusé non vu » à « tous vus » affiche une courte célébration non bloquante « Saison N
-  terminée ! » (ou « Série terminée ! » s'il ne reste rien à voir et que TMDB déclare la série finie).
+  épisode diffusé non vu » à « tous vus » célèbre la fin : « Saison N terminée ! » (ou « Série
+  terminée, bravo ! » s'il ne reste rien à voir et que TMDB déclare la série finie).
   Ni le numéro du final, ni « Tout marquer vu », ni un décochage ne la déclenchent ; animation coupée
-  par `prefers-reduced-motion`.
+  par `prefers-reduced-motion`. Depuis #1046, une seule confirmation : la célébration remplace le texte
+  du toast « marqué comme vu » (même emplacement en bas, affiche, épisode et Annuler), sans bandeau en
+  haut de l'écran. Sur la carte « Continuer à regarder », l'ancien épisode sort avant que le nouveau
+  entre, sans superposition.
   Depuis le 23/11, une saison dont un épisode est encore annoncé (date future ou inconnue) n'est pas
   terminée : finir les épisodes déjà diffusés ne la célèbre pas.
 - Retour terrain du 15/11 : un même épisode n'est marqué qu'une fois à la fois (un tap répété pendant les

@@ -9,7 +9,7 @@ import { cn, computeAutoArchiveStatus, formatAirDateSafe, formatVoteCount, getBe
 import { EpisodeDetailModal } from './EpisodeDetailModal';
 import { MediaDetailColdShell } from './MediaDetailColdShell';
 import { useDetailsRevalidation } from './mediaDetail/useDetailsRevalidation';
-import { detectCompletionCelebration, useCelebrationStore } from '../features/shows/completionCelebration';
+import { detectCompletionCelebration, episodeSeenToast } from '../features/shows/completionCelebration';
 import { TimelineMediaCard } from '../components/cards/TimelineMediaCard';
 import { EpisodeRatingsChart } from '../components/EpisodeRatingsChart';
 import { useShows } from '../hooks/useShows';
@@ -88,7 +88,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
 
   const [fetchError, setFetchError] = useState<boolean>(false);
   const [collectionData, setCollectionData] = useState<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['universeData']>(cachedInitialRelations?.collection?.length ? { parts: cachedInitialRelations.collection } : null);
-  const [universeData, setUniverseData] = useState<any>(cachedInitialRelations?.universe?.length ? { parts: cachedInitialRelations.universe } : null);
+  const [universeData, setUniverseData] = useState<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['universeData']>(cachedInitialRelations?.universe?.length ? { parts: cachedInitialRelations.universe } : null);
   const [collectionLoading, setCollectionLoading] = useState<boolean>(() =>
     effectiveTmdbId
       ? tmdb.shouldLoadUniverseAndCollection({ ...(cachedInitialDetails || {}), id: Number(effectiveTmdbId), media_type: requestedMediaType })
@@ -658,15 +658,15 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     }
     await updateShow(currentShow.id, { seenEpisodes: Array.from(newSeen as Set<string>), episodeRecords: newRecords, lastWatchedAt: calculatedLastWatchedAt, updatedAt: Date.now(), nextEpisodeToWatch: optimisticNextEp, isArchived: autoArchived, status: optimisticNextEp ? 'watching' : 'completed' });
     scrollAllCarouselsToStart();
-    const sNumStr = String(season).padStart(2, '0'), eNumStr = String(episode).padStart(2, '0'), showTitleStr = currentShow.title || tmdbDetails?.name || tmdbDetails?.title || 'Série';
-    useCelebrationStore.getState().celebrate(detectCompletionCelebration({ season, wasSeen, previousSeen: prevSeenEpisodes, nextSeen: newSeen, seasonEpisodes: seasonsCache[season]?.episodes, today: getTodayStr(), nextEpisodeToWatch: optimisticNextEp, seriesEnded: Boolean(isEnded) }), showTitleStr); // #436
+    const showTitleStr = currentShow.title || tmdbDetails?.name || tmdbDetails?.title || 'Série';
+    const celebration = detectCompletionCelebration({ season, wasSeen, previousSeen: prevSeenEpisodes, nextSeen: newSeen, seasonEpisodes: seasonsCache[season]?.episodes, today: getTodayStr(), nextEpisodeToWatch: optimisticNextEp, seriesEnded: Boolean(isEnded) }); // #436, dans le toast (#1046)
     const undo = async () => {
       if (currentShow?.id) {
         await updateShow(currentShow.id, { ...seenToggleUndoPatch(previousShow), updatedAt: Date.now() }); // #804 : statut compris
         scrollAllCarouselsToStart();
       }
     };
-    showToast(`« ${showTitleStr} » S${sNumStr}E${eNumStr} marqué comme ${wasSeen ? 'non vu' : 'vu !'}`, wasSeen ? 'info' : 'success', currentShow, undo);
+    showToast(wasSeen ? `« ${showTitleStr} » S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')} marqué comme non vu` : episodeSeenToast({ title: showTitleStr, season, episode, posterPath: currentShow.posterPath, celebration }), wasSeen ? 'info' : 'success', currentShow, undo);
   };
 
   const toggleSeasonSeen = async (e: React.MouseEvent, seasonNumber: number, expectedEpCount: number) => {
