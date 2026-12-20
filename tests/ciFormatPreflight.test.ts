@@ -96,3 +96,32 @@ test('#85 EditorConfig demande une fin de ligne finale aux éditeurs compatibles
   assert.match(editorConfig, /^end_of_line = lf/m);
   assert.match(editorConfig, /^insert_final_newline = true/m);
 });
+
+test('#747 un nouveau fichier non indexé est normalisé par npm run format et vérifié par format:check', () => {
+  const { writeChangedFormatting } = require('../scripts/format-source.cjs');
+  const root = mkdtempSync(join(tmpdir(), 'seenit-format-untracked-'));
+  try {
+    mkdirSync(join(root, 'src'));
+    execFileSync('git', ['init'], { cwd: root, stdio: 'ignore' });
+    execFileSync('git', ['config', 'user.email', 'seenit-test@example.invalid'], { cwd: root });
+    execFileSync('git', ['config', 'user.name', 'SeenIt Test'], { cwd: root });
+    writeFileSync(join(root, '.gitignore'), 'dist/\n', 'utf8');
+    writeFileSync(join(root, 'src', 'existing.ts'), 'export const value = 1;\n', 'utf8');
+    execFileSync('git', ['add', '.'], { cwd: root });
+    execFileSync('git', ['commit', '-m', 'fixture'], { cwd: root, stdio: 'ignore' });
+    const baseSha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+
+    // Cas terrain #742 : nouveau module avec une ligne vide finale, jamais passé par git add.
+    writeFileSync(join(root, 'src', 'movieActors.ts'), 'export const actors = [];  \n\n', 'utf8');
+    mkdirSync(join(root, 'dist'));
+    writeFileSync(join(root, 'dist', 'bundle.js'), 'generated();  \n\n', 'utf8');
+    assert.match(checkChangedFormatting(baseSha, root).join('\n'), /src\/movieActors\.ts: espaces ou lignes vides de fin/);
+
+    assert.deepEqual(writeChangedFormatting(baseSha, root), ['src/movieActors.ts']);
+    assert.equal(readFileSync(join(root, 'src', 'movieActors.ts'), 'utf8'), 'export const actors = [];\n');
+    assert.equal(readFileSync(join(root, 'dist', 'bundle.js'), 'utf8'), 'generated();  \n\n', 'un artefact ignoré n’est jamais réécrit');
+    assert.deepEqual(checkChangedFormatting(baseSha, root), []);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -119,8 +119,11 @@ async function createRequestLifecycle(isNative: boolean, abortOnBackground = tru
   };
 }
 
-export async function fetchPlexHistoryData(uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string): Promise<PlexHistoryPayload> {
+/** Revue Codex #1157 : `cancel` (révocation du jeton Plex) ferme la requête web en cours, ce qui arrête la collecte serveur. */
+export async function fetchPlexHistoryData(uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string, cancel?: AbortSignal): Promise<PlexHistoryPayload> {
   assertCurrentUser(uid);
+  const assertNotCancelled = () => { if (cancel?.aborted) throw new Error('Synchronisation Plex annulée'); };
+  assertNotCancelled();
   const retryAt = getPlexSyncRetryAt(uid);
   if (retryAt) throw new PlexSyncHttpError(429, retryAt);
   const isNative = Capacitor.isNativePlatform();
@@ -134,8 +137,11 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
     for (;;) {
       assertCurrentUser(uid);
       await lifecycle?.waitForForeground();
+      assertNotCancelled();
       const requestEpoch = lifecycle?.epoch() ?? 0;
       const controller = new AbortController();
+      const abortOnCancel = () => controller.abort();
+      cancel?.addEventListener('abort', abortOnCancel, { once: true });
       let timedOut = false;
       let lifecycleInterrupted = false;
       lifecycle?.setActiveController(controller);
@@ -146,12 +152,14 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
         return readPayload(await response.text());
       } catch (error) {
         lifecycleInterrupted = Boolean(lifecycle && lifecycle.epoch() !== requestEpoch);
+        assertNotCancelled();
         if (!lifecycleInterrupted) {
           if (timedOut && isAbortLikeError(error)) throw new Error(`Délai de synchronisation Plex dépassé (timeout ${Math.round(timeoutMs / 1000)} s)`);
           throw normalizeUnexpectedAbort(error);
         }
       } finally {
         clearTimeout(timer);
+        cancel?.removeEventListener('abort', abortOnCancel);
         lifecycle?.setActiveController(null);
       }
 
@@ -165,6 +173,8 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
   const nativeRequest = async (url: string): Promise<PlexHistoryPayload> => {
     for (;;) {
       await lifecycle?.waitForForeground();
+      // CapacitorHttp ne sait pas annuler une requête partie : seule une nouvelle tentative est évitée.
+      assertNotCancelled();
       const requestEpoch = lifecycle?.epoch() ?? 0;
       const authenticatedHeaders = await getAuthenticatedHeaders(headers);
       if (lifecycle && lifecycle.epoch() !== requestEpoch) {

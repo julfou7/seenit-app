@@ -235,3 +235,12 @@ test('Moi · Mes chiffres et Mon année gardent un seul or, les données réelle
   for (const title of ['jour par jour', 'Ton année en séries', 'Films ou séries, mois par mois', 'Ton top de l’année', 'Et maintenant']) assert.ok(storySource.includes(title), title);
   assert.match(storySource, /buildProfileProjection\(shows, viewings\.filter\(viewing => !viewing\.catchUp\), now\)/);
 });
+
+test('#821 Moi · Films à voir suit l’ordre de l’accueil : dernier ajouté en premier, départage stable', async () => {
+  const { orderWatchMovies } = await import('../src/features/watchlist/watchNext18c.ts');
+  const movie = (id: string, tmdbId: number, createdAt?: number) => ({ id, tmdbId, createdAt, mediaType: 'movie', title: id }) as unknown as Show;
+  const ordered = orderWatchMovies([movie('ancien', 1, 100), movie('sans-date', 2), movie('recent', 3, 300), movie('egal-b', 5, 200), movie('egal-a', 4, 200)]);
+  assert.deepEqual(ordered.map(show => show.id), ['recent', 'egal-a', 'egal-b', 'ancien', 'sans-date']);
+  assert.match(librarySource, /const toWatchMovie = orderWatchMovies\(shows\.filter\(/, 'Ma liste réutilise le résolveur d’ordre de l’accueil');
+  assert.match(readFileSync('src/screens/WatchNextSection.tsx', 'utf8'), /orderWatchMovies\(/, 'l’accueil garde le même résolveur');
+});

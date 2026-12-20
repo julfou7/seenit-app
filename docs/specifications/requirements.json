@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.374",
+  "applicationVersion": "1.4.375",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -1356,6 +1356,10 @@
         },
         {
           "file": "tests/plexResumeRateLimit.test.ts",
+          "contains": "SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte"
+        },
+        {
+          "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 conserve l’UID d’origine"
         },
         {
@@ -1388,6 +1392,10 @@
         {
           "file": "tests/plexHistoryDating.test.ts",
           "contains": "SEENIT-PLEX-005 retour v1.4.305 : une entrée du fil Activité reprend l’identité de bibliothèque et ne bloque jamais la synchro"
+        },
+        {
+          "file": "tests/plexProductionEntryPoint.test.ts",
+          "contains": "SEENIT-PLEX-005 #977 une synchro complète par la vraie route de collecte"
         },
         {
           "file": "tests/plexHistoryDating.test.ts",

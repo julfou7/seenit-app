@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 
 const now = Date.UTC(2026, 9, 23, 16);
 const storage = () => {
@@ -36,10 +37,11 @@ async function harness(memory = storage(), realWebAuth = false) {
     webReply: new Response('{"history":[],"watchlist":[]}', { status: 200 }),
   };
   ports.user.getIdToken = async () => { ports.headerLookups++; if (ports.switchDuringWebToken && (!ports.native || ports.headerLookups > 2)) ports.user = {uid:'user-b'}; return 'opaque-id'; };
-  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean) => Promise<{ history: unknown[] }> } };
+  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string, cancel?: AbortSignal) => Promise<{ history: unknown[] }> } };
   const context = vm.createContext({ module, __ports: ports, Date: Clock, localStorage: memory, setTimeout, clearTimeout, AbortController, Headers, fetch: async (url: string, request: unknown) => { ports.webCalls.push({url,request});return ports.webReply; } });
   vm.runInContext((await (realWebAuth ? webBundle : bundle)).outputFiles[0].text, context);
-  return { ports, clock, memory, run: () => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true) };
+  return { ports, clock, memory, run: () => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true),
+    collect: (token: string, cancel: AbortSignal) => module.exports.fetchPlexHistoryData(ports.user.uid, token, 'client', false, undefined, undefined, cancel) };
 }
 
 test('SEENIT-PLEX-002 le transport réel conserve le refus HTTP natif et son délai sans parsing ni rafale', async () => {
@@ -95,11 +97,11 @@ async function engineHarness() {
         const p=()=>globalThis.__ports;
       export const App={addListener:async()=>({remove:async()=>{}})};
         export const auth={get currentUser(){return p().user}}; export const db={};
-        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
+        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
         export const getAuthenticatedHeaders=async()=>({});export const authenticatedFetch=()=>{throw new Error('fallback interdit')};
         export const resolveSeenItApiCandidates=()=>['https://example.invalid/api/plex/history'];export const resolveSeenItApiUrl=value=>value;
         export const appLogger={info:()=>{},warn:()=>{},error:()=>{},success:()=>{}};export const tmdb={};export const CURRENT_APP_VERSION='1.4.219';
-        export const collection=(...args)=>args;export const doc=(...args)=>args;export const onSnapshot=()=>()=>{};
+        export const collection=(...args)=>args;export const doc=(...args)=>args;export const onSnapshot=(ref,next)=>{p().snapshots.push({ref,next});return ()=>{p().unsubscribed++}};export const PLEX_CREDENTIALS_CLEARED_EVENT='cleared';
         export const getDocFromServer=async()=>{p().reads++;return {exists:()=>true,data:()=>({authToken:p().cloudAuthToken,lastSyncTimestamp:42})}};
         export const runTransaction=async()=>{p().writes++};export const setDoc=async()=>{p().writes++;if(p().migrationGate)await p().migrationGate};export const updateDoc=setDoc;export const getDocs=async()=>({docs:[]});export const writeBatch=()=>{};export const deleteField=()=>{};
         export const fetchAuthoritativeShowsForUser=async()=>{throw new Error('lecture progression interdite après refus')};export const useShowsStore={getState:()=>({})};
@@ -118,10 +120,11 @@ async function engineHarness() {
   });
   const cache = { 'movie:42': { available: true } };
   const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
+    snapshots: [] as Array<{ ref: unknown[]; next: (snapshot: unknown) => void }>, unsubscribed: 0, cloudSnapshotDuringRequest: null as unknown,
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
   const memory = storage();
-  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, localStorage: memory,
+  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, localStorage: memory, AbortController,
     setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {},
   }));
   return { ports, cache, module, memory };
@@ -149,6 +152,56 @@ test('SEENIT-PLEX-004 sans jeton cloud la synchro réelle s’arrête sans recop
 });
 
 
+test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la synchro réelle déjà lancée', async () => {
+  const h = await engineHarness();
+  h.ports.cloudSnapshotDuringRequest = { exists: () => false, data: () => ({}), metadata: { fromCache: false } };
+  const result = await h.module.exports.performPlexSync({ ignoreCooldown: true }) as { success: boolean; error?: string };
+  assert.equal(result.success, false);
+  assert.match(result.error || '', /Plex déconnecté pendant la synchronisation/);
+  assert.equal(h.ports.requests, 1, 'la collecte avait bien démarré avec le jeton');
+  assert.equal(h.ports.cleared, 1, 'le jeton local restant est effacé');
+  assert.equal(h.ports.availabilityCleared, 1, 'plus de disponibilité Plex affichée');
+  assert.equal(h.ports.writes, 0, 'rien n’est écrit après la déconnexion');
+  assert.equal(h.ports.cursorWrites, 0);
+  assert.ok(h.ports.unsubscribed >= 1, 'l’écoute de settings/plex est arrêtée');
+  assert.deepEqual(h.ports.toasts.map(toast => toast.tone), ['info']);
+  // Un instantané du seul cache local (vide) ne vaut pas déconnexion : la synchro continue.
+  const cached = await engineHarness();
+  cached.ports.cloudSnapshotDuringRequest = { exists: () => false, data: () => ({}), metadata: { fromCache: true } };
+  const continued = await cached.module.exports.performPlexSync({ ignoreCooldown: true }) as { success: boolean; error?: string };
+  assert.doesNotMatch(continued.error || '', /Plex déconnecté/);
+  assert.equal(cached.ports.cleared, 0);
+  // Revue Codex PR #1157 : une déconnexion pendant la résolution n'écrit plus rien ensuite (cache, lots, curseur).
+  const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
+  assert.equal((engine.match(/transaction\.get\(ref\)\)\)?;?\n\s+(?:\);\n\s+)?tokenWatch\.assertActive\(\); await assertPlexTokenInTransaction\(transaction, user\.uid, plexToken\);/g) || []).length, 2, 'chaque lot relit settings/plex dans sa transaction, après ses lectures et avant ses écritures');
+  assert.match(engine, /tokenWatch\.whenRevoked\]\)\.finally\(stopLiveProgress\)/, 'l’écoute de progression s’arrête aussi quand la déconnexion gagne la course');
+  assert.match(engine, /async \(\{ cacheKey, item \}\) => \{ tokenWatch\.assertActive\(\); await resolveAndCachePlexItem/, 'aucune recherche d’identité TMDB/Plex après la déconnexion');
+  assert.equal((engine.match(/tokenWatch\.assertActive\(\); set(?:PlexLastSyncTimestamp|PlexResolutionCache)\(/g) || []).length, 2, 'curseur rapide et cache de résolution');
+  assert.match(engine, /tokenWatch\.assertActive\(\);\n\s+if \(canCommitCursor\)/);
+  assert.equal((engine.match(/expectedAuthToken: plexToken/g) || []).length, 3, 'chaque écriture de settings/plex exige le jeton de la synchro');
+  // La transaction de settings/plex relit le document : sans le jeton de départ, elle n'écrit rien et arrête la synchro.
+  const cloud = await build({ entryPoints: ['src/features/plex/plexCloudState.ts'], bundle: true, write: false, platform: 'node', format: 'cjs',
+    plugins: [{ name: 'cloud-ports', setup(builder) {
+      builder.onResolve({ filter: /^firebase\/firestore$|\/firebase$|\/plexStorage$/ }, () => ({ path: 'ports', namespace: 'ports' }));
+      builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: `
+        const p=()=>globalThis.__cloud; export const db={}; export const doc=(...args)=>args; export const onSnapshot=()=>()=>{};
+        export const getDocFromServer=async()=>({exists:()=>false}); export const mergePlexResolutionCaches=(a,b)=>({...a,...b});
+        export const PLEX_CREDENTIALS_CLEARED_EVENT='cleared';
+        export const runTransaction=async(_db,run)=>run({get:async()=>({exists:()=>p().doc!==null,data:()=>p().doc}),set:(_ref,value)=>p().sets.push(value)});
+      ` }));
+    } }] });
+  const cloudModule = { exports: {} as { persistPlexCloudState: (uid: string, values: Record<string, unknown>) => Promise<void> } };
+  const cloudPorts = { doc: null as Record<string, unknown> | null, sets: [] as unknown[] };
+  vm.runInContext(cloud.outputFiles[0].text, vm.createContext({ module: cloudModule, __cloud: cloudPorts }));
+  await assert.rejects(cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' }), { name: 'PlexTokenRevokedError' });
+  cloudPorts.doc = { authToken: 'autre' };
+  await assert.rejects(cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' }), { name: 'PlexTokenRevokedError' });
+  assert.equal(cloudPorts.sets.length, 0, 'settings/plex n’est ni recréé ni modifié après la déconnexion');
+  cloudPorts.doc = { authToken: 'opaque' };
+  await cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' });
+  assert.deepEqual(JSON.parse(JSON.stringify(cloudPorts.sets)), [{ lastSyncTimestamp: 9 }], 'jeton inchangé : écrit, sans recopier le jeton');
+});
+
 test('SEENIT-PLEX-004 conserve l’UID d’origine après une réponse en vol et arrête les en-têtes d’un autre compte', async () => {
   const inFlight = await harness(); inFlight.ports.switchDuringReply = true;
   inFlight.ports.reply = {status:429,headers:{'Retry-After':'120'},data:'Rate exceeded.'};
@@ -172,4 +225,29 @@ test('SEENIT-PLEX-004 le vrai authenticatedFetch annule aussi après les en-têt
     assert.equal(h.ports.nativeCalls.length, native ? 2 : 0, 'le secours WebView utilise aussi la façade authentifiée réelle');
     assert.equal(h.memory.getItem('seenit_user:user-b:plex_sync_retry_at'), null);
   }
+});
+
+test('SEENIT-PLEX-004 revue Codex #1157 : la révocation du jeton ferme la requête de collecte en cours (la collecte serveur s’arrête)', async () => {
+  const h = await harness(); h.ports.native = false;
+  let rejectReply: (error: unknown) => void = () => undefined;
+  h.ports.webReply = new Promise<Response>((_resolve, reject) => { rejectReply = reject; }) as unknown as Response;
+  const cancel = new AbortController();
+  const pending = h.collect('opaque-plex', cancel.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  const request = (h.ports.webCalls[0] as { request: { signal: AbortSignal } }).request;
+  request.signal.addEventListener('abort', () => rejectReply(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })));
+  assert.equal(request.signal.aborted, false);
+  cancel.abort();
+  await assert.rejects(pending, /Synchronisation Plex annulée/);
+  assert.equal(request.signal.aborted, true, 'la requête HTTP vers /api/plex/history est fermée');
+  assert.equal(h.ports.webCalls.length, 1, 'aucune nouvelle tentative après annulation');
+
+  const native = await harness();
+  const cancelled = new AbortController(); cancelled.abort();
+  await assert.rejects(native.collect('opaque-plex', cancelled.signal), /Synchronisation Plex annulée/);
+  assert.equal(native.ports.nativeCalls.length, 0, 'aucune requête native après révocation');
+
+  const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
+  assert.match(engine, /tokenWatch\.whenRevoked\.catch\(\(\) => collectCancel\.abort\(\)\)/);
+  assert.match(engine, /fetchPlexHistoryData\([^)]*syncId, collectCancel\.signal\)/);
 });

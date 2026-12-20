@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Show } from '../src/types.ts';
+import { isWatchNextEmpty } from '../src/features/watchlist/homeSections.ts';
 import { classifyComingBack, comingBackDays, selectComingBack, COMING_BACK_HORIZON_DAYS, COMING_BACK_RETURN_HORIZON_DAYS } from '../src/features/watchlist/comingBack.ts';
 
 // Retour terrain du 27/11 (maquette validée) : « un aperçu de À venir sous Continuer à regarder […] une série qui
@@ -102,6 +103,15 @@ test('SEENIT-UX-024 l’accueil place « Ça revient » entre Continuer à regar
   assert.match(card, /<HomeLayoutSwitch label="Bientôt disponible" list=\{list\} onChange=\{setList\} \/>/, 'même bascule carrousel / liste que les autres sections');
   assert.match(card, /label="Tout À venir"/);
   assert.match(card, /if \(!items\.length\) return null;/, 'section masquée quand elle est vide');
+  // #1140 : « Pas vu depuis un moment » masquée, plus aucune série visible ni film, mais une série en pause revient
+  // bientôt : la carte « Bientôt disponible » est affichée, donc pas de « Rien à regarder pour le moment » à côté.
+  const paused = series({ id: 'paused', seenEpisodes: episodes(1, 10), seasonProgress: proof(1, 10) as Show['seasonProgress'], nextEpisodeToAir: next(2, 1, 3) });
+  const comingBack = selectComingBack([paused], today).length;
+  assert.equal(comingBack, 1);
+  assert.equal(isWatchNextEmpty({ visibleSeries: 0, movies: 0, comingBack }), false, 'Bientôt disponible non vide : pas d’état vide');
+  assert.equal(isWatchNextEmpty({ visibleSeries: 0, movies: 0, comingBack: 0 }), true);
+  assert.equal(isWatchNextEmpty({ visibleSeries: 1, movies: 0, comingBack: 0 }), false);
+  assert.match(section, /comingBack: comingBackCount \}\) && <div className="home-empty">/, 'l’accueil passe le compte de Bientôt disponible à l’état vide');
 });
 
 // Retour terrain du 27/11 sur les vraies données : deux cartes seulement, alors que Daryl Dixon (à jour, 3 saisons) et

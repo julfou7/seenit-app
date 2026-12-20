@@ -117,6 +117,8 @@ servent que des releases officielles, avec un débit borné.
   une carte ouvre l'épisode, « Tout À venir » ouvre l'onglet À venir, et le jour de la sortie la série passe dans Nouveautés ou Continuer (`SEENIT-UX-024`).
   Un retour où tu es à jour s'y annonce jusqu'à 120 jours, et sous 45 jours un retour ou une finale d'une saison
   commencée y figure avec « N à rattraper » après la date ; huit cartes au plus (`SEENIT-UX-025`).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder pour
+  le moment » à côté, même si « Pas vu depuis un moment » est masquée et qu'il n'y a ni film ni autre série (#1140).
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
@@ -395,7 +397,8 @@ Réglages et porte un point or lorsqu'une mise à jour de l'application est disp
   « Où tu décroches », « Presque finies », « En pause » (une série en cours sans épisode vu depuis 60 jours,
   même règle que « Pas vu depuis un moment » de l'accueil) et « Abandonnées » ; chaque ligne ouvre la fiche.
 - **Ma liste** : filtre Tout · Séries · Films avec compteurs, étagères En cours, Films à voir et Favoris
-  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose), puis une ligne par
+  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose ; Films à voir dans le même ordre
+  que sur l'accueil, du dernier ajouté au plus ancien), puis une ligne par
   section restante (À commencer, À venir, Au cinéma, À jour, Films vus) ; « Tout voir » ou une ligne ouvre
   la grille complète de la section, paginée par douze.
 - **Mes chiffres** (`SEENIT-PROFILE-003`) : cadran des douze mois (valeur sous chaque mois, détail du mois
@@ -974,6 +977,8 @@ filmographie visible plus tôt ; les affiches de la filmographie utilisent deux 
   foi. Un appareil qui garde encore un jeton local l'efface à sa prochaine synchro (avec le cache de
   disponibilité Plex), ne lance aucune requête Plex et les Réglages repassent à « non connecté ».
   Aucun jeton local n'est recopié vers le cloud.
+  Une synchro déjà en cours s'arrête dès la déconnexion (ici ou sur un autre appareil), avec le toast
+  « Plex a été déconnecté : synchronisation arrêtée. », sans rien enregistrer de plus.
 
 ### 9.2 Synchronisation
 

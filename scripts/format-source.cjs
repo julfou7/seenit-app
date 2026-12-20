@@ -30,13 +30,19 @@ function normalizeText(content) {
   return normalized + '\n';
 }
 
+// #747 : un nouveau module pas encore indexé est formaté et vérifié comme un fichier suivi (les ignorés restent exclus).
+function untrackedFiles(root = ROOT) {
+  return execFileSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8' })
+    .split(/\r?\n/)
+    .filter(Boolean);
+}
+
 function changedFormatFiles(baseSha, root = ROOT, extensions = FORMATTED_EXTENSIONS) {
   const output = execFileSync('git', ['diff', '--name-only', baseSha, '--'], {
     cwd: root,
     encoding: 'utf8'
   });
-  return output
-    .split(/\r?\n/)
+  return [...new Set([...output.split(/\r?\n/), ...untrackedFiles(root)])]
     .filter(Boolean)
     .filter(file => extensions.has(path.extname(file)))
     .filter(file => fs.existsSync(path.join(root, file)));
@@ -50,9 +56,12 @@ function checkChangedFormatting(baseSha, root = ROOT) {
   const problems = [];
   if (result.status !== 0) problems.push(String(result.stdout || result.stderr || '').trim());
 
+  const untracked = new Set(untrackedFiles(root));
   for (const file of changedFormatFiles(baseSha, root, EOF_CHECKED_EXTENSIONS)) {
     const content = fs.readFileSync(path.join(root, file), 'utf8');
     if (!content.endsWith('\n')) problems.push(`${file}: fin de ligne finale manquante`);
+    // `git diff --check` ignore les fichiers non indexés : leurs espaces et lignes vides de fin sont vérifiés ici.
+    else if (untracked.has(file) && FORMATTED_EXTENSIONS.has(path.extname(file)) && content !== normalizeText(content)) problems.push(`${file}: espaces ou lignes vides de fin (npm run format)`);
   }
   return problems.filter(Boolean);
 }
@@ -92,6 +101,7 @@ module.exports = {
   checkChangedFormatting,
   normalizeText,
   resolveBaseSha,
+  untrackedFiles,
   writeChangedFormatting
 };
 

@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.374**
+Version applicative : **1.4.375**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -330,6 +330,8 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   (`SEENIT-NOTIFICATION-009`) ; la carte ouvre cet épisode, et la tuile de fin « Tout À venir » ouvre l'onglet
   À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
   ci-dessus (Nouveautés ou Continuer à regarder).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder
+  pour le moment » à côté (revue Codex #1140).
 - **SEENIT-UX-025** — **Bientôt disponible, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est
@@ -1056,6 +1058,10 @@ pour le cache des sagas et univers.
   par UID. Le jeton passe uniquement dans `X-Plex-Token`.
   Le document cloud `settings/plex` fait foi : sans jeton cloud (déconnexion depuis un autre
   appareil), la synchro efface le jeton local et s'arrête ; un jeton local n'est jamais recopié vers le cloud.
+  Une synchro déjà lancée écoute `settings/plex` : si le jeton cloud disparaît ou change, ou si le jeton
+  local est effacé, elle s'arrête au prochain point de contrôle (collecte comprise) sans rien écrire de plus
+  ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
+  serveur ; une requête native déjà partie ne peut pas être annulée, son résultat est ignoré.
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;
   elle se met à jour à la déconnexion, y compris depuis un autre onglet.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.
@@ -1114,7 +1120,8 @@ pour le cache des sagas et univers.
   seul fil Activité reprend l'identité exacte (GUID, identifiants externes, saison/épisode, TMDB de la série) de l'élément
   de bibliothèque de même GUID, sans appel provider ni date ou état de lecture de bibliothèque ; sans identité, elle est
   écartée. Une datation seule non résolue, ou dont le TMDB ne correspond à aucun Vu SeenIt, est ignorée : elle n'est
-  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre.
+  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre Aucune résolution TMDB n'est lancée pour une datation seule dont le TMDB
+  ne correspond à aucun Vu SeenIt, préchauffage compris (#977).
   Retour v1.4.306 (27 non résolus de l'historique PC-JULIAN, dont Harry Potter 7.2 le 03/12/2024 21:32:05) : une ligne
   d'historique serveur d'un média supprimé ne garde que type, titre et date. Elle reprend le GUID de l'événement du fil
   Activité du compte de **même type** et de **même horodatage à 1 s près**, seulement si un seul GUID correspond : c'est la
