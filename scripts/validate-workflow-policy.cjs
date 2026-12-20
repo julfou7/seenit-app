@@ -90,6 +90,14 @@ function validateDestructiveStoragePreflight(content) {
   return [];
 }
 
+// Revue Codex #1160 : clé `issue_comment:`, raccourci `on: issue_comment`, liste `on: [push, issue_comment]` ou `- issue_comment`.
+function subscribesToIssueComment(content) {
+  return /^\s*issue_comment\s*:/m.test(content)
+    || /^["']?on["']?\s*:\s*["']?issue_comment["']?\s*(?:#.*)?$/m.test(content)
+    || /^["']?on["']?\s*:\s*\[[^\]]*\bissue_comment\b/m.test(content)
+    || /^\s*-\s*["']?issue_comment["']?\s*(?:#.*)?$/m.test(content);
+}
+
 function validateWorkflowPolicy(workflowDir = DEFAULT_WORKFLOW_DIR) {
   const files = listWorkflowFiles(workflowDir);
   const errors = [];
@@ -114,7 +122,7 @@ function validateWorkflowPolicy(workflowDir = DEFAULT_WORKFLOW_DIR) {
       }
     }
     // #832 : un seul run par commentaire du dépôt ; les contrôleurs sont appelés par `comment-control.yml`.
-    if (file !== COMMENT_DISPATCHER && /^\s*issue_comment\s*:/m.test(content)) {
+    if (file !== COMMENT_DISPATCHER && subscribesToIssueComment(content)) {
       errors.push(`${file} : seul ${COMMENT_DISPATCHER} peut s’abonner à issue_comment (appeler ce contrôleur via workflow_call).`);
     }
     if (file === 'agent-remote-validate.yml') {
@@ -178,6 +186,7 @@ function main() {
 }
 
 module.exports = {
+  subscribesToIssueComment,
   ACTIONLINT_VERSION,
   ACTIONS_WRITE_WORKFLOWS,
   ALLOWED_WORKFLOWS,

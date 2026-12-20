@@ -169,6 +169,16 @@ test('#832 un commentaire du dépôt crée au plus un run : seul comment-control
     fs.rmSync(directory, { recursive: true, force: true });
   }
 
+  // Revue Codex #1160 : les formes courtes d’abonnement sont aussi refusées.
+  for (const shorthand of ['on: issue_comment\n', 'on: [push, issue_comment]\n', 'on:\n  - push\n  - issue_comment\n']) {
+    const shortDir = createFixture({ 'release-control.yml': `name: Test\n${shorthand}permissions:\n  contents: read\njobs: {}\n` });
+    try {
+      assert.throws(() => validateWorkflowPolicy(shortDir), /seul comment-control\.yml peut s’abonner à issue_comment/, shorthand);
+    } finally {
+      fs.rmSync(shortDir, { recursive: true, force: true });
+    }
+  }
+
   const read = (file: string) => fs.readFileSync(path.join('.github/workflows', file), 'utf8');
   const subscribers = fs.readdirSync('.github/workflows').filter(file => /^\s*issue_comment\s*:/m.test(read(file)));
   assert.deepEqual(subscribers, ['comment-control.yml']);

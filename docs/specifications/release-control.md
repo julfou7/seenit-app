@@ -213,7 +213,7 @@ Lorsqu’un correctif APK a été demandé pour être testé sur le téléphone,
 
 ## Bruit `issue_comment`
 
-GitHub ne permet pas de filtrer `issue_comment` par numéro d’issue ou contenu dans `on:`. Depuis #832, `.github/workflows/comment-control.yml` est le seul workflow abonné : un commentaire du dépôt crée au plus un run, dont les jobs ignorés n’appellent rien. Pour une commande reconnue, il appelle par `workflow_call` le seul contrôleur visé (`release-control.yml`, `runtime-control.yml`, `firestore-default-migration.yml` ou `cleanup-tv-track-offline.yml`), qui rejoue ses propres gardes (issue, auteur, commande exacte). `npm run validate:workflows` refuse tout autre abonné `issue_comment`.
+GitHub ne permet pas de filtrer `issue_comment` par numéro d’issue ou contenu dans `on:`. Depuis #832, `.github/workflows/comment-control.yml` est le seul workflow abonné : un commentaire du dépôt crée au plus un run, dont les jobs ignorés n’appellent rien. Pour une commande reconnue, il appelle par `workflow_call` le seul contrôleur visé (`release-control.yml`, `runtime-control.yml`, `firestore-default-migration.yml` ou `cleanup-tv-track-offline.yml`), qui rejoue ses propres gardes (issue, auteur, commande exacte). `npm run validate:workflows` refuse tout autre abonné `issue_comment`, y compris sous les formes courtes `on: issue_comment`, `on: [push, issue_comment]` ou `- issue_comment`.
 
 ## Tests obligatoires
 
