@@ -9,7 +9,7 @@ import {
   parseDownloadConfigDocument,
   type DownloadClientConfig
 } from '../features/downloads/downloadConfigBoundary';
-import { splitStoredDownloadSecrets, type RevealedDownloadSecrets } from '../features/downloads/downloadConfigSecrets';
+import { revealedSecretsForStore, splitStoredDownloadSecrets, type RevealedDownloadSecrets } from '../features/downloads/downloadConfigSecrets';
 
 export type { DownloadClientConfig } from '../features/downloads/downloadConfigBoundary';
 
@@ -125,7 +125,7 @@ function applyCloudDownloadConfig(uid: string, epoch: number, parsed: Partial<Do
     return;
   }
   if (revealedSecrets?.uid === uid && revealedSecrets.fingerprint === storedFingerprint) {
-    const config = { ...visible, ...revealedSecrets.values };
+    const config = { ...visible, ...revealedSecretsForStore(revealedSecrets) };
     useDownloadConfigStore.setState({ ...config, isHydrated: true, saveError: null });
     void provisionDownloadWebhooks({ ...DEFAULT_CONFIG, ...config }, uid);
     return;
@@ -142,12 +142,14 @@ function applyCloudDownloadConfig(uid: string, epoch: number, parsed: Partial<Do
       // Une réponse arrivée après un changement plus récent des secrets stockés est ignorée.
       if (latestStoredFingerprint?.uid !== uid || latestStoredFingerprint.fingerprint !== storedFingerprint) return;
       revealedSecrets = { uid, fingerprint: storedFingerprint, values, unreadable };
+      // Retour Codex PR #1185 : un champ devenu illisible est vidé, jamais conservé puis renvoyé.
+      const secrets = revealedSecretsForStore(revealedSecrets);
       useDownloadConfigStore.setState({
-        ...values,
+        ...secrets,
         isHydrated: true,
         saveError: unreadable.length > 0 ? 'Certaines clés enregistrées sont illisibles : saisissez-les à nouveau.' : null
       });
-      void provisionDownloadWebhooks({ ...DEFAULT_CONFIG, ...useDownloadConfigStore.getState(), ...values }, uid);
+      void provisionDownloadWebhooks({ ...DEFAULT_CONFIG, ...useDownloadConfigStore.getState(), ...secrets }, uid);
     })
     .catch((error: unknown) => {
       if (epoch !== downloadConfigEpoch || auth.currentUser?.uid !== uid) return;

@@ -50,6 +50,18 @@ export interface RevealedDownloadSecrets {
 }
 
 /**
+ * Valeurs à placer dans le store après une lecture : chaque champ est fixé, un champ illisible est vidé pour
+ * qu'une ancienne valeur en mémoire ne soit jamais prise pour une saisie et renvoyée au backend.
+ */
+export function revealedSecretsForStore(revealed: RevealedDownloadSecrets): Record<DownloadConfigSecretField, string> {
+  const values = {} as Record<DownloadConfigSecretField, string>;
+  for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
+    values[field] = revealed.unreadable.includes(field) ? '' : revealed.values[field] || '';
+  }
+  return values;
+}
+
+/**
  * Secrets à confier au backend lors d'un enregistrement. Seule une lecture à jour (`fresh`) autorise à
  * renvoyer toutes les valeurs connues ; sinon seuls les champs que l'utilisateur vient de modifier partent,
  * pour ne jamais réécrire une valeur périmée ou effacer une valeur stockée inconnue.

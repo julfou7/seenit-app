@@ -12,6 +12,7 @@ import {
 import { isSealedSettingsSecret } from '../src/features/security/settingsSecretFormat.ts';
 import {
   pickDownloadConfigSecrets,
+  revealedSecretsForStore,
   selectDownloadSecretsToSeal,
   splitStoredDownloadSecrets,
   withoutDownloadConfigSecrets
@@ -73,6 +74,13 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   const stale = { values: { c411ApiKey: 'old-c411', sonarrApiKey: 'old-sonarr', radarrApiKey: '', qbittorrentPassword: '' }, unreadable: [] };
   assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values }, stale, false), {});
   assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values, sonarrApiKey: 'new-sonarr' }, stale, false), { sonarrApiKey: 'new-sonarr' });
+  // Champ devenu illisible : vidé dans le store, donc pas pris pour une saisie au prochain enregistrement.
+  const corrupted = { values: { c411ApiKey: 'c' }, unreadable: ['sonarrApiKey' as const] };
+  const reloaded = revealedSecretsForStore(corrupted);
+  assert.deepEqual(reloaded, { c411ApiKey: 'c', sonarrApiKey: '', radarrApiKey: '', qbittorrentPassword: '' });
+  assert.equal('sonarrApiKey' in selectDownloadSecretsToSeal({ ...reloaded }, corrupted, true), false);
+  assert.match(storeSource, /const secrets = revealedSecretsForStore\(revealedSecrets\);/);
+  assert.match(storeSource, /\.\.\.revealedSecretsForStore\(revealedSecrets\) \}/);
   assert.match(storeSource, /latestStoredFingerprint\.fingerprint === known\.fingerprint/);
   assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known, fresh\)/);
   assert.match(storeSource, /if \(latestStoredFingerprint\?\.uid !== uid \|\| latestStoredFingerprint\.fingerprint !== storedFingerprint\) return;/);
