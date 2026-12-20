@@ -82,6 +82,7 @@ test('SEENIT-RUNTIME-001 prépare une candidate image en conservant la configura
   assert.doesNotMatch(prepared, /OMDB_API_KEY|legacy-omdb-secret-reference/);
   assert.match(prepared, /name: TMDB_API_KEY[\s\S]*name: TMDB_API_KEY/);
   assert.match(prepared, /name: TVDB_API_KEY[\s\S]*name: TVDB_API_KEY/);
+  assert.match(prepared, /- name: SETTINGS_ENCRYPTION_KEY\n {10}valueFrom:\n {12}secretKeyRef:\n {14}key: latest\n {14}name: SETTINGS_ENCRYPTION_KEY/);
   assert.match(prepared, /percent: 100\n    revisionName: seenit-app-00014-wjw/);
   assert.match(prepared, /percent: 0\n    revisionName: seenit-app-gh-12345\n    tag: candidate-12345/);
 });

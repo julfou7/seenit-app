@@ -2110,6 +2110,18 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   propriétaire authentifié. Un ancien `secret` trouvé dans `settings` est recopié dans l'endpoint puis effacé à la
   première lecture de la configuration ; une rotation crée un nouvel endpoint et efface le champ. L'URL et le
   secret affichés à l'utilisateur ne changent pas.
+- **SEENIT-SECURITY-006** — Les clés Sonarr, Radarr et C411 et le mot de passe qBittorrent restent liés au
+  compte dans `users/{uid}/settings/downloadConfig`, mais n'y sont jamais en clair (#1164, audit Firestore du
+  20/12/2026). Le backend les scelle en AES-256-GCM avec une clé de 32 octets fournie par Secret Manager
+  (`SETTINGS_ENCRYPTION_KEY`, injectée par référence dans Cloud Run) ; l'UID, le document et le champ sont liés
+  comme données associées, si bien qu'une valeur copiée vers un autre compte ou un autre champ ne s'ouvre pas.
+  Un hachage est exclu : l'appareil appelle ces services directement et a besoin de la valeur d'origine.
+  L'appareil n'écrit jamais ces champs : il enregistre le reste du document puis confie les secrets à
+  `PUT /api/settings/download-config/secrets`, et lit leurs valeurs en clair par
+  `GET /api/settings/download-config/secrets`, réservé au propriétaire authentifié. Une valeur héritée en clair
+  est scellée à la première lecture. Sans clé côté serveur, l'API répond 503 et aucun chiffré n'est jamais rendu
+  comme clé utilisable. La clé C411, utilisée par le seul backend, est lue scellée. Une fuite de la base ou d'une
+  sauvegarde ne livre donc aucun secret ; une session valide du compte peut toujours les obtenir par l'API.
 - **SEENIT-OBSERVABILITY-001** — Le backend peut émettre des événements opérationnels JSON à code
   stable, sans message libre ni donnée utilisateur. Un lot CI périodique peut transformer uniquement
   les anomalies appartenant à une allowlist haute confiance en issues GitHub : il applique une

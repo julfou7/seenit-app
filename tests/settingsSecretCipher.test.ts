@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import {
+  loadSettingsEncryptionKey,
+  openSettingsSecret,
+  readStoredSettingsSecret,
+  sealSettingsSecret,
+  settingsSecretAad
+} from '../src/features/security/settingsSecretCipher.ts';
+import { isSealedSettingsSecret } from '../src/features/security/settingsSecretFormat.ts';
+import {
+  pickDownloadConfigSecrets,
+  splitStoredDownloadSecrets,
+  withoutDownloadConfigSecrets
+} from '../src/features/downloads/downloadConfigSecrets.ts';
+
+const serverSource = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+const storeSource = readFileSync(new URL('../src/store/downloadConfigStore.ts', import.meta.url), 'utf8');
+
+test('SEENIT-SECURITY-006 les secrets de réglages sont scellés par compte et par champ', () => {
+  const key = randomBytes(32);
+  assert.equal(loadSettingsEncryptionKey(key.toString('base64'))?.equals(key), true);
+  assert.equal(loadSettingsEncryptionKey(randomBytes(16).toString('base64')), null);
+  assert.equal(loadSettingsEncryptionKey(undefined), null);
+
+  const aad = settingsSecretAad('uid-a', 'downloadConfig', 'sonarrApiKey');
+  const sealed = sealSettingsSecret(key, aad, 'sonarr-secret');
+  assert.equal(isSealedSettingsSecret(sealed), true);
+  assert.equal(sealed.includes('sonarr-secret'), false);
+  assert.notEqual(sealSettingsSecret(key, aad, 'sonarr-secret'), sealed, 'IV aléatoire');
+  assert.equal(openSettingsSecret(key, aad, sealed), 'sonarr-secret');
+
+  // Copiée vers un autre compte ou un autre champ, ou altérée, la valeur ne s'ouvre pas.
+  assert.throws(() => openSettingsSecret(key, settingsSecretAad('uid-b', 'downloadConfig', 'sonarrApiKey'), sealed));
+  assert.throws(() => openSettingsSecret(key, settingsSecretAad('uid-a', 'downloadConfig', 'radarrApiKey'), sealed));
+  assert.throws(() => openSettingsSecret(randomBytes(32), aad, sealed));
+  assert.throws(() => openSettingsSecret(key, aad, sealed.slice(0, -2) + (sealed.endsWith('A') ? 'BB' : 'AA')));
+
+  assert.equal(readStoredSettingsSecret(key, aad, sealed), 'sonarr-secret');
+  assert.equal(readStoredSettingsSecret(key, aad, ' legacy '), 'legacy', 'valeur héritée en clair');
+  assert.equal(readStoredSettingsSecret(key, aad, undefined), '');
+  assert.equal(readStoredSettingsSecret(null, aad, sealed), null, 'sans clé, jamais de chiffré rendu comme clé');
+  assert.equal(readStoredSettingsSecret(randomBytes(32), aad, sealed), null);
+});
+
+test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les secrets du document', () => {
+  const split = splitStoredDownloadSecrets({ sonarrUrl: 'http://nas:8989', sonarrApiKey: 'enc:v1:a.b.c', radarrApiKey: '' });
+  assert.equal(split.visible.sonarrUrl, 'http://nas:8989');
+  assert.equal('sonarrApiKey' in split.visible, false);
+  assert.equal(split.hasSealedSecret, true);
+  assert.notEqual(split.storedFingerprint, '');
+  assert.equal(splitStoredDownloadSecrets({ sonarrUrl: 'x', sonarrApiKey: '' }).storedFingerprint, '');
+  assert.equal(splitStoredDownloadSecrets({ sonarrApiKey: 'legacy-plain' }).hasSealedSecret, false);
+  assert.notEqual(splitStoredDownloadSecrets({ sonarrApiKey: 'legacy-plain' }).storedFingerprint, '', 'hérité en clair : migration au premier passage');
+
+  assert.deepEqual(pickDownloadConfigSecrets({ c411ApiKey: 'c', qbittorrentPassword: 'p' }), {
+    c411ApiKey: 'c', sonarrApiKey: '', radarrApiKey: '', qbittorrentPassword: 'p'
+  });
+  assert.deepEqual(withoutDownloadConfigSecrets({ sonarrUrl: 'u', sonarrApiKey: 's', qbittorrentPassword: 'p' }), { sonarrUrl: 'u' });
+
+  // Production : le store écrit le document sans secrets et confie ceux-ci au backend.
+  assert.match(storeSource, /setDoc\(docRef, withoutDownloadConfigSecrets\(dataToSave\), \{ merge: true \}\)/);
+  assert.match(storeSource, /sealDownloadConfigSecrets\(user\.uid, secrets\)/);
+  assert.match(storeSource, /applyCloudDownloadConfig\(listenerUid, listenerEpoch, parseDownloadConfigDocument\(snapshot\.data\(\)\)\)/);
+  // Le backend scelle, migre les valeurs héritées et lit la clé C411 scellée.
+  assert.match(serverSource, /app\.get\('\/api\/settings\/download-config\/secrets', requireAuth/);
+  assert.match(serverSource, /app\.put\('\/api\/settings\/download-config\/secrets', requireAuth/);
+  assert.equal((serverSource.match(/readDownloadConfigSecret\(userId, configSnapshot, 'c411ApiKey'\)/g) || []).length, 3);
+  assert.doesNotMatch(serverSource, /configSnapshot\.get\('c411ApiKey'\)/);
+});

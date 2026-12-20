@@ -1263,6 +1263,10 @@ Les valeurs personnelles restent consultables pour diagnostic ; le secret est en
 `x-seenit-webhook-secret`, sa rotation répare immédiatement les Connect joignables et aucun secret n'est
 écrit dans les logs. Le secret est conservé côté serveur uniquement, jamais dans les réglages Firestore lisibles par
 l'application (`SEENIT-SECURITY-005`, #1165). Une configuration manuelle dans Sonarr/Radarr n'est plus requise dans le parcours normal.
+Les clés Sonarr, Radarr et C411 et le mot de passe qBittorrent saisis dans Réglages restent synchronisés entre la PWA
+et l'APK, mais Firestore et ses sauvegardes n'en gardent qu'une version chiffrée par le serveur ; l'application
+récupère les valeurs au démarrage auprès du backend, qui doit donc être joignable pour lancer un téléchargement
+(`SEENIT-SECURITY-006`, #1164).
 
 ## 11. Notifications, actualités et appareils
 

@@ -8,6 +8,8 @@ import { getMessaging } from "firebase-admin/messaging";
 import { adminAuth, adminDb } from "./src/lib/firebase-admin.ts";
 import { FieldValue } from 'firebase-admin/firestore';
 import { planPersonalWebhookConfig } from './src/features/downloads/downloadWebhookSecretStore.ts';
+import { loadSettingsEncryptionKey, readStoredSettingsSecret, sealSettingsSecret, settingsSecretAad } from './src/features/security/settingsSecretCipher.ts';
+import { DOWNLOAD_CONFIG_SECRET_FIELDS, isSealedSettingsSecret, type DownloadConfigSecretField } from './src/features/security/settingsSecretFormat.ts';
 import { createPlexSyncProgressReporter } from "./src/features/runtime/plexSyncProgressReporter.ts";
 import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurrency.ts";
 
@@ -836,7 +838,7 @@ async function startServer() {
         return false;
       };
 
-      const formatResponseItem = (item: any, sourceDesc: string) => {
+      const formatResponseItem = (item: PlexSearchItem & { guid?: string | null; title?: string | null; year?: number | string | null }, sourceDesc: string) => {
         const guids = extractGuids(item);
         return {
           slug: item.slug,
@@ -2433,8 +2435,7 @@ async function startServer() {
         const configSnapshot = await adminDb
           .doc(`users/${userId}/settings/downloadConfig`)
           .get();
-        const storedApiKey = configSnapshot.get('c411ApiKey');
-        apiKey = typeof storedApiKey === 'string' ? storedApiKey.trim() : '';
+        apiKey = readDownloadConfigSecret(userId, configSnapshot, 'c411ApiKey');
       }
 
       if (!apiKey) {
@@ -2508,8 +2509,7 @@ async function startServer() {
       const configSnapshot = await adminDb
         .doc(`users/${userId}/settings/downloadConfig`)
         .get();
-      const storedApiKey = configSnapshot.get('c411ApiKey');
-      const apiKey = typeof storedApiKey === 'string' ? storedApiKey.trim() : '';
+      const apiKey = readDownloadConfigSecret(userId, configSnapshot, 'c411ApiKey');
 
       if (!query) {
         return res.json({ torrents: [] });
@@ -2569,8 +2569,7 @@ async function startServer() {
     try {
       const configSnapshot = await adminDb.doc(`users/${userId}/settings/downloadConfig`).get();
       if (configSnapshot.get('downloadsEnabled') !== true) return res.status(403).json({ code: 'DOWNLOADS_DISABLED', error: 'Téléchargements désactivés.' });
-      const storedApiKey = configSnapshot.get('c411ApiKey');
-      const apiKey = typeof storedApiKey === 'string' ? storedApiKey.trim() : '';
+      const apiKey = readDownloadConfigSecret(userId, configSnapshot, 'c411ApiKey');
       if (!apiKey) return res.status(409).json({ code: 'C411_NOT_CONFIGURED', error: 'Clé C411 à configurer.' });
       const controller = new AbortController();
       req.once('aborted', () => controller.abort());
@@ -2942,6 +2941,52 @@ async function startServer() {
     });
     return res.json({ success: true });
   });
+
+  // SEENIT-SECURITY-006 : secrets de `settings/downloadConfig` scellés par compte (AES-256-GCM, clé Secret Manager).
+  const SETTINGS_ENCRYPTION_KEY = loadSettingsEncryptionKey(process.env.SETTINGS_ENCRYPTION_KEY);
+  const downloadConfigSecretAad = (uid: string, field: DownloadConfigSecretField) => settingsSecretAad(uid, 'downloadConfig', field);
+
+  app.get('/api/settings/download-config/secrets', requireAuth, rateLimit('download-secrets-read', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const configRef = adminDb.doc(`users/${uid}/settings/downloadConfig`);
+    const snapshot = await configRef.get();
+    const values: Partial<Record<DownloadConfigSecretField, string>> = {};
+    const migration: Partial<Record<DownloadConfigSecretField, string>> = {};
+    for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
+      const stored = snapshot.get(field);
+      const plaintext = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), stored);
+      values[field] = plaintext ?? '';
+      // Une valeur héritée en clair est scellée à la première lecture.
+      if (typeof stored === 'string' && stored.trim() && !isSealedSettingsSecret(stored) && plaintext) {
+        migration[field] = sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext);
+      }
+    }
+    if (Object.keys(migration).length > 0) await configRef.set(migration, { merge: true });
+    return res.json({ values });
+  });
+
+  app.put('/api/settings/download-config/secrets', requireAuth, rateLimit('download-secrets-write', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const input: unknown = req.body?.values;
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return res.status(400).json({ error: 'Valeurs invalides' });
+    const update: Partial<Record<DownloadConfigSecretField, string>> = {};
+    for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
+      const raw: unknown = (input as Record<string, unknown>)[field];
+      if (raw === undefined) continue;
+      if (typeof raw !== 'string' || raw.length > 1024) return res.status(400).json({ error: `Valeur invalide : ${field}` });
+      const plaintext = raw.trim();
+      update[field] = plaintext ? sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext) : '';
+    }
+    if (Object.keys(update).length > 0) await adminDb.doc(`users/${uid}/settings/downloadConfig`).set(update, { merge: true });
+    return res.json({ success: true });
+  });
+
+  const readDownloadConfigSecret = (uid: string, snapshot: { get: (field: string) => unknown }, field: DownloadConfigSecretField): string =>
+    readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), snapshot.get(field)) ?? '';
 
   const ensurePersonalWebhookConfig = async (uid: string, rotate = false) => {
     // SEENIT-SECURITY-005 : le secret reste dans le document serveur de l'endpoint, jamais dans `settings`.

@@ -2015,6 +2015,29 @@
       ]
     },
     {
+      "id": "SEENIT-SECURITY-006",
+      "title": "Les secrets de téléchargement du compte sont scellés côté serveur dans Firestore",
+      "targets": [
+        "pwa",
+        "apk",
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/settingsSecretCipher.test.ts",
+          "contains": "SEENIT-SECURITY-006 les secrets de réglages sont scellés par compte et par champ"
+        },
+        {
+          "file": "tests/settingsSecretCipher.test.ts",
+          "contains": "SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les secrets du document"
+        },
+        {
+          "file": "tests/cloudRunCandidate.test.ts",
+          "contains": "SEENIT-RUNTIME-001 prépare une candidate image en conservant la configuration et le trafic"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-OBSERVABILITY-001",
       "title": "Anomalies de logs transformées en backlog sans secret ni spam",
       "targets": [
