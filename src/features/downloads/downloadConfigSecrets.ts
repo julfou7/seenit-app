@@ -50,14 +50,21 @@ export interface RevealedDownloadSecrets {
 }
 
 /**
- * Secrets à confier au backend lors d'un enregistrement. Un champ dont la valeur stockée n'est pas connue
- * (lecture en échec ou illisible) n'est envoyé que si l'utilisateur vient d'y saisir une valeur.
+ * Secrets à confier au backend lors d'un enregistrement. Seule une lecture à jour (`fresh`) autorise à
+ * renvoyer toutes les valeurs connues ; sinon seuls les champs que l'utilisateur vient de modifier partent,
+ * pour ne jamais réécrire une valeur périmée ou effacer une valeur stockée inconnue.
  */
-export function selectDownloadSecretsToSeal(current: DownloadConfigSecrets, known: RevealedDownloadSecrets | null): DownloadConfigSecrets {
+export function selectDownloadSecretsToSeal(
+  current: DownloadConfigSecrets,
+  known: RevealedDownloadSecrets | null,
+  fresh: boolean
+): DownloadConfigSecrets {
   const selected: DownloadConfigSecrets = {};
   for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
     const value = current[field] || '';
-    if ((known && !known.unreadable.includes(field)) || value) selected[field] = value;
+    const readable = known !== null && !known.unreadable.includes(field);
+    const edited = readable ? value !== (known.values[field] || '') : value !== '';
+    if ((fresh && readable) || edited) selected[field] = value;
   }
   return selected;
 }

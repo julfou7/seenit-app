@@ -64,12 +64,17 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   // Retours Codex PR #1185 : une valeur stockée inconnue (lecture en échec ou chiffré illisible) n'est jamais
   // remplacée par un champ vide lors d'un enregistrement.
   const current = { c411ApiKey: '', sonarrApiKey: 'typed', radarrApiKey: '', qbittorrentPassword: '' };
-  assert.deepEqual(selectDownloadSecretsToSeal(current, null), { sonarrApiKey: 'typed' });
-  assert.deepEqual(selectDownloadSecretsToSeal(current, { values: {}, unreadable: ['radarrApiKey'] }), {
+  assert.deepEqual(selectDownloadSecretsToSeal(current, null, false), { sonarrApiKey: 'typed' });
+  assert.deepEqual(selectDownloadSecretsToSeal(current, { values: {}, unreadable: ['radarrApiKey'] }, true), {
     c411ApiKey: '', sonarrApiKey: 'typed', qbittorrentPassword: ''
   });
-  assert.deepEqual(selectDownloadSecretsToSeal({ ...current, radarrApiKey: 'retyped' }, { values: {}, unreadable: ['radarrApiKey'] }).radarrApiKey, 'retyped');
-  assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known\)/);
+  assert.equal(selectDownloadSecretsToSeal({ ...current, radarrApiKey: 'retyped' }, { values: {}, unreadable: ['radarrApiKey'] }, true).radarrApiKey, 'retyped');
+  // Lecture périmée (un autre onglet a changé une clé) : seuls les champs modifiés ici partent.
+  const stale = { values: { c411ApiKey: 'old-c411', sonarrApiKey: 'old-sonarr', radarrApiKey: '', qbittorrentPassword: '' }, unreadable: [] };
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values }, stale, false), {});
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values, sonarrApiKey: 'new-sonarr' }, stale, false), { sonarrApiKey: 'new-sonarr' });
+  assert.match(storeSource, /latestStoredFingerprint\.fingerprint === known\.fingerprint/);
+  assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known, fresh\)/);
   assert.match(storeSource, /if \(latestStoredFingerprint\?\.uid !== uid \|\| latestStoredFingerprint\.fingerprint !== storedFingerprint\) return;/);
   assert.match(serverSource, /if \(plaintext === null\) unreadable\.push\(field\);/);
 
