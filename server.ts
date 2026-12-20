@@ -2951,19 +2951,25 @@ async function startServer() {
     if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
     if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
     const configRef = adminDb.doc(`users/${uid}/settings/downloadConfig`);
-    const snapshot = await configRef.get();
-    const values: Partial<Record<DownloadConfigSecretField, string>> = {};
-    const migration: Partial<Record<DownloadConfigSecretField, string>> = {};
-    for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
-      const stored = snapshot.get(field);
-      const plaintext = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), stored);
-      values[field] = plaintext ?? '';
-      // Une valeur héritée en clair est scellée à la première lecture.
-      if (typeof stored === 'string' && stored.trim() && !isSealedSettingsSecret(stored) && plaintext) {
-        migration[field] = sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext);
+    // Lecture et migration dans une même transaction : une valeur modifiée entre-temps n'est jamais écrasée.
+    const values = await adminDb.runTransaction(async transaction => {
+      const snapshot = await transaction.get(configRef);
+      const revealed: Partial<Record<DownloadConfigSecretField, string>> = {};
+      const migration: Partial<Record<DownloadConfigSecretField, string>> = {};
+      for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
+        const stored = snapshot.get(field);
+        const plaintext = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), stored);
+        revealed[field] = plaintext ?? '';
+        // Une valeur héritée en clair est scellée à la première lecture.
+        if (typeof stored === 'string' && stored.trim() && !isSealedSettingsSecret(stored) && plaintext) {
+          migration[field] = sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext);
+        }
       }
-    }
-    if (Object.keys(migration).length > 0) await configRef.set(migration, { merge: true });
+      if (Object.keys(migration).length > 0) transaction.set(configRef, migration, { merge: true });
+      return revealed;
+    });
+    // Valeurs en clair : jamais conservées par un cache HTTP (URL identique pour tous les comptes).
+    res.set('Cache-Control', 'private, no-store');
     return res.json({ values });
   });
 
@@ -3037,6 +3043,7 @@ async function startServer() {
     if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifie' });
     const config = await ensurePersonalWebhookConfig(uid);
     const baseUrl = getPublicAppBaseUrl(req);
+    res.set('Cache-Control', 'private, no-store');
     return res.json({
       ...config,
       headerName: WEBHOOK_SECRET_HEADER,

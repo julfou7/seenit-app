@@ -67,6 +67,12 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   // Le backend scelle, migre les valeurs héritées et lit la clé C411 scellée.
   assert.match(serverSource, /app\.get\('\/api\/settings\/download-config\/secrets', requireAuth/);
   assert.match(serverSource, /app\.put\('\/api\/settings\/download-config\/secrets', requireAuth/);
+  // Retours Codex PR #1185 : réponse en clair jamais mise en cache, migration transactionnelle.
+  const revealRoute = serverSource.slice(serverSource.indexOf("app.get('/api/settings/download-config/secrets'"), serverSource.indexOf("app.put('/api/settings/download-config/secrets'"));
+  assert.match(revealRoute, /res\.set\('Cache-Control', 'private, no-store'\)/);
+  assert.match(revealRoute, /adminDb\.runTransaction\(async transaction => \{\n\s+const snapshot = await transaction\.get\(configRef\);/);
+  assert.match(revealRoute, /transaction\.set\(configRef, migration, \{ merge: true \}\)/);
+  assert.doesNotMatch(revealRoute, /await configRef\.(get|set)\(/);
   assert.equal((serverSource.match(/readDownloadConfigSecret\(userId, configSnapshot, 'c411ApiKey'\)/g) || []).length, 3);
   assert.doesNotMatch(serverSource, /configSnapshot\.get\('c411ApiKey'\)/);
 });
