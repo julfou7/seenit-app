@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import {
   PARENTAL_RATING_CACHE_TTL_MS,
   readParentalRatingCache,
@@ -37,6 +38,10 @@ test('SEENIT-PARENTAL-001 persiste les preuves parentales sans transformer un in
   assert.ok(unknown, 'une réponse TMDB valide sans preuve US reste cacheable');
   assert.equal(resolveParentalRating('tv', unknown.data).isKnown, false);
   assert.equal(resolveParentalRating('tv', unknown.data).label, 'Âge à vérifier');
+
+  // #1166 : l'index backend porte un expireAt Timestamp pour la politique TTL Firestore.
+  const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+  assert.match(server, /expireAt: Timestamp\.fromMillis\(updatedAt \+ PARENTAL_EVIDENCE_TTL_MS\)/);
 });
 
 test('issue #326 expire une preuve parentale avant de la réutiliser indéfiniment', () => {

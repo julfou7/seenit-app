@@ -456,7 +456,9 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   est désactivé dès qu'un choix personnel admissible pourrait sauver un film exclu par TMDB. Aucun
   paramètre de certification n'est supposé filtrer `discover/tv`.
 - Une réponse TMDB parentale réussie est mémorisée sous `mediaType + TMDB ID` dans un cache public
-  local borné pendant 7 jours et dans un index backend partagé Firestore de même durée. Une absence
+  local borné pendant 7 jours et dans un index backend partagé Firestore de même durée ; chaque preuve
+  persistée porte un `expireAt` (Timestamp) que la politique TTL Firestore utilise pour la supprimer une
+  fois périmée, afin que la collection ne grossisse pas sans fin (#1166). Une absence
   explicite de certification US y reste une preuve « Âge à vérifier » et évite le même appel répété.
   Une erreur réseau, un timeout ou une réponse invalide n'est jamais transformé en preuve et n'est
   jamais persisté. Les caches conservent la preuve brute TMDB, pas l'âge calculé, afin qu'une évolution
