@@ -311,12 +311,12 @@ export function DownloadConfigSection({ defaultOpen = false, hideToggle = false 
       {!isOpen ? (
         <p className="text-[11px] text-zinc-500">C411, Sonarr, Radarr et qBittorrent.</p>
       ) : !config.isHydrated ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950/70 p-6 flex items-center justify-center gap-2 text-xs text-zinc-400">
+        <div className="rounded-[20px] bg-[#141417] p-6 flex items-center justify-center gap-2 text-xs text-zinc-400">
           <Loader2 size={16} className="animate-spin text-blue-400" />
           Chargement de la configuration…
         </div>
       ) : (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950/75 p-3.5 space-y-4">
+        <div className="rounded-[20px] bg-[#141417] p-3.5 space-y-4">
           <div className={`rounded-xl border p-3 text-xs leading-relaxed ${
             native
               ? 'bg-emerald-500/8 border-emerald-500/20 text-emerald-200'
@@ -456,7 +456,7 @@ export function DownloadConfigSection({ defaultOpen = false, hideToggle = false 
                 type="button"
                 disabled={loadingWebhooks}
                 onClick={() => void loadWebhookConfig(true)}
-                className="min-h-11 min-w-11 rounded-xl border border-white/10 bg-zinc-900 text-zinc-300 flex items-center justify-center disabled:opacity-50"
+                className="min-h-11 min-w-11 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center disabled:opacity-50"
                 aria-label="Renouveler le secret des webhooks personnels"
                 title="Renouveler le secret"
               >
@@ -598,7 +598,7 @@ function WebhookValue({
           <button
             type="button"
             onClick={onToggle}
-            className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-zinc-900 text-zinc-300 flex items-center justify-center"
+            className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
             aria-label={secret ? `Afficher ${label}` : `Masquer ${label}`}
           >
             {secret ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -607,7 +607,7 @@ function WebhookValue({
         <button
           type="button"
           onClick={() => void onCopy(value, label)}
-          className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-zinc-900 text-zinc-300 flex items-center justify-center"
+          className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
           aria-label={`Copier ${label}`}
         >
           <Copy size={16} />
@@ -654,7 +654,7 @@ function QualityProfileMapping({
   }
 
   return (
-    <div className="rounded-xl bg-zinc-900/70 border border-zinc-800 p-2.5 space-y-2">
+    <div className="rounded-[14px] bg-[#1C1C1F] p-2.5 space-y-2">
       <div>
         <p className="text-xs font-bold text-zinc-300">Profils qualité SeenIt → {serviceLabel}</p>
         <p className="text-xs text-zinc-500 mt-0.5">
@@ -705,7 +705,7 @@ function ProfilePicker({
 
   return (
     <div className="space-y-1">
-      <span className="block text-xs font-black uppercase text-zinc-500">{label}</span>
+      <span className="block text-[12.5px] font-bold text-[#8b8b94]">{label}</span>
       <button
         ref={pickerButtonRef}
         type="button"
