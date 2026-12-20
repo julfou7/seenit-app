@@ -34,7 +34,7 @@ Le script `scripts/prune-github-storage.cjs` applique une rétention logique mê
 |---|---:|
 | APK intermédiaire `SeenIt-Android-APK-*` / ancien `seenit-apk-*` | 1 jour |
 | Harness Android `SeenIt-Android-Upgrade-Test-*` / ancien `seenit-test-harness-*` | 1 jour |
-| Quality gates PWA / agent et rapports de smoke upgrade Android | 7 jours |
+| Quality gates PWA / agent et rapports de smoke upgrade Android | 3 jours |
 | Artefacts non reconnus | jamais supprimés automatiquement |
 
 Un artefact reconnu déjà marqué `expired` est supprimable immédiatement. La maintenance ne supprime pas un artefact inconnu simplement parce qu'il est ancien.

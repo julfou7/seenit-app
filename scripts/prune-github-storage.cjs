@@ -18,7 +18,7 @@ const ARTIFACT_RETENTION_POLICIES = Object.freeze([
   },
   {
     id: 'quality-evidence',
-    days: 7,
+    days: 3,
     patterns: [
       /^seenit-quality-gates-/i,
       /^seenit-agent-quality-gates-/i,
