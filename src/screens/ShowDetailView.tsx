@@ -1,4 +1,4 @@
-import { arrSyncKey, notifyArrWrite, useArrSnapshot } from '../store/arrSyncStore';
+import { arrSyncKey, notifyArrWrite, useArrSnapshot, useArrSyncStore } from '../store/arrSyncStore';
 import { mergeSonarrEpisodes, sonarrUpcomingBySeason, withSonarrSeasons } from '../features/shows/sonarrUpcomingEpisodes';
 import { resolveCanonicalSeriesBridge } from '../features/downloads/sonarrCanonicalIdentity';
 import { DialogLayer } from '../components/ui/DialogLayer';
@@ -87,6 +87,8 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
   const tmdbSeasons = useMemo(() => seasonsOf(tmdbDetails), [tmdbDetails]);
   // #908 : sous Téléchargements, les épisodes à venir que Sonarr connaît avant TMDB complètent la série exacte (TMDB prime).
   const programmedItems = useArrSnapshot()?.programmed?.items;
+  // Fiche ouverte sans passer par Téléchargements : relire le calendrier Sonarr s'il manque ou date (> 5 min).
+  useEffect(() => { if (isSeries && downloadsEnabled) void useArrSyncStore.getState().sync({ maxAgeMs: 5 * 60_000 }); }, [isSeries, downloadsEnabled]);
   const sonarrUpcoming = useMemo(() => isSeries && downloadsEnabled ? sonarrUpcomingBySeason(programmedItems, { tmdbId: Number(effectiveTmdbId), tvdbId: resolveCanonicalSeriesBridge(effectiveTmdbId, tmdbDetails)?.tvdbId }) : new Map(), [isSeries, downloadsEnabled, programmedItems, effectiveTmdbId, tmdbDetails]);
   const seasons = useMemo(() => withSonarrSeasons(tmdbSeasons, sonarrUpcoming), [tmdbSeasons, sonarrUpcoming]);
   const episodesOf = (season: number) => mergeSonarrEpisodes(seasonsCache[season]?.episodes, sonarrUpcoming.get(season));

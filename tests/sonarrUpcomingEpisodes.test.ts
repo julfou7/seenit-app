@@ -51,5 +51,6 @@ test('SEENIT-DOWNLOAD-013 #908 la fiche série branche les épisodes Sonarr sous
   assert.match(view, /isSeries && downloadsEnabled \? sonarrUpcomingBySeason\(programmedItems, \{ tmdbId: Number\(effectiveTmdbId\), tvdbId: resolveCanonicalSeriesBridge\(effectiveTmdbId, tmdbDetails\)\?\.tvdbId \}\)/);
   assert.match(view, /const selectedEpisodes = selectedSeason \? episodesOf\(selectedSeason\.season_number\) : null;/);
   assert.match(view, /episodesOf=\{episodesOf\}/);
+  assert.match(view, /if \(isSeries && downloadsEnabled\) void useArrSyncStore\.getState\(\)\.sync\(\{ maxAgeMs: 5 \* 60_000 \}\);/, 'fiche ouverte directement : le calendrier Sonarr est relu');
   assert.match(view, /seasons=\{tmdbSeasons\} show=\{show\}>/, 'la carte de progression reste sur les saisons TMDB');
 });
