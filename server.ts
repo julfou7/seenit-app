@@ -554,7 +554,8 @@ async function getPlexServers(
   token: string,
   clientId: string,
   timeoutMs: number = 7000,
-  userScope = 'anonymous'
+  userScope = 'anonymous',
+  cancel?: AbortSignal
 ): Promise<any[]> {
   const now = Date.now();
   prunePlexServersCache(now);
@@ -564,7 +565,7 @@ async function getPlexServers(
     return cached.servers;
   }
 
-  let servers: any[] = [];
+  let servers: PlexRawItem[] = [];
   try {
     const resourcesRes = await fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', {
       headers: {
@@ -572,7 +573,8 @@ async function getPlexServers(
         'Accept': 'application/json',
         'X-Plex-Client-Identifier': clientId
       },
-      signal: AbortSignal.timeout(timeoutMs)
+      // Revue Codex #1160 : la liste des serveurs s'arrête aussi avec la collecte (déconnexion de l'app ou arrêt demandé).
+      signal: cancel ? AbortSignal.any([AbortSignal.timeout(timeoutMs), cancel]) : AbortSignal.timeout(timeoutMs)
     });
 
     if (resourcesRes.ok) {
@@ -708,7 +710,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.375',
+        'X-Plex-Version': '1.4.376',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -1092,6 +1094,28 @@ async function startServer() {
     }
   });
 
+  // #1158 : collectes Plex en cours par compte et `syncId`, pour que l'APK (requête native non annulable) puisse les arrêter.
+  const activePlexCollects = new Map<string, AbortController>();
+  // Revue Codex #1160 : un arrêt reçu avant l'enregistrement de la collecte est gardé 2 min (borné) et l'arrête dès son départ.
+  const earlyPlexCancels = new Map<string, number>();
+  const PLEX_EARLY_CANCEL_TTL_MS = 120_000;
+  const PLEX_EARLY_CANCEL_MAX = 500;
+  app.post('/api/plex/history/cancel', requireAuth, (req, res) => {
+    const uid = (req as AuthRequest).user?.uid;
+    const syncId = typeof req.body?.syncId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(req.body.syncId) ? req.body.syncId : '';
+    if (!uid || !syncId) return res.json({ cancelled: false });
+    const key = `${uid}:${syncId}`;
+    const collect = activePlexCollects.get(key);
+    if (collect) {
+      collect.abort();
+      return res.json({ cancelled: true });
+    }
+    const now = Date.now();
+    for (const [pending, at] of earlyPlexCancels) if (now - at > PLEX_EARLY_CANCEL_TTL_MS || earlyPlexCancels.size >= PLEX_EARLY_CANCEL_MAX) earlyPlexCancels.delete(pending);
+    earlyPlexCancels.set(key, now);
+    return res.json({ cancelled: false, pending: true });
+  });
+
   app.post(['/api/plex/history', '/api/plex-sync'], requireAuth, async (req, res) => {
     try {
       const { clientId, delta = false, since } = req.body || {};
@@ -1112,6 +1136,14 @@ async function startServer() {
       const requestedSyncId = typeof req.body?.syncId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(req.body.syncId) ? req.body.syncId : null;
       const syncProgress = createPlexSyncProgressReporter({ syncId: progressUid ? requestedSyncId : null, mode: delta ? 'delta' : 'full', write: progressDoc => adminDb.doc(`users/${progressUid}/settings/plexSyncProgress`).set(progressDoc) });
       res.once('close', () => syncProgress.finish());
+      const collectKey = progressUid && requestedSyncId ? `${progressUid}:${requestedSyncId}` : null;
+      if (collectKey) {
+        const earlyCancelAt = earlyPlexCancels.get(collectKey);
+        earlyPlexCancels.delete(collectKey);
+        if (earlyCancelAt !== undefined && Date.now() - earlyCancelAt <= PLEX_EARLY_CANCEL_TTL_MS) requestAbort.abort();
+        activePlexCollects.set(collectKey, requestAbort);
+        res.once('close', () => { if (activePlexCollects.get(collectKey) === requestAbort) activePlexCollects.delete(collectKey); });
+      }
       console.log(`[Plex Sync] Starting sync for user (${delta ? 'DELTA MODE' : 'FULL SCAN'})...`);
 
       const allRawItems: PlexSyncEntry[] = [];
@@ -1397,7 +1429,7 @@ async function startServer() {
       // Watchlist, activité cloud et découverte des serveurs sont indépendantes : elles partent ensemble
       // (SEENIT-PLEX-011) et leurs résultats sont fusionnés dans l'ordre d'origine, au lieu de trois allers-retours.
       const seenItUserId = (req as AuthRequest).user?.uid || 'anonymous';
-      const serversTask = getPlexServers(token, plexClientIdentifier, delta ? 6000 : 9000, seenItUserId);
+      const serversTask = getPlexServers(token, plexClientIdentifier, delta ? 6000 : 9000, seenItUserId, requestAbort.signal);
       serversTask.catch(() => undefined); // l'erreur est relevée par l'await plus bas, pas en rejet orphelin
       // L'historique du compte (full) ne dépend ni de la Watchlist ni du cloud : il part avec eux (SEENIT-PLEX-012).
       const accountHistoryTask = delta ? null : fetchPlexAccountWatchHistory()

@@ -208,6 +208,35 @@ function findBehavioralChanges(changedFiles, readPatch, readAfter) {
   });
 }
 
+/**
+ * #769 : un contrôle navigateur réellement branché dans le smoke PWA canonique (`scripts/pwa-browser-smoke.cjs`, en CI
+ * `PWA Browser Quality Gate`) est un TNR de rendu exécuté. Seuls les modules atteints depuis ce point d'entrée, par
+ * `require('./…-browser-checks.cjs')` direct ou transitif, comptent ; un script orphelin ne couvre rien.
+ */
+const BROWSER_SMOKE_ENTRY = 'scripts/pwa-browser-smoke.cjs';
+function findWiredBrowserChecks(readAfter) {
+  const wired = new Set();
+  const queue = [BROWSER_SMOKE_ENTRY];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    let source = '';
+    try { source = readAfter(current) || ''; } catch { continue; }
+    for (const match of source.matchAll(/require\(\s*['"]\.\/([\w.-]+-browser-checks\.cjs)['"]\s*\)/g)) {
+      const file = `scripts/${match[1]}`;
+      if (!wired.has(file)) { wired.add(file); queue.push(file); }
+    }
+  }
+  return wired;
+}
+
+function hasAutomatedTestChange(changedFiles, readAfter) {
+  if (changedFiles.some(file => /^tests\/.+\.test\.ts$/.test(normalizePath(file)))) return true;
+  const browserChecks = changedFiles.map(normalizePath).filter(file => /^scripts\/[\w.-]+-browser-checks\.cjs$/.test(file));
+  if (browserChecks.length === 0) return false;
+  const wired = findWiredBrowserChecks(readAfter);
+  return browserChecks.some(file => wired.has(file));
+}
+
 function requiresSpecification(file) {
   const normalized = normalizePath(file);
   return (normalized.startsWith('android/app/src/') && !isAndroidLocalUnitTestFile(normalized))
@@ -311,11 +340,11 @@ function main() {
     return 0;
   }
 
-  const hasAutomatedTests = changedFiles.some(file => /^tests\/.+\.test\.ts$/.test(file));
+  const hasAutomatedTests = hasAutomatedTestChange(changedFiles, file => readAt(head, file));
   if (!hasAutomatedTests) {
     console.error('[SPEC] Changement comportemental sans test automatisé ciblé.');
     console.error(`[SPEC] Fichiers applicatifs : ${behavioralFiles.join(', ')}`);
-    console.error('[SPEC] Ajoute ou adapte au moins un test dans tests/*.test.ts.');
+    console.error('[SPEC] Ajoute ou adapte au moins un test dans tests/*.test.ts, ou un contrôle navigateur branché dans scripts/pwa-browser-smoke.cjs.');
     return 1;
   }
 
@@ -349,6 +378,8 @@ module.exports = {
   analyzeRequirementsChurn,
   countLineChurn,
   findBehavioralChanges,
+  findWiredBrowserChecks,
+  hasAutomatedTestChange,
   getChangedContentLines,
   isAndroidLocalUnitTestFile,
   isBehavioralFile,

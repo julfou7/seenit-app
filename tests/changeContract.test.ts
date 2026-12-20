@@ -217,3 +217,28 @@ test('le contrat SPEC distingue les tests JVM Android locaux du runtime et du ha
   assert.equal(isBehavioralFile(instrumentedTest), true);
   assert.equal(requiresSpecification(instrumentedTest), true);
 });
+
+test('#769 un contrôle navigateur branché dans le smoke PWA compte comme TNR ; un script orphelin ou l’absence de test non', () => {
+  const { findWiredBrowserChecks, hasAutomatedTestChange } = require('../scripts/validate-change-contract.cjs') as {
+    findWiredBrowserChecks: (readAfter: (file: string) => string) => Set<string>;
+    hasAutomatedTestChange: (files: string[], readAfter: (file: string) => string) => boolean;
+  };
+  const tree: Record<string, string> = {
+    'scripts/pwa-browser-smoke.cjs': "const { a } = require('./home-terrain227-browser-checks.cjs');\nconst x = require('./find-chrome.cjs');",
+    'scripts/home-terrain227-browser-checks.cjs': "const { b } = require( './shared-geometry-browser-checks.cjs' );",
+    'scripts/shared-geometry-browser-checks.cjs': '',
+    'scripts/orphan-browser-checks.cjs': ''
+  };
+  const readAfter = (file: string) => { if (!(file in tree)) throw new Error('absent'); return tree[file]; };
+  assert.deepEqual([...findWiredBrowserChecks(readAfter)].sort(), ['scripts/home-terrain227-browser-checks.cjs', 'scripts/shared-geometry-browser-checks.cjs']);
+  // Cas #729 / PR #768 : correctif UI + assertions de géométrie dans un contrôle du smoke canonique.
+  assert.equal(hasAutomatedTestChange(['src/screens/WatchNextSection.tsx', 'scripts/home-terrain227-browser-checks.cjs'], readAfter), true);
+  assert.equal(hasAutomatedTestChange(['src/x.tsx', 'scripts/shared-geometry-browser-checks.cjs'], readAfter), true, 'branchement transitif');
+  assert.equal(hasAutomatedTestChange(['src/x.tsx', 'scripts/orphan-browser-checks.cjs'], readAfter), false, 'script non exécuté refusé');
+  assert.equal(hasAutomatedTestChange(['src/x.tsx', 'scripts/find-chrome.cjs'], readAfter), false);
+  assert.equal(hasAutomatedTestChange(['src/x.tsx'], readAfter), false);
+  assert.equal(hasAutomatedTestChange(['src/x.tsx', 'tests/x.test.ts'], readAfter), true);
+
+  const real = findWiredBrowserChecks(file => readFileSync(file, 'utf8'));
+  assert.ok(real.has('scripts/watch-next-browser-checks.cjs') && real.has('scripts/downloads-browser-checks.cjs'), 'inventaire réel du smoke');
+});

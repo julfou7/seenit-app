@@ -93,6 +93,7 @@ async function startProductionServer(): Promise<{ port: number; close: () => voi
   process.env.TMDB_API_KEY ||= 'tmdb-test';
   process.env.TVDB_API_KEY ||= 'tvdb-test';
   const globals = globalThis as typeof globalThis & { __seenitServer?: { address: () => { port: number }; close: () => void } };
+  globals.__seenitServer = undefined;
   const fn = vm.compileFunction(out.outputFiles[0].text, ['require', 'module', 'exports', '__filename', '__dirname'], { filename: path.join(root, 'server.bundle.cjs') });
   const mod = { exports: {} };
   fn(req, mod, mod.exports, path.join(root, 'server.bundle.cjs'), root);
@@ -196,6 +197,52 @@ test('SEENIT-PLEX-005 #977 une synchro complète par la vraie route de collecte 
     assert.equal(ports.localCursor, plexSettings.lastSyncTimestamp, 'curseur local identique au curseur cloud');
     assert.doesNotMatch(ports.logs.join('\n'), /Curseur conservé|Série inconnue|Non résolu/);
     assert.ok(!ports.toasts.some(toast => /incompl/i.test(toast.message)));
+  } finally {
+    server.close();
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('SEENIT-PLEX-004 #1158 la demande d’arrêt du compte ferme la collecte Plex en cours côté serveur', async () => {
+  const pending: Array<{ url: string; signal?: AbortSignal | null }> = [];
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(url).hostname === '127.0.0.1') return realFetch(input, init);
+    // Plex ne répond jamais : seule l'annulation de la collecte libère la requête.
+    pending.push({ url, signal: init?.signal });
+    return new Promise<Response>((_resolve, reject) => {
+      const abort = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      if (init?.signal?.aborted) abort();
+      else init?.signal?.addEventListener('abort', abort, { once: true });
+    });
+  }) as typeof fetch;
+  const server = await startProductionServer();
+  try {
+    const base = `http://127.0.0.1:${server.port}/api/plex/history`;
+    const auth = { 'Content-Type': 'application/json', Authorization: 'Bearer id-token-user-a' };
+    const cancel = async (syncId: string) => (await (await realFetch(`${base}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ syncId }) })).json()) as { cancelled: boolean };
+    // Revue Codex #1160 : un arrêt arrivé avant l'enregistrement de la collecte l'arrête dès son départ (état serveur vierge).
+    assert.equal((await cancel('sync-1158-early')).cancelled, false);
+    const earlyCollect = realFetch(base, { method: 'POST', headers: { ...auth, 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, syncId: 'sync-1158-early' }) }).then(response => response.text());
+    const earlyOutcome = await Promise.race([earlyCollect.then(() => 'terminée'), new Promise(resolve => setTimeout(() => resolve('toujours en cours'), 2_000))]);
+    assert.equal(earlyOutcome, 'terminée', 'la collecte annulée d’avance ne tourne pas jusqu’à son délai');
+    assert.ok(pending.every(call => call.signal?.aborted), 'la collecte annulée d’avance ne garde aucun appel Plex ouvert');
+    pending.length = 0;
+
+    const collect = realFetch(base, { method: 'POST', headers: { ...auth, 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, syncId: 'sync-1158-server' }) });
+    for (let i = 0; i < 200 && pending.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(pending.length > 0, 'la collecte interroge Plex');
+
+    assert.equal((await cancel('sync-autre-collecte')).cancelled, false, 'un autre syncId ne coupe rien');
+    assert.ok(pending.every(call => !call.signal?.aborted), 'la collecte continue tant que son syncId n’est pas visé');
+    assert.equal((await cancel('sync-1158-server')).cancelled, true);
+    await collect;
+    assert.ok(pending.every(call => call.signal?.aborted), 'chaque appel Plex en cours est fermé');
+    const callsAfterCancel = pending.length;
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(pending.length, callsAfterCancel, 'aucun nouvel appel Plex après l’arrêt');
+    assert.equal((await cancel('sync-1158-server')).cancelled, false, 'la collecte terminée n’est plus référencée');
+
   } finally {
     server.close();
     globalThis.fetch = realFetch;

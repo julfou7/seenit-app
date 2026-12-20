@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.375**
+Version applicative : **1.4.376**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -1061,7 +1061,13 @@ pour le cache des sagas et univers.
   Une synchro déjà lancée écoute `settings/plex` : si le jeton cloud disparaît ou change, ou si le jeton
   local est effacé, elle s'arrête au prochain point de contrôle (collecte comprise) sans rien écrire de plus
   ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
-  serveur ; une requête native déjà partie ne peut pas être annulée, son résultat est ignoré.
+  serveur. Une requête native déjà partie ne peut pas être fermée : l'APK demande alors au serveur d'arrêter la
+  collecte de ce `syncId` (`POST /api/plex/history/cancel`, même compte SeenIt, sans jeton Plex) et ignore son
+  résultat (#1158). Un arrêt reçu avant le départ de la collecte est gardé deux minutes et l'arrête dès son départ ;
+  une collecte en échec, arrêtée ou abandonnée ne lance plus le complément delta (second passage sur les serveurs).
+  Best effort : avec deux instances Cloud Run, une demande reçue par l'autre instance ne coupe rien.
+  La résolution d'identité des titres (film, série, saison, épisode) s'arrête aussi : plus aucun appel
+  Plex portant le jeton après la révocation, et l'appel en cours est coupé sans être retenté (#1159).
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;
   elle se met à jour à la déconnexion, y compris depuis un autre onglet.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.

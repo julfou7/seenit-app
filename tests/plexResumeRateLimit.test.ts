@@ -97,7 +97,7 @@ async function engineHarness() {
         const p=()=>globalThis.__ports;
       export const App={addListener:async()=>({remove:async()=>{}})};
         export const auth={get currentUser(){return p().user}}; export const db={};
-        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
+        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async request=>{if(String(request?.url||'').endsWith('/cancel')){p().cancelRequests++;return {status:200,data:'{}',headers:{}}}p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
         export const getAuthenticatedHeaders=async()=>({});export const authenticatedFetch=()=>{throw new Error('fallback interdit')};
         export const resolveSeenItApiCandidates=()=>['https://example.invalid/api/plex/history'];export const resolveSeenItApiUrl=value=>value;
         export const appLogger={info:()=>{},warn:()=>{},error:()=>{},success:()=>{}};export const tmdb={};export const CURRENT_APP_VERSION='1.4.219';
@@ -119,7 +119,7 @@ async function engineHarness() {
     } }],
   });
   const cache = { 'movie:42': { available: true } };
-  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
+  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, cancelRequests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
     snapshots: [] as Array<{ ref: unknown[]; next: (snapshot: unknown) => void }>, unsubscribed: 0, cloudSnapshotDuringRequest: null as unknown,
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
@@ -159,6 +159,7 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   assert.equal(result.success, false);
   assert.match(result.error || '', /Plex déconnecté pendant la synchronisation/);
   assert.equal(h.ports.requests, 1, 'la collecte avait bien démarré avec le jeton');
+  assert.equal(h.ports.cancelRequests, 1, '#1158 : le serveur est prié d’arrêter la collecte native en vol');
   assert.equal(h.ports.cleared, 1, 'le jeton local restant est effacé');
   assert.equal(h.ports.availabilityCleared, 1, 'plus de disponibilité Plex affichée');
   assert.equal(h.ports.writes, 0, 'rien n’est écrit après la déconnexion');
@@ -250,4 +251,127 @@ test('SEENIT-PLEX-004 revue Codex #1157 : la révocation du jeton ferme la requ�
   const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
   assert.match(engine, /tokenWatch\.whenRevoked\.catch\(\(\) => collectCancel\.abort\(\)\)/);
   assert.match(engine, /fetchPlexHistoryData\([^)]*syncId, collectCancel\.signal\)/);
+});
+
+test('SEENIT-PLEX-004 #1159 après la déconnexion, la résolution d’identité n’envoie plus aucun appel Plex et coupe celui en cours', async () => {
+  const mocked =
+    /^(?:firebase\/firestore|@capacitor\/(?:core|app))$|\/(?:lib\/firebase|shows\/tmdb|store\/(?:showsStore|syncStore|toastStore|logStore|updateStore)|lib\/(?:utils|apiAuth|seenitApi)|services\/plex|plexStorage|plexAvailability)(?:\.ts)?$/;
+  const compiled = await build({
+    entryPoints: ['src/features/plex/plexResolution.ts'],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    logLevel: 'error',
+    plugins: [
+      {
+        name: 'resolution-ports',
+        setup(builder) {
+          builder.onResolve({ filter: mocked }, () => ({
+            path: 'ports',
+            namespace: 'ports',
+          }));
+          builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({
+            resolveDir: process.cwd(),
+            contents: `
+        const p=()=>globalThis.__ports;
+        export const App={addListener:async()=>({remove:async()=>{}})}; export const Capacitor={isNativePlatform:()=>false}; export const CapacitorHttp={}; export const registerPlugin=()=>({});
+        export const auth={currentUser:null}; export const db={};
+        export const tmdb=new Proxy({},{get:(_t,k)=>async()=>{p().tmdb.push(String(k));return null}});
+        export const appLogger={info(){},warn(){},error(){},success(){}};
+        export const collection=()=>({}),doc=()=>({}),writeBatch=()=>({}),getDocs=async()=>({docs:[]}),getDocFromServer=async()=>({exists:()=>false}),runTransaction=async()=>{},setDoc=async()=>{},updateDoc=async()=>{},deleteField=()=>undefined,onSnapshot=()=>()=>{};
+        export const fetchAuthoritativeShowsForUser=async()=>[]; export const useShowsStore={getState:()=>({})}; export const useSyncStore={getState:()=>({})}; export const useToastStore={getState:()=>({showToast(){}})};
+        export const openExternalUrl=()=>{}; export const getPlexClientId=()=>'c'; export const CURRENT_APP_VERSION='t';
+        export const authenticatedFetch=async()=>{throw new Error('x')}; export const getAuthenticatedHeaders=async h=>h; export const resolveSeenItApiCandidates=()=>[]; export const resolveSeenItApiUrl=v=>v;
+        export const getPlexMediaKey=()=>''; export const usePlexAvailabilityStore={getState:()=>({})};
+        export const getPlexLastSyncTimestamp=()=>0,setPlexLastSyncTimestamp=()=>{},getPlexResolutionCache=()=>({}),setPlexResolutionCache=()=>{},mergePlexResolutionCaches=(a,b)=>({...a,...b}),compactPlexResolutionCache=v=>v,getPlexUserStorageKey=()=>'',reconcilePlexTokenWithCloud=()=>null,getStoredPlexToken=()=>'',PLEX_CREDENTIALS_CLEARED_EVENT='e';
+      `,
+          }));
+        },
+      },
+    ],
+  });
+  const ports = {
+    tmdb: [] as string[],
+    fetches: [] as Array<{ url: string; signal?: AbortSignal }>,
+    onFetch: null as null | (() => void),
+  };
+  const module = {
+    exports: {} as {
+      resolvePlexItem: (
+        item: unknown,
+        token?: string,
+        signal?: AbortSignal
+      ) => Promise<unknown>;
+    },
+  };
+  vm.runInContext(
+    compiled.outputFiles[0].text,
+    vm.createContext({
+      module,
+      __ports: ports,
+      console,
+      URL,
+      AbortController,
+      setTimeout,
+      clearTimeout,
+      localStorage: storage(),
+      fetch: (url: string, init: { signal?: AbortSignal }) => {
+        ports.fetches.push({ url: String(url), signal: init?.signal });
+        ports.onFetch?.();
+        const aborted = () =>
+          Object.assign(new Error('aborted'), { name: 'AbortError' });
+        return new Promise((_resolve, reject) => {
+          if (init?.signal?.aborted) reject(aborted());
+          init?.signal?.addEventListener('abort', () => reject(aborted()));
+        });
+      },
+    })
+  );
+  const episode = {
+    type: 'episode',
+    guid: 'plex://episode/abc',
+    grandparentGuid: 'plex://show/5d9c086c46115600200aa2fe',
+    grandparentTitle: 'Série',
+    parentIndex: 1,
+    index: 2,
+  };
+
+  const revoked = new AbortController();
+  revoked.abort();
+  assert.equal(
+    await module.exports.resolvePlexItem(
+      episode,
+      'opaque-plex',
+      revoked.signal
+    ),
+    null
+  );
+  assert.deepEqual(
+    ports.fetches,
+    [],
+    'aucun appel Plex Discover après la déconnexion'
+  );
+  assert.deepEqual(ports.tmdb, [], 'aucune recherche TMDB non plus');
+
+  const live = new AbortController();
+  ports.onFetch = () => live.abort();
+  assert.equal(
+    await module.exports.resolvePlexItem(episode, 'opaque-plex', live.signal),
+    null
+  );
+  assert.equal(
+    ports.fetches.length,
+    1,
+    'la déconnexion pendant l’appel Plex en cours n’en lance pas d’autre'
+  );
+  assert.equal(
+    ports.fetches[0].signal?.aborted,
+    true,
+    'l’appel Plex en cours est coupé'
+  );
+  assert.match(
+    readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8'),
+    /resolvePlexItem\(item, plexToken, collectCancel\.signal\)/
+  );
 });

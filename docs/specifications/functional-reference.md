@@ -56,6 +56,7 @@ Les routes backend produit sont :
 - `GET /api/health` : identité et santé du backend canonique ;
 - `GET /api/media/tmdb/...` et `GET /api/media/tvdb/franchise` : façade métadonnées authentifiée ; TVDB ne reçoit que des identifiants externes exacts ;
 - `POST /api/plex/history` (`/api/plex-sync` alias) : full/delta Plex ;
+- `POST /api/plex/history/cancel` : arrête la collecte Plex en cours du compte pour un `syncId` (APK, #1158) ;
 - `POST /api/plex/availability` et `GET|POST /api/plex/resolve-slug` : disponibilité et ouverture ;
 - `POST /api/c411/test` et `POST /api/c411/search` : test/recherche C411 ;
 - `POST /api/service-proxy` : allowlist Sonarr/Radarr/qBittorrent ;
