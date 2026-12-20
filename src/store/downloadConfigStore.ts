@@ -252,9 +252,8 @@ export const useDownloadConfigStore = create<DownloadConfigState>()((set, get) =
       // Les secrets ne sont jamais écrits par le client : le backend les scelle (SEENIT-SECURITY-006).
       const api = await loadSecretsApi();
       const known = revealedSecrets?.uid === user.uid ? revealedSecrets : null;
-      // Une lecture dont l'empreinte n'est plus la dernière observée ne sert qu'à repérer les champs modifiés.
-      const fresh = Boolean(known && latestStoredFingerprint?.uid === user.uid && latestStoredFingerprint.fingerprint === known.fingerprint);
-      const secrets = api.selectDownloadSecretsToSeal(api.pickDownloadConfigSecrets(dataToSave), known, fresh);
+      // Retour Codex PR #1185 : seuls les champs modifiés ici partent, jamais une copie en cache.
+      const secrets = api.selectDownloadSecretsToSeal(api.pickDownloadConfigSecrets(dataToSave), known);
       if (known) revealedSecrets = { ...known, values: { ...known.values, ...secrets } };
       const docRef = doc(db, 'users', user.uid, 'settings', 'downloadConfig');
       await setDoc(docRef, api.withoutDownloadConfigSecrets(dataToSave), { merge: true });

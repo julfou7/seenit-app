@@ -65,24 +65,24 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   // Retours Codex PR #1185 : une valeur stockée inconnue (lecture en échec ou chiffré illisible) n'est jamais
   // remplacée par un champ vide lors d'un enregistrement.
   const current = { c411ApiKey: '', sonarrApiKey: 'typed', radarrApiKey: '', qbittorrentPassword: '' };
-  assert.deepEqual(selectDownloadSecretsToSeal(current, null, false), { sonarrApiKey: 'typed' });
-  assert.deepEqual(selectDownloadSecretsToSeal(current, { values: {}, unreadable: ['radarrApiKey'] }, true), {
-    c411ApiKey: '', sonarrApiKey: 'typed', qbittorrentPassword: ''
-  });
-  assert.equal(selectDownloadSecretsToSeal({ ...current, radarrApiKey: 'retyped' }, { values: {}, unreadable: ['radarrApiKey'] }, true).radarrApiKey, 'retyped');
+  assert.deepEqual(selectDownloadSecretsToSeal(current, null), { sonarrApiKey: 'typed' });
+  assert.deepEqual(selectDownloadSecretsToSeal(current, { values: {}, unreadable: ['radarrApiKey'] }), { sonarrApiKey: 'typed' });
+  assert.equal(selectDownloadSecretsToSeal({ ...current, radarrApiKey: 'retyped' }, { values: {}, unreadable: ['radarrApiKey'] }).radarrApiKey, 'retyped');
+  // Effacer une clé connue est une modification : la valeur vide part.
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...current, sonarrApiKey: '' }, { values: { sonarrApiKey: 'old' }, unreadable: [] }), { sonarrApiKey: '' });
   // Lecture périmée (un autre onglet a changé une clé) : seuls les champs modifiés ici partent.
   const stale = { values: { c411ApiKey: 'old-c411', sonarrApiKey: 'old-sonarr', radarrApiKey: '', qbittorrentPassword: '' }, unreadable: [] };
-  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values }, stale, false), {});
-  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values, sonarrApiKey: 'new-sonarr' }, stale, false), { sonarrApiKey: 'new-sonarr' });
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values }, stale), {});
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...stale.values, sonarrApiKey: 'new-sonarr' }, stale), { sonarrApiKey: 'new-sonarr' });
   // Champ devenu illisible : vidé dans le store, donc pas pris pour une saisie au prochain enregistrement.
   const corrupted = { values: { c411ApiKey: 'c' }, unreadable: ['sonarrApiKey' as const] };
   const reloaded = revealedSecretsForStore(corrupted);
   assert.deepEqual(reloaded, { c411ApiKey: 'c', sonarrApiKey: '', radarrApiKey: '', qbittorrentPassword: '' });
-  assert.equal('sonarrApiKey' in selectDownloadSecretsToSeal({ ...reloaded }, corrupted, true), false);
+  assert.equal('sonarrApiKey' in selectDownloadSecretsToSeal({ ...reloaded }, corrupted), false);
   assert.match(storeSource, /const secrets = revealedSecretsForStore\(revealedSecrets\);/);
   assert.match(storeSource, /\.\.\.revealedSecretsForStore\(revealedSecrets\) \}/);
-  assert.match(storeSource, /latestStoredFingerprint\.fingerprint === known\.fingerprint/);
-  assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known, fresh\)/);
+  assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known\)/);
+  assert.doesNotMatch(storeSource, /\bfresh\b/);
   assert.match(storeSource, /if \(latestStoredFingerprint\?\.uid !== uid \|\| latestStoredFingerprint\.fingerprint !== storedFingerprint\) return;/);
   assert.match(serverSource, /if \(plaintext === null\) unreadable\.push\(field\);/);
 

@@ -62,21 +62,20 @@ export function revealedSecretsForStore(revealed: RevealedDownloadSecrets): Reco
 }
 
 /**
- * Secrets à confier au backend lors d'un enregistrement. Seule une lecture à jour (`fresh`) autorise à
- * renvoyer toutes les valeurs connues ; sinon seuls les champs que l'utilisateur vient de modifier partent,
- * pour ne jamais réécrire une valeur périmée ou effacer une valeur stockée inconnue.
+ * Secrets à confier au backend lors d'un enregistrement : uniquement les champs que l'utilisateur a modifiés
+ * dans cet onglet. Une valeur connue n'est jamais renvoyée telle quelle, pour ne pas écraser une valeur plus
+ * récente écrite ailleurs, ni effacer une valeur stockée inconnue ou illisible.
  */
 export function selectDownloadSecretsToSeal(
   current: DownloadConfigSecrets,
-  known: RevealedDownloadSecrets | null,
-  fresh: boolean
+  known: RevealedDownloadSecrets | null
 ): DownloadConfigSecrets {
   const selected: DownloadConfigSecrets = {};
   for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
     const value = current[field] || '';
     const readable = known !== null && !known.unreadable.includes(field);
     const edited = readable ? value !== (known.values[field] || '') : value !== '';
-    if ((fresh && readable) || edited) selected[field] = value;
+    if (edited) selected[field] = value;
   }
   return selected;
 }
