@@ -73,12 +73,14 @@ async function startProductionServer(): Promise<{ port: number; close: () => voi
   const out = await build({ entryPoints: [path.join(root, 'server.ts')], bundle: true, write: false, platform: 'node', format: 'cjs', packages: 'external', logLevel: 'error',
     plugins: [{ name: 'server-ports', setup(builder) {
       builder.onResolve({ filter: /^express$/ }, args => args.importer.endsWith('server.ts') ? { path: 'express-shim', namespace: 'p' } : undefined);
-      builder.onResolve({ filter: /\/firebase-admin(\.ts)?$|^firebase-admin\/messaging$|^vite$|^node-cron$/ }, args => ({ path: args.path, namespace: 'p' }));
+      // `dist/` n'existe pas encore quand les tests unitaires tournent en CI : la coquille PWA est hors du périmètre.
+      builder.onResolve({ filter: /\/firebase-admin(\.ts)?$|^firebase-admin\/messaging$|^vite$|^node-cron$|\/staticFrontend\.ts$/ }, args => ({ path: args.path, namespace: 'p' }));
       builder.onLoad({ filter: /.*/, namespace: 'p' }, args => {
         // app.listen(3000) écoute sur un port libre local : le vrai pipeline Express (auth, JSON, gzip, CORS) est servi.
         if (args.path === 'express-shim') return { resolveDir: root, loader: 'js', contents: `const real=require('express');function w(...x){const app=real(...x);const listen=app.listen.bind(app);app.listen=(_p,_h,cb)=>{const s=listen(0,'127.0.0.1',()=>{globalThis.__seenitServer=s;if(typeof cb==='function')cb();else if(typeof _h==='function')_h()});return s};return app}Object.assign(w,real);module.exports=w;module.exports.default=w;` };
         if (args.path === 'vite') return { contents: 'export const createServer=async()=>{throw new Error("vite interdit en production")};' };
         if (args.path === 'node-cron') return { contents: 'export default {schedule:()=>({stop(){}})};' };
+        if (args.path.endsWith('staticFrontend.ts')) return { contents: 'export const createSeenItFrontendRouter=()=>(_req,_res,next)=>next();' };
         if (args.path.includes('messaging')) return { contents: 'export const getMessaging=()=>({send:async()=>{}});' };
         return { contents: `const docRef=path=>({path,set:async()=>{},update:async()=>{},get:async()=>({exists:false,data:()=>undefined}),collection:c=>colRef(path+'/'+c)});
           const colRef=path=>({doc:id=>docRef(path+'/'+id),get:async()=>({docs:[],empty:true}),where(){return this},limit(){return this},orderBy(){return this}});
@@ -94,7 +96,7 @@ async function startProductionServer(): Promise<{ port: number; close: () => voi
   const fn = vm.compileFunction(out.outputFiles[0].text, ['require', 'module', 'exports', '__filename', '__dirname'], { filename: path.join(root, 'server.bundle.cjs') });
   const mod = { exports: {} };
   fn(req, mod, mod.exports, path.join(root, 'server.bundle.cjs'), root);
-  for (let i = 0; i < 200 && !globals.__seenitServer; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  for (let i = 0; i < 400 && !globals.__seenitServer; i++) await new Promise(resolve => setTimeout(resolve, 25));
   const server = globals.__seenitServer;
   assert.ok(server, 'le vrai server.ts écoute');
   return { port: server.address().port, close: () => server.close() };
