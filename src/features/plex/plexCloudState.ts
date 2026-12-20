@@ -36,6 +36,8 @@ export async function persistPlexCloudState(
     // Empreinte de la dernière Watchlist entièrement traitée (SEENIT-PLEX-011).
     if (values.watchlistFingerprint) next.watchlistFingerprint = values.watchlistFingerprint;
 
-    transaction.set(plexRef, next, { merge: true });
+    // #1171 : `merge: true` fusionnait la map champ par champ, si bien que les entrées retirées par le
+    // plafond du cache de résolution restaient dans le document. Chaque champ écrit remplace le précédent.
+    transaction.set(plexRef, next, { mergeFields: Object.keys(next) });
   });
 }
