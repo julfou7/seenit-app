@@ -26,6 +26,8 @@ export interface ToastMessageObj {
    * (identité TMDB exacte), quel que soit le type du toast.
    */
   media?: { tmdbId: number; mediaType: 'tv' | 'movie' } | null;
+  /** #1046 : fin de saison ou final de série célébrés dans le toast « vu » lui-même. */
+  celebration?: 'season' | 'series';
 }
 
 export interface ToastItem {

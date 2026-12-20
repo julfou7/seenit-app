@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Archive, Trash2, Ban, Info, Clock, AlertCircle, RotateCcw, Bell, BellOff, Heart, HeartOff } from 'lucide-react';
+import { Archive, Trash2, Ban, Info, Clock, AlertCircle, RotateCcw, Bell, BellOff, Heart, HeartOff, PartyPopper, Trophy } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { createPortal } from 'react-dom';
 import { useToastStore, ToastMessageObj } from '../store/toastStore';
@@ -244,6 +244,11 @@ export function ToastContainer() {
 
   const renderIcon = (size = 14) => {
     const glyph = size + 3;
+    // #1046 : fin de saison ou de série, célébrée dans le toast « vu » lui-même.
+    if (parsed.celebration) {
+      const Celebrate = parsed.celebration === 'series' ? Trophy : PartyPopper;
+      return <Celebrate data-toast-celebration={parsed.celebration} size={size + 2} className="shrink-0 text-amber-300 motion-safe:animate-bounce" aria-hidden="true" />;
+    }
     if (parsed.iconSymbol) {
       return (
         <SeenItGlyph

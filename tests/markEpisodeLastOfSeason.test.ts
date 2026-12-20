@@ -45,7 +45,8 @@ test('dernier épisode coché depuis l’accueil : un seul marquage même si l�
 test('le marquage d’accueil déclenche la célébration de fin de saison', async () => {
   const { readFileSync } = await import('node:fs');
   const source = readFileSync('src/features/shows/markEpisodeWatched.ts', 'utf8');
-  assert.match(source, /useCelebrationStore\.getState\(\)\.celebrate\(detectCompletionCelebration\(\{/);
+  assert.match(source, /const celebration = detectCompletionCelebration\(\{/);
+  assert.match(source, /episodeSeenToast\(\{ title: targetShow\.title, season: sNum, episode: eNum, posterPath: targetShow\.posterPath, celebration \}\)/);
   assert.match(source, /season: sNum, wasSeen: prevSeenEpisodes\.includes\(epKey\), previousSeen: prevSeenEpisodes, nextSeen: newSeenSet,/);
   const { detectCompletionCelebration } = await import('../src/features/shows/completionCelebration.ts');
   const aired = Array.from({ length: 7 }, (_, i) => ({ episode_number: i + 1, air_date: '2023-10-05' }));

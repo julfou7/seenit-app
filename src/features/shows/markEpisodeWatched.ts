@@ -4,7 +4,7 @@ import { tmdb } from './tmdb';
 import { useToastStore } from '../../store/toastStore';
 import { useLogStore } from '../../store/logStore';
 import { getTodayStr, scrollAllCarouselsToStart } from '../../lib/utils';
-import { detectCompletionCelebration, useCelebrationStore } from './completionCelebration';
+import { detectCompletionCelebration, episodeSeenToast } from './completionCelebration';
 import { type Show } from '../../types';
 import { db, auth } from '../../lib/firebase';
 import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
@@ -61,8 +61,6 @@ async function markEpisodeWatchedOnce(
   if (!initiatingUid || targetShow.userId && targetShow.userId !== initiatingUid) return false;
 
   const epKey = `${sNum}x${eNum}`;
-  const sNumStr = String(sNum).padStart(2, '0');
-  const eNumStr = String(eNum).padStart(2, '0');
 
   const prevSeenEpisodes = targetShow.seenEpisodes || [];
   const prevEpisodeRecords = targetShow.episodeRecords || {};
@@ -231,16 +229,16 @@ async function markEpisodeWatchedOnce(
   }
 
   if (auth.currentUser?.uid !== initiatingUid) return false;
-  // Retour terrain du 15/11 : la fin de saison cochée depuis l'accueil n'était pas célébrée (#436).
-  useCelebrationStore.getState().celebrate(detectCompletionCelebration({
+  // Retour terrain du 15/11 : la fin de saison cochée depuis l'accueil est célébrée (#436), dans le toast « vu » (#1046).
+  const celebration = detectCompletionCelebration({
     season: sNum, wasSeen: prevSeenEpisodes.includes(epKey), previousSeen: prevSeenEpisodes, nextSeen: newSeenSet,
     seasonEpisodes, today: getTodayStr(), nextEpisodeToWatch: optimisticNextEp,
     seriesEnded: Boolean(targetShow.seriesEnded || targetShow.tmdbStatus === 'Ended' || targetShow.tmdbStatus === 'Canceled'),
-  }), targetShow.title);
+  });
   scrollAllCarouselsToStart();
 
   useToastStore.getState().showToast(
-    `« ${targetShow.title} » S${sNumStr} | E${eNumStr} marqué comme vu !`,
+    episodeSeenToast({ title: targetShow.title, season: sNum, episode: eNum, posterPath: targetShow.posterPath, celebration }),
     'success',
     targetShow,
     async () => {
@@ -260,7 +258,7 @@ async function markEpisodeWatchedOnce(
       if (user && targetShow.id) {
         try {
           const stringId = String(targetShow.id);
-          const cleanRollback: any = {};
+          const cleanRollback: Record<string, unknown> = {};
           Object.entries(rollbackUpdates).forEach(([key, val]) => {
             cleanRollback[key] = val === undefined ? null : val;
           });
