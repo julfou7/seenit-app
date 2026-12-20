@@ -103,12 +103,49 @@ test('SEENIT-PLEX-005 protège réellement la réponse POST /api/plex/history', 
     assert.ok(address && typeof address === 'object');
     const response = await fetch(`http://127.0.0.1:${address.port}/api/plex/history`, { method: 'POST' });
     assert.equal(response.status, 200);
-    const payload = await response.json() as any;
+    const payload = await response.json() as { history: unknown[]; watchlist: unknown[] };
     assert.equal(payload.history.length, 0);
     assert.equal(payload.watchlist.length, 1);
   } finally {
     await new Promise<void>((resolve, reject) => {
       server.close(error => error ? reject(error) : resolve());
     });
+  }
+});
+
+test('SEENIT-PLEX-004 #1162 une collecte delta arrêtée par le compte ne relance aucun appel Plex pour enrichir sa réponse 200 partielle', async () => {
+  const plexCalls: string[] = [];
+  const realFetch = globalThis.fetch;
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { (req as express.Request & { user?: { uid: string } }).user = { uid: 'user-1162' }; next(); });
+  installAsyncRouteForwarding(app);
+  app.post('/api/plex/history', (_req, res) => {
+    // La route a vu l'arrêt (/api/plex/history/cancel) mais répond encore 200 avec une collecte partielle.
+    const stop = new AbortController();
+    stop.abort();
+    res.locals.plexCollectSignal = stop.signal;
+    res.json({ history: [], watchlist: [], incompleteSources: ['délai de collecte dépassé'], totalFound: 0 });
+  });
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve, reject) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    instance.once('error', reject);
+  });
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(url).hostname === '127.0.0.1') return realFetch(input, init);
+    plexCalls.push(url);
+    return Promise.reject(new Error('appel Plex interdit après l’arrêt'));
+  }) as typeof fetch;
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const response = await realFetch(`http://127.0.0.1:${address.port}/api/plex/history`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ delta: true, clientId: 'c' }) });
+    assert.equal(response.status, 200);
+    await response.json();
+    assert.deepEqual(plexCalls, [], 'aucun appel Plex après l’arrêt de la collecte');
+  } finally {
+    globalThis.fetch = realFetch;
+    await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
   }
 });

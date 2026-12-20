@@ -556,7 +556,7 @@ async function getPlexServers(
   timeoutMs: number = 7000,
   userScope = 'anonymous',
   cancel?: AbortSignal
-): Promise<any[]> {
+): Promise<PlexRawItem[]> {
   const now = Date.now();
   prunePlexServersCache(now);
   const cacheKey = getPlexServersCacheKey(token, userScope);
@@ -1129,6 +1129,8 @@ async function startServer() {
       const syncCursor = Date.now();
       // SEENIT-PLEX-012 : une seule collecte, arrêtée si l'app se déconnecte et bornée sous le délai Cloud Run.
       const requestAbort = new AbortController();
+      // #1162 : lu par le garde de réponse Plex, qui ne lance plus l'enrichissement d'une collecte arrêtée.
+      res.locals.plexCollectSignal = requestAbort.signal;
       res.on('close', () => { if (!res.writableFinished) requestAbort.abort(); });
       const collectDeadline = AbortSignal.timeout(delta ? PLEX_DELTA_COLLECT_DEADLINE_MS : PLEX_FULL_COLLECT_DEADLINE_MS);
       const routeSignal = (timeoutMs: number) => AbortSignal.any([AbortSignal.timeout(timeoutMs), requestAbort.signal, collectDeadline]);

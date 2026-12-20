@@ -289,10 +289,11 @@ async function loadPlexDeltaResolutionCache(uid: string): Promise<Record<string,
     const snapshot = await adminDb.doc(`users/${uid}/settings/plex`).get();
     const cache = snapshot.get('resolutionCache');
     return cache && typeof cache === 'object' && !Array.isArray(cache) ? cache : {};
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const failure = error as { code?: unknown; name?: unknown } | null;
     emitOperationalEvent({
       code: 'PLEX_SNAPSHOT_STORE_FAILED',
-      context: { action: 'read-resolution-cache', errorCode: String(error?.code ?? error?.name ?? 'READ_FAILED') },
+      context: { action: 'read-resolution-cache', errorCode: String(failure?.code ?? failure?.name ?? 'READ_FAILED') },
       domain: 'plex',
       level: 'warn'
     });
@@ -978,7 +979,11 @@ function installPlexWatchEvidenceResponseGuard(app: Application): void {
       if (responseScheduled) return res;
       responseScheduled = true;
       // #1158 : une collecte en échec, arrêtée ou abandonnée par l'app n'interroge plus Plex pour enrichir sa réponse.
-      if (connectionClosed || res.statusCode >= 400) return originalJson(sanitizePlexSyncWatchEvidence(body));
+      // #1162 : un arrêt par /api/plex/history/cancel laisse la connexion native ouverte et la route peut répondre 200
+      // partiel ; le signal d'arrêt de la collecte (res.locals) suffit alors à sauter l'enrichissement.
+      const collectSignal: unknown = res.locals.plexCollectSignal;
+      const collectStopped = collectSignal instanceof AbortSignal && collectSignal.aborted;
+      if (connectionClosed || collectStopped || res.statusCode >= 400) return originalJson(sanitizePlexSyncWatchEvidence(body));
       void enrichPlexDeltaResponse(req, body)
         .then(enriched => sendPlexJsonResponse(req, res, originalJson, sanitizePlexSyncWatchEvidence(enriched)))
         .catch(() => originalJson(sanitizePlexSyncWatchEvidence(body)));
