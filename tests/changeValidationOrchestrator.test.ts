@@ -71,3 +71,21 @@ test('SEENIT-QUALITY-007 conserve l’audit de dépendances dans la sortie CI', 
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test('#877 validate:change rejoue le smoke navigateur PWA en local quand Chrome est disponible, sinon nomme la commande', () => {
+  const { planLocalBrowserSmoke } = require('../scripts/validate-change.cjs') as {
+    planLocalBrowserSmoke: (mode: string, env: Record<string, string | undefined>, findChrome: () => string) => { action: string; chrome?: string; reason?: string };
+  };
+  const found = () => '/opt/chrome';
+  const missing = () => { throw new Error('Chrome/Chromium introuvable'); };
+  assert.deepEqual(planLocalBrowserSmoke('apk', {}, found), { action: 'run', chrome: '/opt/chrome' }, 'changement embarqué + Chrome : smoke local');
+  assert.equal(planLocalBrowserSmoke('apk', {}, missing).action, 'warn', 'sans navigateur : avertissement, jamais bloquant');
+  assert.equal(planLocalBrowserSmoke('apk', { SEENIT_SKIP_LOCAL_BROWSER_SMOKE: 'true' }, found).action, 'warn', 'désactivation explicite toujours annoncée');
+  assert.equal(planLocalBrowserSmoke('apk', { GITHUB_ACTIONS: 'true' }, found).action, 'skip', 'la CI garde son job PWA Browser Quality Gate séparé');
+  assert.equal(planLocalBrowserSmoke('light', {}, found).action, 'skip');
+  assert.equal(planLocalBrowserSmoke('backend', {}, found).action, 'skip');
+
+  const source = fs.readFileSync('scripts/validate-change.cjs', 'utf8');
+  assert.ok(source.indexOf('runLocalBrowserSmoke(classification.mode)') > source.indexOf("['run', 'build']"), 'le smoke suit le build');
+  assert.match(source, /Smoke navigateur PWA non exécuté localement : \$\{plan\.reason\}\. Avant de pousser, lancez CHROME_BIN=<chemin de Chrome> node scripts\/pwa-browser-smoke\.cjs/);
+});
