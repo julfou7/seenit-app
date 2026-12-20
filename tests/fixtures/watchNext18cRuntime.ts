@@ -68,6 +68,7 @@ export const updateShow = async (id: string, patch: Partial<Show>) => {
 export const doc = (_db: unknown, ...path: string[]) => path;
 
 export const arrayUnion = (...values: string[]) => ({ union: values });
+export const arrayRemove = (...values: string[]) => ({ remove: values });
 
 let releaseHeld: () => void = () => {};
 
