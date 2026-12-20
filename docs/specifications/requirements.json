@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.382",
+  "applicationVersion": "1.4.383",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -2095,6 +2095,25 @@
         {
           "file": "tests/cloudRunCandidate.test.ts",
           "contains": "SEENIT-RUNTIME-001 prépare une candidate image en conservant la configuration et le trafic"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-SECURITY-007",
+      "title": "Le jeton Plex du compte est scellé côté serveur et comparé par empreinte",
+      "targets": [
+        "pwa",
+        "apk",
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/plexTokenSealing.test.ts",
+          "contains": "SEENIT-SECURITY-007 un jeton scellé se réconcilie par empreinte et ne se déchiffre qu’en cas d’écart"
+        },
+        {
+          "file": "tests/plexTokenSealing.test.ts",
+          "contains": "SEENIT-SECURITY-007 le jeton Plex n’est écrit et lu que par le backend, la révocation compare l’empreinte"
         }
       ]
     },

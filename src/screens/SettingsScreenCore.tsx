@@ -60,8 +60,10 @@ import {
   getPlexLastSyncTimestamp,
   getStoredPlexToken,
   getStoredPlexUsername,
+  reconcilePlexTokenWithCloud,
   storePlexCredentials
 } from '../features/plex/plexStorage';
+import { revealPlexToken, sealPlexToken } from '../features/plex/plexTokenApi';
 import { usePlexAvailabilityStore } from '../features/plex/plexAvailability';
 import { readUserScopedJson, subscribeUserScopedStorageField, writeUserScopedJson } from '../lib/userIsolation';
 import { resolveNotificationMediaVisual } from '../features/notifications/notificationMedia';
@@ -190,8 +192,8 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         if (!active || !res.authToken || auth.currentUser?.uid !== uid) return;
 
         const username = res.username || '';
-        const plexRef = doc(db, 'users', uid, 'settings', 'plex');
-        await setDoc(plexRef, { authToken: res.authToken, username }, { merge: true });
+        // SEENIT-SECURITY-007 : le backend scelle le jeton avant de l'écrire dans `settings/plex`.
+        await sealPlexToken(uid, res.authToken, username);
 
         if (!active || auth.currentUser?.uid !== uid) return;
         storePlexCredentials(uid, res.authToken, username);
@@ -361,14 +363,8 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
           const plexRef = doc(db, 'users', currentUser.uid, 'settings', 'plex');
           const snapPlex = await getDoc(plexRef);
 
-          if (snapPlex.exists() && snapPlex.data()?.authToken) {
-            const cloudPlexToken = snapPlex.data().authToken;
-            setPlexToken(cloudPlexToken);
-            storePlexCredentials(currentUser.uid, cloudPlexToken, snapPlex.data()?.username || '');
-          } else {
-            setPlexToken(null);
-            clearPlexCredentials(currentUser.uid);
-          }
+          const plexUid = currentUser.uid;
+          setPlexToken(await reconcilePlexTokenWithCloud(plexUid, snapPlex.exists() ? snapPlex.data() : {}, () => revealPlexToken(plexUid)));
         } catch (e: unknown) {
           const errorMessage = e instanceof Error ? e.message : String(e);
           const isOffline = !navigator.onLine ||
@@ -451,9 +447,9 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
       // Recharger Plex
       const plexRef = doc(db, 'users', user.uid, 'settings', 'plex');
       const snapPlex = await getDoc(plexRef);
+      const plexUid = user.uid;
       if (snapPlex.exists() && snapPlex.data()?.authToken) {
-        setPlexToken(snapPlex.data().authToken);
-        storePlexCredentials(user.uid, snapPlex.data().authToken, snapPlex.data()?.username || '');
+        setPlexToken(await reconcilePlexTokenWithCloud(plexUid, snapPlex.data(), () => revealPlexToken(plexUid)));
       }
 
       showToast("✅ Données Cloud rechargées avec succès !", "success");

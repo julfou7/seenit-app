@@ -1,5 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { resolveSeenItApiUrl } from '../../lib/seenitApi.ts';
+import { isSealedSettingsSecret } from '../security/settingsSecretFormat.ts';
+import { plexTokenFingerprint } from './plexTokenFingerprint.ts';
 
 interface SeenItPlexBackgroundPlugin {
   setCredentials(options: { uid: string; token: string }): Promise<void>;
@@ -186,19 +188,45 @@ export function clearPlexCredentials(uid?: string | null): void {
  * de jeton (déconnexion depuis un autre appareil), le jeton local est effacé et aucune
  * synchro ne part. Un jeton local n'est jamais recopié vers le cloud.
  */
-export function reconcilePlexTokenWithCloud(
+export interface RevealedPlexToken {
+  authToken: string;
+  username: string;
+}
+
+/**
+ * Le cloud fait foi pour le jeton Plex du compte (SEENIT-PLEX-004). SEENIT-SECURITY-007 (#1164) : le jeton
+ * cloud est scellé par le backend ; l'appareil garde son jeton local tant que son empreinte correspond à
+ * `authTokenId`, et ne demande le jeton en clair au backend (`reveal`) qu'en cas d'écart. Un jeton hérité
+ * encore en clair reste utilisable et `reveal` le fait sceller au passage.
+ */
+export async function reconcilePlexTokenWithCloud(
   uid: string,
-  cloudState: { authToken?: unknown; username?: unknown }
-): string | null {
+  cloudState: { authToken?: unknown; authTokenId?: unknown; username?: unknown },
+  reveal?: () => Promise<RevealedPlexToken>
+): Promise<string | null> {
   const cloudToken = typeof cloudState.authToken === 'string' ? cloudState.authToken.trim() : '';
   if (!cloudToken) {
     if (getStoredPlexToken(uid)) clearPlexCredentials(uid);
     return null;
   }
-  if (getStoredPlexToken(uid) !== cloudToken) {
-    storePlexCredentials(uid, cloudToken, typeof cloudState.username === 'string' ? cloudState.username : '');
+  if (!isSealedSettingsSecret(cloudToken)) {
+    if (getStoredPlexToken(uid) !== cloudToken) {
+      storePlexCredentials(uid, cloudToken, typeof cloudState.username === 'string' ? cloudState.username : '');
+    }
+    if (reveal) void reveal().catch(() => undefined);
+    return cloudToken;
   }
-  return cloudToken;
+  const localToken = getStoredPlexToken(uid);
+  if (localToken && cloudState.authTokenId === plexTokenFingerprint(localToken)) return localToken;
+  if (!reveal) throw new Error('Jeton Plex chiffré : lecture par le serveur requise.');
+  const revealed = await reveal();
+  const token = revealed.authToken.trim();
+  if (!token) {
+    if (localToken) clearPlexCredentials(uid);
+    return null;
+  }
+  if (localToken !== token) storePlexCredentials(uid, token, revealed.username);
+  return token;
 }
 
 export function getPlexLastSyncTimestamp(uid?: string | null): number | undefined {

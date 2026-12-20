@@ -1,6 +1,7 @@
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { PLEX_CREDENTIALS_CLEARED_EVENT } from './plexStorage';
+import { plexTokenFingerprint } from './plexTokenFingerprint';
 
 /** Levée quand Plex est déconnecté (ici ou sur un autre appareil) pendant une synchro déjà lancée (#1145). */
 export class PlexTokenRevokedError extends Error {
@@ -10,9 +11,16 @@ export class PlexTokenRevokedError extends Error {
   }
 }
 
-/** Le jeton cloud a disparu ou a changé : une synchro lancée avec `token` n'est plus autorisée. */
-export function isPlexTokenRevoked(cloudState: { authToken?: unknown } | undefined, token: string): boolean {
+/**
+ * Le jeton cloud a disparu ou a changé : une synchro lancée avec `token` n'est plus autorisée.
+ * SEENIT-SECURITY-007 (#1164) : le jeton scellé se compare par son empreinte `authTokenId` ; un document
+ * hérité encore en clair se compare directement jusqu'à sa migration.
+ */
+export function isPlexTokenRevoked(cloudState: { authToken?: unknown; authTokenId?: unknown } | undefined, token: string): boolean {
   const cloudToken = typeof cloudState?.authToken === 'string' ? cloudState.authToken.trim() : '';
+  if (!cloudToken) return true;
+  const cloudTokenId = typeof cloudState?.authTokenId === 'string' ? cloudState.authTokenId : '';
+  if (cloudTokenId) return cloudTokenId !== plexTokenFingerprint(token);
   return cloudToken !== token;
 }
 

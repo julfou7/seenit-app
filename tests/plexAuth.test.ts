@@ -233,11 +233,11 @@ test('le parcours UI Plex utilise un poller unique annulable et reste lié au Fi
 
 test('la première synchro Plex ne part qu’après persistance locale et cloud du token validé', () => {
   const settingsSource = readFileSync('src/screens/SettingsScreenCore.tsx', 'utf8');
-  const persistCloudIndex = settingsSource.indexOf("await setDoc(plexRef, { authToken: res.authToken, username }, { merge: true })");
+  const persistCloudIndex = settingsSource.indexOf('await sealPlexToken(uid, res.authToken, username)');
   const persistLocalIndex = settingsSource.indexOf('storePlexCredentials(uid, res.authToken, username)');
   const syncIndex = settingsSource.indexOf('await performPlexSync({ delta: false, silent: false, ignoreCooldown: true })');
 
-  assert.ok(persistCloudIndex >= 0, 'persistance Firestore absente');
+  assert.ok(persistCloudIndex >= 0, 'persistance chiffrée par le backend absente');
   assert.ok(persistLocalIndex > persistCloudIndex, 'le stockage local doit suivre Firestore');
   assert.ok(syncIndex > persistLocalIndex, 'la première synchro doit suivre la persistance validée');
 });

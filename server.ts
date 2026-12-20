@@ -10,6 +10,7 @@ import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { planPersonalWebhookConfig } from './src/features/downloads/downloadWebhookSecretStore.ts';
 import { loadSettingsEncryptionKey, readStoredSettingsSecret, sealSettingsSecret, settingsSecretAad } from './src/features/security/settingsSecretCipher.ts';
 import { DOWNLOAD_CONFIG_SECRET_FIELDS, isSealedSettingsSecret, type DownloadConfigSecretField } from './src/features/security/settingsSecretFormat.ts';
+import { plexTokenFingerprint } from './src/features/plex/plexTokenFingerprint.ts';
 import { createPlexSyncProgressReporter } from "./src/features/runtime/plexSyncProgressReporter.ts";
 import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurrency.ts";
 
@@ -718,7 +719,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.382',
+        'X-Plex-Version': '1.4.383',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -2333,7 +2334,7 @@ async function startServer() {
         });
       }
 
-      const normalizedLibraryAvailability: any[] = [];
+      const normalizedLibraryAvailability: Array<Record<string, unknown>> = [];
       const availabilitySeen = new Set<string>();
       for (const entry of libraryAvailabilityItems) {
         const meta = unwrapPlexMediaItem(entry.raw || {});
@@ -2996,6 +2997,51 @@ async function startServer() {
       update[field] = plaintext ? sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext) : '';
     }
     if (Object.keys(update).length > 0) await adminDb.doc(`users/${uid}/settings/downloadConfig`).set(update, { merge: true });
+    return res.json({ success: true });
+  });
+
+  // SEENIT-SECURITY-007 (#1164) : jeton Plex scellé par compte, avec une empreinte non secrète pour la révocation.
+  const plexTokenAad = (uid: string) => settingsSecretAad(uid, 'plex', 'authToken');
+
+  app.get('/api/settings/plex/token', requireAuth, rateLimit('plex-token-read', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const plexRef = adminDb.doc(`users/${uid}/settings/plex`);
+    const result = await adminDb.runTransaction(async transaction => {
+      const snapshot = await transaction.get(plexRef);
+      const stored = snapshot.get('authToken');
+      const plaintext = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, plexTokenAad(uid), stored);
+      if (plaintext === null) return null;
+      const username = snapshot.get('username');
+      // Un jeton hérité en clair (ou sans empreinte) est scellé à la première lecture, dans la même transaction.
+      if (plaintext && (!isSealedSettingsSecret(stored) || snapshot.get('authTokenId') !== plexTokenFingerprint(plaintext))) {
+        transaction.set(plexRef, {
+          authToken: isSealedSettingsSecret(stored) ? stored : sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, plexTokenAad(uid), plaintext),
+          authTokenId: plexTokenFingerprint(plaintext)
+        }, { merge: true });
+      }
+      return { authToken: plaintext, username: typeof username === 'string' ? username : '' };
+    });
+    res.set('Cache-Control', 'private, no-store');
+    if (!result) return res.status(409).json({ code: 'SECRET_UNREADABLE', error: 'Jeton Plex chiffré illisible' });
+    return res.json(result);
+  });
+
+  app.put('/api/settings/plex/token', requireAuth, rateLimit('plex-token-write', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const rawToken: unknown = req.body?.authToken;
+    const rawUsername: unknown = req.body?.username ?? '';
+    if (typeof rawToken !== 'string' || !rawToken.trim() || rawToken.length > 512) return res.status(400).json({ error: 'Jeton Plex invalide' });
+    if (typeof rawUsername !== 'string' || rawUsername.length > 256) return res.status(400).json({ error: 'Nom Plex invalide' });
+    const authToken = rawToken.trim();
+    await adminDb.doc(`users/${uid}/settings/plex`).set({
+      authToken: sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, plexTokenAad(uid), authToken),
+      authTokenId: plexTokenFingerprint(authToken),
+      username: rawUsername.trim()
+    }, { merge: true });
     return res.json({ success: true });
   });
 

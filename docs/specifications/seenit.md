@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.382**
+Version applicative : **1.4.383**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -2158,6 +2158,14 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   est scellée à la première lecture. Sans clé côté serveur, l'API répond 503 et aucun chiffré n'est jamais rendu
   comme clé utilisable. La clé C411, utilisée par le seul backend, est lue scellée. Une fuite de la base ou d'une
   sauvegarde ne livre donc aucun secret ; une session valide du compte peut toujours les obtenir par l'API.
+- **SEENIT-SECURITY-007** — Le jeton Plex du compte (`users/{uid}/settings/plex.authToken`) suit la même règle
+  que SEENIT-SECURITY-006 (#1164, audit Firestore du 20/12/2026) : le backend le scelle (données associées UID,
+  `plex`, `authToken`) via `PUT /api/settings/plex/token` et le révèle à son seul propriétaire par
+  `GET /api/settings/plex/token`, qui scelle aussi un jeton hérité en clair. À côté, `authTokenId` porte une
+  empreinte SHA-256 non secrète du jeton : chaque appareil compare son jeton local à cette empreinte, sans
+  déchiffrer, pour la réconciliation et la révocation de SEENIT-PLEX-004, et ne demande le jeton au backend qu'en
+  cas d'écart. Un chiffré n'est jamais pris pour un jeton. Les règles refusent toute écriture client de
+  `authToken` et `authTokenId` ; la suppression du document (« Déconnecter Plex ») reste permise.
 - **SEENIT-OBSERVABILITY-001** — Le backend peut émettre des événements opérationnels JSON à code
   stable, sans message libre ni donnée utilisateur. Un lot CI périodique peut transformer uniquement
   les anomalies appartenant à une allowlist haute confiance en issues GitHub : il applique une
