@@ -149,3 +149,42 @@ test('SEENIT-PLEX-004 #1162 une collecte delta arrêtée par le compte ne relanc
     await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
   }
 });
+
+test('SEENIT-PLEX-004 #1162 un arrêt reçu pendant l’enrichissement delta coupe ses appels Plex en cours', async () => {
+  const realFetch = globalThis.fetch;
+  const stop = new AbortController();
+  const plexSignals: AbortSignal[] = [];
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => { (req as express.Request & { user?: { uid: string } }).user = { uid: 'user-1162-late' }; next(); });
+  installAsyncRouteForwarding(app);
+  app.post('/api/plex/history', (_req, res) => {
+    res.locals.plexCollectSignal = stop.signal;
+    res.json({ history: [], watchlist: [], totalFound: 0 });
+  });
+  const server = await new Promise<ReturnType<typeof app.listen>>((resolve, reject) => {
+    const instance = app.listen(0, '127.0.0.1', () => resolve(instance));
+    instance.once('error', reject);
+  });
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (new URL(url).hostname === '127.0.0.1') return realFetch(input, init);
+    // Plex ne répond pas : l'arrêt du compte arrive pendant cet appel d'enrichissement.
+    if (init?.signal) plexSignals.push(init.signal);
+    setTimeout(() => stop.abort(), 20);
+    return new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+    });
+  }) as typeof fetch;
+  try {
+    const address = server.address();
+    assert.ok(address && typeof address === 'object');
+    const response = realFetch(`http://127.0.0.1:${address.port}/api/plex/history`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ delta: true, clientId: 'c' }) }).then(answer => answer.json());
+    const outcome = await Promise.race([response.then(() => 'répondu'), new Promise(resolve => setTimeout(() => resolve('toujours en cours'), 2_000))]);
+    assert.equal(outcome, 'répondu', 'la réponse part dès l’arrêt, sans attendre le délai des appels Plex');
+    assert.ok(plexSignals.length > 0 && plexSignals.every(signal => signal.aborted), 'chaque appel Plex d’enrichissement est fermé');
+  } finally {
+    globalThis.fetch = realFetch;
+    await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+  }
+});

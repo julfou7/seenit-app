@@ -187,12 +187,18 @@ function readPlexItems(payload: any): any[] {
   return [];
 }
 
+/** #1162 : délai de l'appel, et arrêt de la collecte quand l'app l'a demandé pendant l'enrichissement delta. */
+function plexDeltaSignal(timeoutMs: number, cancel?: AbortSignal): AbortSignal {
+  return cancel ? AbortSignal.any([AbortSignal.timeout(timeoutMs), cancel]) : AbortSignal.timeout(timeoutMs);
+}
+
 async function fetchPlexJson(
   url: string,
   token: string,
   clientId: string,
   timeoutMs: number,
-  page?: { start: number; size: number }
+  page?: { start: number; size: number },
+  cancel?: AbortSignal
 ): Promise<any> {
   const headers: Record<string, string> = {
     'Accept': 'application/json',
@@ -206,7 +212,7 @@ async function fetchPlexJson(
 
   const response = await fetch(url, {
     headers,
-    signal: AbortSignal.timeout(timeoutMs)
+    signal: plexDeltaSignal(timeoutMs, cancel)
   });
   if (!response.ok) throw new Error(`PLEX_HTTP_${response.status}`);
   return response.json();
@@ -216,13 +222,14 @@ async function fetchPlexPagedItems(
   endpoint: string,
   token: string,
   clientId: string,
-  timeoutMs: number
+  timeoutMs: number,
+  cancel?: AbortSignal
 ): Promise<any[]> {
   const pageSize = 200;
   const items: any[] = [];
 
   for (let start = 0; start < 20_000; start += pageSize) {
-    const payload = await fetchPlexJson(endpoint, token, clientId, timeoutMs, { start, size: pageSize });
+    const payload = await fetchPlexJson(endpoint, token, clientId, timeoutMs, { start, size: pageSize }, cancel);
     const pageItems = readPlexItems(payload);
     items.push(...pageItems);
 
@@ -338,6 +345,7 @@ async function buildPlexDeltaWatchedLocator(params: {
   serverToken: string;
   clientId: string;
   parentMetadataCache: Map<string, Promise<any | null>>;
+  cancel?: AbortSignal;
 }): Promise<PlexDeltaWatchedLocator | null> {
   const item = unwrapPlexMediaItem(params.item);
   const ratingKey = getPlexMetadataLookupKey(item);
@@ -379,7 +387,9 @@ async function buildPlexDeltaWatchedLocator(params: {
           `${params.baseUri}/library/metadata/${encodeURIComponent(parentRatingKey)}?includeGuids=1`,
           params.serverToken,
           params.clientId,
-          6000
+          6000,
+          undefined,
+          params.cancel
         ).then(payload => readPlexItems(payload)[0] || null).catch(() => null);
         params.parentMetadataCache.set(cacheKey, parentPromise);
       }
@@ -541,7 +551,11 @@ interface PlexDeltaSnapshotResult {
   recheckedUnwatchCandidates?: number;
 }
 
+/** #1162 : signal d'arrêt de la collecte, par requête, transmis par le garde de réponse à l'enrichissement delta. */
+const plexDeltaCancels = new WeakMap<object, AbortSignal>();
+
 async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnapshotResult> {
+  const cancel = plexDeltaCancels.get(req);
   const token = typeof req.headers?.['x-plex-token'] === 'string' ? req.headers['x-plex-token'] : '';
   const clientId = typeof req.body?.clientId === 'string' ? req.body.clientId : 'seenit-delta';
   const uid = String(req.user?.uid || '').trim();
@@ -574,7 +588,7 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
         'X-Plex-Token': token,
         'X-Plex-Client-Identifier': clientId
       },
-      signal: AbortSignal.timeout(8000)
+      signal: plexDeltaSignal(8000, cancel)
     }
   );
   if (!resourcesResponse.ok) throw new Error(`PLEX_RESOURCES_${resourcesResponse.status}`);
@@ -601,7 +615,7 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
       const safeUri = await validatePlexRemoteConnection(connection?.uri);
       if (!safeUri) continue;
       try {
-        const sectionsPayload = await fetchPlexJson(`${safeUri}/library/sections`, serverToken, clientId, 6000);
+        const sectionsPayload = await fetchPlexJson(`${safeUri}/library/sections`, serverToken, clientId, 6000, undefined, cancel);
         sections = readPlexItems(sectionsPayload);
         baseUri = safeUri;
         break;
@@ -627,7 +641,7 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
     const queries = buildPlexDeltaWatchedSectionQueries(baseUri, serverName, sections);
     const queryResults = await Promise.all(queries.map(async (query) => {
       try {
-        const pageItems = await fetchPlexPagedItems(query.endpoint, serverToken, clientId, 9000);
+        const pageItems = await fetchPlexPagedItems(query.endpoint, serverToken, clientId, 9000, cancel);
         const watchedItems = pageItems
           .filter((item: any) => Number(item?.viewCount ?? item?.view_count ?? 0) > 0)
           .map((item: any) => ({
@@ -648,7 +662,8 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
           baseUri: baseUri!,
           serverToken,
           clientId,
-          parentMetadataCache
+          parentMetadataCache,
+          cancel
         })));
         const locators = locatorResults.filter((locator): locator is PlexDeltaWatchedLocator => Boolean(locator));
         const unresolvedWatchedItems = watchedItems.flatMap((item, index) => {
@@ -721,7 +736,9 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
           `${server.baseUri}/library/metadata/${encodeURIComponent(locator.ratingKey)}?includeGuids=1`,
           server.serverToken,
           clientId,
-          6000
+          6000,
+          undefined,
+          cancel
         );
         const metadata = readPlexItems(metadataPayload)[0] || null;
         if (!metadata) return;
@@ -733,7 +750,8 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
           baseUri: server.baseUri,
           serverToken: server.serverToken,
           clientId,
-          parentMetadataCache: recheckParentMetadataCache
+          parentMetadataCache: recheckParentMetadataCache,
+          cancel
         });
         const authoritativeLocator = hydratePlexDeltaWatchedLocator({
           ...locator,
@@ -760,6 +778,8 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
     scannedServerIds: unwatchServerIds,
     confirmedUnwatched
   });
+  // #1162 : une collecte arrêtée pendant l'enrichissement ne remplace pas le snapshot connu.
+  cancel?.throwIfAborted();
   await persistPlexDeltaWatchedSnapshot(uid, nextLocators);
 
   // Une copie toujours vue gagne sur une copie explicitement recontrôlée non vue.
@@ -982,8 +1002,10 @@ function installPlexWatchEvidenceResponseGuard(app: Application): void {
       // #1162 : un arrêt par /api/plex/history/cancel laisse la connexion native ouverte et la route peut répondre 200
       // partiel ; le signal d'arrêt de la collecte (res.locals) suffit alors à sauter l'enrichissement.
       const collectSignal: unknown = res.locals.plexCollectSignal;
-      const collectStopped = collectSignal instanceof AbortSignal && collectSignal.aborted;
-      if (connectionClosed || collectStopped || res.statusCode >= 400) return originalJson(sanitizePlexSyncWatchEvidence(body));
+      const cancel = collectSignal instanceof AbortSignal ? collectSignal : undefined;
+      if (connectionClosed || cancel?.aborted || res.statusCode >= 400) return originalJson(sanitizePlexSyncWatchEvidence(body));
+      // Revue Codex #1181 : un arrêt reçu pendant l'enrichissement coupe aussi ses appels Plex en cours.
+      if (cancel) plexDeltaCancels.set(req, cancel);
       void enrichPlexDeltaResponse(req, body)
         .then(enriched => sendPlexJsonResponse(req, res, originalJson, sanitizePlexSyncWatchEvidence(enriched)))
         .catch(() => originalJson(sanitizePlexSyncWatchEvidence(body)));
