@@ -237,6 +237,10 @@ test('SEENIT-UPDATE-003 rend la diffusion Android idempotente face aux replays e
   unblock?.();
   const completed = await inFlight;
   assert.equal(completed.sent, 1);
+  // #1168 : l'accusé de diffusion expire par TTL Firestore, 180 jours après la dernière tentative.
+  const backend = readFileSync('src/features/release/releaseUpdatePushBackend.ts', 'utf8');
+  assert.match(backend, /RELEASE_DELIVERY_RETENTION_MS = 180 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(backend, /expireAt: new Date\(now \+ RELEASE_DELIVERY_RETENTION_MS\)/);
 });
 
 test('SEENIT-UPDATE-003 reprend seulement les échecs FCM explicites et supprime les tokens invalides', async () => {

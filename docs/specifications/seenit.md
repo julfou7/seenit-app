@@ -1490,7 +1490,8 @@ pour le cache des sagas et univers.
   transmet uniquement le résultat typé `no_release` à l'infrastructure FCM existante. Le titre et le
   scope viennent de l'intention SeenIt, jamais du torrent. Le backend authentifié ne cible que le UID
   courant et réserve transactionnellement une clé serveur `UID + requestId` avant l'envoi : un retry
-  ou une réponse perdue ne renvoie jamais une alerte déjà réservée. Un échec d'envoi ambigu n'est pas
+  ou une réponse perdue ne renvoie jamais une alerte déjà réservée. La réservation porte un `expireAt`
+  à 90 jours que la politique TTL Firestore utilise pour la supprimer (#1168). Un échec d'envoi ambigu n'est pas
   rejoué automatiquement. Le client conserve un reçu en attente, isolé par UID, pour retenter un
   échec de transport avant réservation à la reprise. Le tap ouvre la fiche TMDB exacte, avec saison/
   épisode, en PWA comme dans l'APK. La recherche privée s'exécute sur le support qui l'a lancée ; sa
@@ -1588,7 +1589,9 @@ pour le cache des sagas et univers.
   `julfou7/seenit-app`, tag sémantique `vX.Y.Z`, asset exact `SeenIt-vX.Y.Z.apk` et empreinte
   SHA-256 officielle. Le fichier `.sha256` est lu par l'API d'asset GitHub avec le jeton du backend,
   le dépôt étant privé. La première version cible uniquement les installations Android enregistrées et
-  autorisées ; la PWA n'est pas destinataire afin d'éviter un doublon sur le même compte.
+  autorisées ; la PWA n'est pas destinataire afin d'éviter un doublon sur le même compte. L'accusé de
+  diffusion par version et par installation porte un `expireAt` à 180 jours, rafraîchi à chaque
+  tentative, que la politique TTL Firestore utilise pour le supprimer (#1168).
 - **SEENIT-UPDATE-004** — Dans l'APK, un appui sur une notification de nouvelle version revient sur
   l'accueil « À voir », ferme la fiche éventuellement ouverte, force le contrôle canonique puis ouvre
   la fenêtre de mise à jour uniquement si une version plus récente est réellement disponible. Cette

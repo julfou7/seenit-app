@@ -19,6 +19,10 @@ test('SEENIT-NOTIFICATION-004 notifie une seule fois le UID de la demande', asyn
   assert.deepEqual(await deliverDownloadFailureReceipt({ ...options, uid: 'uid-b' }), { accepted: false });
   assert.deepEqual(await deliverDownloadFailureReceipt({ ...options, input: { ...receipt, failureCode: 'timeout' } }), { accepted: false });
   assert.equal(calls.length, 1);
+  // #1168 : la réservation serveur expire par TTL Firestore après 90 jours.
+  const backend = readFileSync(new URL('../src/features/downloads/downloadFailureNotificationBackend.ts', import.meta.url), 'utf8');
+  assert.match(backend, /DOWNLOAD_FAILURE_DELIVERY_RETENTION_MS = 90 \* 24 \* 60 \* 60 \* 1000/);
+  assert.match(backend, /expireAt: new Date\(createdAt\.getTime\(\) \+ DOWNLOAD_FAILURE_DELIVERY_RETENTION_MS\)/);
 });
 
 test('la notification nomme le média canonique et ouvre le scope exact sans détail torrent', () => {
