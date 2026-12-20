@@ -49,7 +49,7 @@ même jour ; lectures quotidiennes très en dessous du quota gratuit.
 | AUD-FS-10 | P2 | `readNewsIds` garde des ids supprimés | [#1172](https://github.com/julfou7/seenit-app/issues/1172) | corrigé : ids orphelins retirés (PR #1193) |
 | AUD-FS-11 | P2 | Champs dépréciés ou hors type dans `shows` | [#1173](https://github.com/julfou7/seenit-app/issues/1173) | corrigé côté code (PR #1194) ; champs existants à purger |
 | AUD-FS-12 | P2 | Redondances `lastSyncedAt`/`detailsSyncedAt` et `id` | [#1174](https://github.com/julfou7/seenit-app/issues/1174) | corrigé : `id` plus recopié (`SEENIT-DATA-010`) ; les deux horodatages ont des rôles distincts |
-| AUD-FS-13 | P2 | `plexWatchState` ne contient que des `false` | [#1175](https://github.com/julfou7/seenit-app/issues/1175) | ouvert |
+| AUD-FS-13 | P2 | `plexWatchState` ne contient que des `false` | [#1175](https://github.com/julfou7/seenit-app/issues/1175) | corrigé : miroir supprimé (`SEENIT-PLEX-006`) ; champs existants à purger |
 | AUD-FS-14 | P2 | Le type `Show` ne décrit pas toutes les valeurs écrites | [#1176](https://github.com/julfou7/seenit-app/issues/1176) | ouvert |
 | AUD-FS-15 | P2 | `episodeRecords` sans entrée `seenEpisodes` (4 séries) | [#1177](https://github.com/julfou7/seenit-app/issues/1177) | ouvert |
 | AUD-FS-16 | P2 | Horodatages mixtes, `air_date`, `fcmToken` factice | [#1178](https://github.com/julfou7/seenit-app/issues/1178) | ouvert |

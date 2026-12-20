@@ -6,8 +6,7 @@ function cloneShow(show: Show): Show {
   return {
     ...show,
     seenEpisodes: [...(show.seenEpisodes || [])],
-    episodeRecords: { ...(show.episodeRecords || {}) },
-    plexWatchState: { ...(show.plexWatchState || {}) }
+    episodeRecords: { ...(show.episodeRecords || {}) }
   };
 }
 
@@ -16,12 +15,6 @@ function recomputeLastWatchedAt(records: Show['episodeRecords']): number | undef
     .map(record => Number(record?.watchedAt))
     .filter(value => Number.isFinite(value) && value > 0);
   return timestamps.length > 0 ? Math.max(...timestamps) : undefined;
-}
-
-function getWatchStateStorageKey(state: PlexLibraryWatchState): string {
-  return state.mediaType === 'movie'
-    ? 'movie'
-    : `${state.seasonNumber}x${state.episodeNumber}`;
 }
 
 function isPlexOwnedProgressRecord(record: unknown): boolean {
@@ -40,8 +33,7 @@ function hasPlexOwnedProgress(show: Show, state: PlexLibraryWatchState): boolean
 }
 
 /**
- * Le miroir `plexWatchState` décrit uniquement l'état observé côté Plex. Il ne donne
- * jamais à Plex la propriété d'une progression SeenIt. Un `viewCount=0` ne peut donc
+ * Plex ne reçoit jamais la propriété d'une progression SeenIt. Un `viewCount=0` ne peut donc
  * retirer que le film/épisode dont l'enregistrement porte explicitement
  * `plexImported=true`, c'est-à-dire une progression réellement créée par la synchro
  * Plex. Les progressions manuelles, importées ailleurs et legacy sans provenance
@@ -61,21 +53,18 @@ export function applyPlexLibraryWatchState(
     return { show: input, changed: false, unwatchApplied: false };
   }
 
-  const storageKey = getWatchStateStorageKey(state);
-  const previousPlexState = input.plexWatchState?.[storageKey];
-  const stateChanged = previousPlexState !== state.watched;
-  // La provenance `plexImported` est l'unique preuve de propriété. Le miroir peut être
-  // absent sur une progression Plex plus ancienne et ne doit jamais bloquer un dé-vu
-  // explicitement confirmé par Plex.
+  // La provenance `plexImported` est l'unique preuve de propriété. #1175 : l'état non vu
+  // observé n'est plus recopié dans un miroir `plexWatchState` (il ne contenait que des
+  // `false` et n'était lu par rien) ; une observation sans retrait n'écrit rien.
   const shouldUnwatch = state.watched === false
     && hasPlexOwnedProgress(input, state);
 
-  if (!stateChanged && !shouldUnwatch) {
+  if (!shouldUnwatch) {
     return { show: input, changed: false, unwatchApplied: false };
   }
 
   const show = cloneShow(input);
-  show.plexWatchState = { ...(show.plexWatchState || {}), [storageKey]: state.watched };
+  delete show.plexWatchState;
   let progressChanged = false;
 
   if (shouldUnwatch && state.mediaType === 'movie') {
@@ -116,7 +105,7 @@ export function applyPlexLibraryWatchState(
 
   return {
     show,
-    changed: stateChanged || progressChanged,
+    changed: progressChanged,
     unwatchApplied: progressChanged
   };
 }
@@ -178,14 +167,12 @@ export function mergePlexProgressMutation(
       JSON.stringify(value) !== JSON.stringify((baseline as Record<string, unknown>)[key]))),
     seenEpisodes: nextSeen,
     episodeRecords: nextRecords,
-    plexWatchState: {
-      ...((current.plexWatchState || {}) as Record<string, boolean>),
-      ...(candidate.plexWatchState || {})
-    },
     lastWatchedAt: recomputeLastWatchedAt(nextRecords),
     updatedAt: Math.max(Number(current.updatedAt) || 0, Number(candidate.updatedAt) || 0)
   };
 
+  // #1175 : l'ancien miroir disparaît à la prochaine écriture complète de la fiche.
+  delete merged.plexWatchState;
   if (current.isArchived !== undefined) merged.isArchived = current.isArchived;
   if (current.isFavorite !== undefined) merged.isFavorite = current.isFavorite;
   if (current.notificationsEnabled !== undefined) merged.notificationsEnabled = current.notificationsEnabled;

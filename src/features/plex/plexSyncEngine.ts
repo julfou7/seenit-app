@@ -790,8 +790,8 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
           const result = applyPlexLibraryWatchState(current, state);
           if (!result.changed) continue;
 
-          // Le miroir technique plexWatchState peut évoluer sans modifier la progression.
-          // On le persiste, mais seul un retrait réellement possédé par Plex est un dé-vu métier.
+          // #1175 : seul un retrait réellement possédé par Plex modifie la fiche ;
+          // l'état non vu observé n'est plus recopié dans un miroir.
           mutatedShows[matched.id] = result.show;
           const listIndex = showsList.findIndex(show => show.id === matched.id);
           if (listIndex >= 0) showsList[listIndex] = result.show;

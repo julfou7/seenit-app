@@ -34,11 +34,11 @@ test('SEENIT-PLEX-006 un jamais-vu Plex ne retire pas une action SeenIt', () => 
     mediaType: 'movie', tmdbId: 51, watched: false
   });
 
-  assert.equal(firstObservation.changed, true);
+  // #1175 : une observation non vue sans retrait n'écrit plus rien (ni miroir, ni fiche).
+  assert.equal(firstObservation.changed, false);
   assert.equal(firstObservation.unwatchApplied, false);
-  assert.deepEqual(firstObservation.show.seenEpisodes, ['movie']);
-  assert.deepEqual(firstObservation.show.episodeRecords, { movie: { watchedAt: 500, rating: 9 } });
-  assert.equal(firstObservation.show.plexWatchState?.movie, false);
+  assert.equal(firstObservation.show, current);
+  assert.equal(firstObservation.show.plexWatchState, undefined);
 });
 
 test('SEENIT-PLEX-006 un film manuel reste vu même si Plex avait aussi été observé vu', () => {
@@ -53,11 +53,10 @@ test('SEENIT-PLEX-006 un film manuel reste vu même si Plex avait aussi été ob
     mediaType: 'movie', tmdbId: 51, watched: false
   });
 
-  assert.equal(result.changed, true);
+  assert.equal(result.changed, false);
   assert.equal(result.unwatchApplied, false);
   assert.deepEqual(result.show.seenEpisodes, ['movie']);
   assert.deepEqual(result.show.episodeRecords, { movie: { watchedAt: 500, rating: 9 } });
-  assert.equal(result.show.plexWatchState?.movie, false);
   assert.equal(result.show.status, 'completed');
 });
 
@@ -102,7 +101,7 @@ test('SEENIT-PLEX-006 un dé-vu Plex retire uniquement un film réellement impor
   assert.equal(result.show.lastWatchedAt, undefined);
   assert.equal(result.show.isFavorite, true);
   assert.equal(result.show.userRating, 9);
-  assert.equal(result.show.plexWatchState?.movie, false);
+  assert.equal(result.show.plexWatchState, undefined, '#1175 : l’ancien miroir part avec l’écriture');
 });
 
 test('SEENIT-PLEX-006 un dé-vu Plex retire uniquement l’épisode Plex visé', () => {
@@ -127,7 +126,7 @@ test('SEENIT-PLEX-006 un dé-vu Plex retire uniquement l’épisode Plex visé',
   assert.deepEqual(result.show.episodeRecords, { '1x1': { watchedAt: 400, rating: 8 } });
   assert.equal(result.show.lastWatchedAt, 400);
   assert.equal(result.show.status, 'watching');
-  assert.equal(result.show.plexWatchState?.['1x2'], false);
+  assert.equal(result.show.plexWatchState, undefined);
 });
 
 test('SEENIT-PLEX-006 une preuve vue ne passe pas par le chemin de dé-vu', () => {
@@ -135,10 +134,9 @@ test('SEENIT-PLEX-006 une preuve vue ne passe pas par le chemin de dé-vu', () =
   const result = applyPlexLibraryWatchState(current, {
     mediaType: 'movie', tmdbId: 51, watched: true
   });
-  assert.equal(result.changed, true);
+  assert.equal(result.changed, false);
   assert.equal(result.unwatchApplied, false);
   assert.deepEqual(result.show.seenEpisodes, ['movie']);
-  assert.equal(result.show.plexWatchState?.movie, true);
 });
 
 test('SEENIT-PLEX-006 le dé-vu Plex possédé est idempotent', () => {
@@ -196,7 +194,7 @@ test('SEENIT-PLEX-006 la transaction conserve une action concurrente SeenIt non 
   assert.deepEqual(merged.episodeRecords['1x3'], { watchedAt: 900, rating: 10 });
   assert.equal(merged.userRating, 8);
   assert.equal(merged.lastWatchedAt, 900);
-  assert.equal(merged.plexWatchState?.['1x2'], false);
+  assert.equal(merged.plexWatchState, undefined, '#1175 : le miroir n’est plus réécrit');
 });
 
 test('SEENIT-PLEX-006 le runtime marque la provenance Plex et ne notifie qu’un vrai retrait', () => {

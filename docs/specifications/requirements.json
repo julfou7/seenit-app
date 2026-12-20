@@ -1557,7 +1557,7 @@
     },
     {
       "id": "SEENIT-PLEX-006",
-      "title": "État non vu Plex full et delta limité aux progressions explicitement créées par Plex",
+      "title": "État non vu Plex full et delta limité aux progressions explicitement créées par Plex, sans miroir persisté",
       "targets": [
         "backend",
         "pwa",
