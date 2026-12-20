@@ -1365,6 +1365,10 @@
         {
           "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 le vrai authenticatedFetch"
+        },
+        {
+          "file": "tests/plexResumeRateLimit.test.ts",
+          "contains": "SEENIT-PLEX-004 #1159 après la déconnexion"
         }
       ]
     },

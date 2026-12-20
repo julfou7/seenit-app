@@ -1062,6 +1062,8 @@ pour le cache des sagas et univers.
   local est effacé, elle s'arrête au prochain point de contrôle (collecte comprise) sans rien écrire de plus
   ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
   serveur ; une requête native déjà partie ne peut pas être annulée, son résultat est ignoré.
+  La résolution d'identité des titres (film, série, saison, épisode) s'arrête aussi : plus aucun appel
+  Plex portant le jeton après la révocation, et l'appel en cours est coupé sans être retenté (#1159).
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;
   elle se met à jour à la déconnexion, y compris depuis un autre onglet.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.

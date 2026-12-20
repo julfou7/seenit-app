@@ -304,7 +304,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
           return sessionResolutionPromises.get(cacheKey)!;
         }
 
-        const resolutionPromise = resolvePlexItem(item, plexToken).then((resolved) => {
+        const resolutionPromise = resolvePlexItem(item, plexToken, collectCancel.signal).then((resolved) => {
           if (cacheKey && resolved) {
             resolutionCache[cacheKey] = resolved;
             cacheModified = true;
