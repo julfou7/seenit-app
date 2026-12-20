@@ -188,11 +188,11 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
         const p=()=>globalThis.__cloud; export const db={}; export const doc=(...args)=>args; export const onSnapshot=()=>()=>{};
         export const getDocFromServer=async()=>({exists:()=>false}); export const mergePlexResolutionCaches=(a,b)=>({...a,...b});
         export const PLEX_CREDENTIALS_CLEARED_EVENT='cleared';
-        export const runTransaction=async(_db,run)=>run({get:async()=>({exists:()=>p().doc!==null,data:()=>p().doc}),set:(_ref,value)=>p().sets.push(value)});
+        export const runTransaction=async(_db,run)=>run({get:async()=>({exists:()=>p().doc!==null,data:()=>p().doc}),set:(_ref,value,options)=>{p().sets.push(value);p().options.push(options);}});
       ` }));
     } }] });
   const cloudModule = { exports: {} as { persistPlexCloudState: (uid: string, values: Record<string, unknown>) => Promise<void> } };
-  const cloudPorts = { doc: null as Record<string, unknown> | null, sets: [] as unknown[] };
+  const cloudPorts = { doc: null as Record<string, unknown> | null, sets: [] as unknown[], options: [] as unknown[] };
   vm.runInContext(cloud.outputFiles[0].text, vm.createContext({ module: cloudModule, __cloud: cloudPorts }));
   await assert.rejects(cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' }), { name: 'PlexTokenRevokedError' });
   cloudPorts.doc = { authToken: 'autre' };
@@ -201,6 +201,10 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   cloudPorts.doc = { authToken: 'opaque' };
   await cloudModule.exports.persistPlexCloudState('a', { lastSyncTimestamp: 9, expectedAuthToken: 'opaque' });
   assert.deepEqual(JSON.parse(JSON.stringify(cloudPorts.sets)), [{ lastSyncTimestamp: 9 }], 'jeton inchangé : écrit, sans recopier le jeton');
+  // #1171 : le cache de résolution remplace le précédent (mergeFields) au lieu d'y être fusionné clé par clé.
+  cloudPorts.doc = { authToken: 'opaque', resolutionCache: { 'tv:old': { id: 1 } } };
+  await cloudModule.exports.persistPlexCloudState('a', { resolutionCache: { 'tv:new': { id: 2 } }, expectedAuthToken: 'opaque' });
+  assert.deepEqual(JSON.parse(JSON.stringify(cloudPorts.options.at(-1))), { mergeFields: ['resolutionCache'] });
 });
 
 test('SEENIT-PLEX-004 conserve l’UID d’origine après une réponse en vol et arrête les en-têtes d’un autre compte', async () => {

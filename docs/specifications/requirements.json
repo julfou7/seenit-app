@@ -1354,7 +1354,7 @@
     },
     {
       "id": "SEENIT-PLEX-004",
-      "title": "Jeton et curseur Plex isolés par UID",
+      "title": "Jeton, curseur et cache de résolution Plex isolés par UID et bornés",
       "targets": [
         "pwa",
         "apk"

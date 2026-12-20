@@ -1066,7 +1066,9 @@ pour le cache des sagas et univers.
 - **SEENIT-PLEX-003** — Le curseur n'est validé qu'après collecte suffisamment complète,
   résolution sans échec transitoire et écritures Firestore réussies.
 - **SEENIT-PLEX-004** — Jeton Plex, curseur et caches de résolution/disponibilité sont cloisonnés
-  par UID. Le jeton passe uniquement dans `X-Plex-Token`.
+  par UID. Le jeton passe uniquement dans `X-Plex-Token`. Le cache de résolution partagé dans
+  `settings/plex` est plafonné à 400 entrées et chaque écriture le remplace entièrement, sans fusion
+  clé par clé qui laisserait le document grossir vers la limite d'un document Firestore (#1171).
   Le document cloud `settings/plex` fait foi : sans jeton cloud (déconnexion depuis un autre
   appareil), la synchro efface le jeton local et s'arrête ; un jeton local n'est jamais recopié vers le cloud.
   Une synchro déjà lancée écoute `settings/plex` : si le jeton cloud disparaît ou change, ou si le jeton
