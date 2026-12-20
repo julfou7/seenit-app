@@ -1340,7 +1340,8 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
   moi, dernier épisode vu de chacun, date de son dernier visionnage, « Recommander à » un ami qui n'a pas le
   titre ; ni note ni « En parler ») et dans la liste des épisodes ;
   toucher un ami ouvre sa page en plein écran, avec l'en-tête et les marges des Réglages et la barre du bas (En
-  même temps, Vous avez vu le même épisode, Son historique, Il regarde pas toi en grille Explorer, Vous attendez tous
+  même temps, Vous avez vu le même épisode, Son historique (lignes de Mon historique : affiche de l'œuvre, titre de
+  l'épisode si je l'ai vu, sinon « Toi : S01 | E05 », jamais un titre que je n'ai pas vu), Il regarde pas toi en grille Explorer, Vous attendez tous
   les deux, À recommander = mes titres likés qu'il n'a pas commencés), qui masque la liste « Amis » (Retour la fait
   réapparaître ; un onglet referme les deux). Moi a aussi une entrée Amis qui ouvre la liste. Une recommandation ou une demande d'ami reçue arrive en push et dans la page Notifications. Ouvrir la liste ou la feuille d'un ami recharge ses
   données si elles ont plus de 30 s. Un ami qui n'a encore rien envoyé affiche « Activité pas encore reçue »
