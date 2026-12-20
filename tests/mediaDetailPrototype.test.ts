@@ -87,7 +87,7 @@ test('retour terrain du 18/11 : à 2 ou 3 saisons, la moyenne vit dans la tuile 
   assert.equal(seasonAverageLabel({ season: 3, average: 6, year: '2026' }, 3), 'S3 (2026)');
   assert.match(readFileSync(new URL('../src/screens/mediaDetail/episodeSections.tsx', import.meta.url), 'utf8'), /const TONE_TEXT = RATING_TONE_TEXT;/);
   const view = readFileSync(new URL('../src/screens/ShowDetailView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /const averagesView = seasonAveragesView\(seasons\.length, averages\.length\);/);
+  assert.match(view, /const averagesView = seasonAveragesView\(tmdbSeasons\.length, averages\.length\);/);
   assert.match(view, /\{averagesView === 'chart' && <SeasonAverageChart averages=\{averages\} \/>\}/);
   assert.match(view, /<SeasonPills seasons=\{seasons\} averages=\{averagesView === 'tiles' \? averages : undefined\}/);
   // La saison ne répète pas une moyenne déjà affichée au-dessus ; elle la garde quand la saison n'y figure pas.

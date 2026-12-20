@@ -342,6 +342,18 @@
       ],
       "tests": [
         {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 la fiche reprend les épisodes datés de Sonarr"
+        },
+        {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 TMDB prime"
+        },
+        {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 la fiche série branche"
+        },
+        {
           "file": "tests/arrSync281.test.ts",
           "contains": "SEENIT-DOWNLOAD-013 messages du client en français, transfert sans source = attente, pas une panne"
         },

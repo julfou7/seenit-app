@@ -1092,6 +1092,10 @@ se rechargent quand un téléchargement change d'état ou que l'app revient au p
   rejoint Programmés (« Date à venir »).
   Depuis la v1.4.290 : un titre en cours de téléchargement quitte « À décider » ; la fiche d'un film « À décider »
   affiche « Dans Radarr · à décider » avec « Retirer ».
+- Fiche série (#908) : sous le réglage Téléchargements, une saison dont TMDB n'a pas encore les épisodes est complétée
+  par les épisodes datés que Sonarr connaît pour la série exacte (TMDB ID, sinon TVDB du pont TMDB → TVDB, jamais le
+  titre), titrés « Titre à venir » ; une saison que seul Sonarr connaît est annoncée. Les épisodes de TMDB priment dès
+  qu'il les publie, et la carte de progression ne compte que les saisons TMDB.
 - Section **Programmés** : ce que Sonarr et Radarr récupéreront à la sortie, lu dans leur calendrier
   (120 jours) — épisodes et films surveillés, sans fichier, dont la série est surveillée — regroupés par
   série (identifiant Sonarr exact). Depuis la v1.4.280, chaque carte a une méta grise courte (« Film ·
