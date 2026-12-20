@@ -1060,7 +1060,8 @@ pour le cache des sagas et univers.
   appareil), la synchro efface le jeton local et s'arrête ; un jeton local n'est jamais recopié vers le cloud.
   Une synchro déjà lancée écoute `settings/plex` : si le jeton cloud disparaît ou change, ou si le jeton
   local est effacé, elle s'arrête au prochain point de contrôle (collecte comprise) sans rien écrire de plus
-  ni valider le curseur (#1145).
+  ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
+  serveur ; une requête native déjà partie ne peut pas être annulée, son résultat est ignoré.
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;
   elle se met à jour à la déconnexion, y compris depuis un autre onglet.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.

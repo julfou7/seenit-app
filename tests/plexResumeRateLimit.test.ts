@@ -37,10 +37,11 @@ async function harness(memory = storage(), realWebAuth = false) {
     webReply: new Response('{"history":[],"watchlist":[]}', { status: 200 }),
   };
   ports.user.getIdToken = async () => { ports.headerLookups++; if (ports.switchDuringWebToken && (!ports.native || ports.headerLookups > 2)) ports.user = {uid:'user-b'}; return 'opaque-id'; };
-  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean) => Promise<{ history: unknown[] }> } };
+  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string, cancel?: AbortSignal) => Promise<{ history: unknown[] }> } };
   const context = vm.createContext({ module, __ports: ports, Date: Clock, localStorage: memory, setTimeout, clearTimeout, AbortController, Headers, fetch: async (url: string, request: unknown) => { ports.webCalls.push({url,request});return ports.webReply; } });
   vm.runInContext((await (realWebAuth ? webBundle : bundle)).outputFiles[0].text, context);
-  return { ports, clock, memory, run: () => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true) };
+  return { ports, clock, memory, run: () => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true),
+    collect: (token: string, cancel: AbortSignal) => module.exports.fetchPlexHistoryData(ports.user.uid, token, 'client', false, undefined, undefined, cancel) };
 }
 
 test('SEENIT-PLEX-002 le transport réel conserve le refus HTTP natif et son délai sans parsing ni rafale', async () => {
@@ -123,7 +124,7 @@ async function engineHarness() {
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
   const memory = storage();
-  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, localStorage: memory,
+  vm.runInContext(compiled.outputFiles[0].text, vm.createContext({ module, __ports: ports, localStorage: memory, AbortController,
     setTimeout: (callback: () => void) => { callback(); return 1; }, clearTimeout() {},
   }));
   return { ports, cache, module, memory };
@@ -224,4 +225,29 @@ test('SEENIT-PLEX-004 le vrai authenticatedFetch annule aussi après les en-têt
     assert.equal(h.ports.nativeCalls.length, native ? 2 : 0, 'le secours WebView utilise aussi la façade authentifiée réelle');
     assert.equal(h.memory.getItem('seenit_user:user-b:plex_sync_retry_at'), null);
   }
+});
+
+test('SEENIT-PLEX-004 revue Codex #1157 : la révocation du jeton ferme la requête de collecte en cours (la collecte serveur s’arrête)', async () => {
+  const h = await harness(); h.ports.native = false;
+  let rejectReply: (error: unknown) => void = () => undefined;
+  h.ports.webReply = new Promise<Response>((_resolve, reject) => { rejectReply = reject; }) as unknown as Response;
+  const cancel = new AbortController();
+  const pending = h.collect('opaque-plex', cancel.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  const request = (h.ports.webCalls[0] as { request: { signal: AbortSignal } }).request;
+  request.signal.addEventListener('abort', () => rejectReply(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' })));
+  assert.equal(request.signal.aborted, false);
+  cancel.abort();
+  await assert.rejects(pending, /Synchronisation Plex annulée/);
+  assert.equal(request.signal.aborted, true, 'la requête HTTP vers /api/plex/history est fermée');
+  assert.equal(h.ports.webCalls.length, 1, 'aucune nouvelle tentative après annulation');
+
+  const native = await harness();
+  const cancelled = new AbortController(); cancelled.abort();
+  await assert.rejects(native.collect('opaque-plex', cancelled.signal), /Synchronisation Plex annulée/);
+  assert.equal(native.ports.nativeCalls.length, 0, 'aucune requête native après révocation');
+
+  const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
+  assert.match(engine, /tokenWatch\.whenRevoked\.catch\(\(\) => collectCancel\.abort\(\)\)/);
+  assert.match(engine, /fetchPlexHistoryData\([^)]*syncId, collectCancel\.signal\)/);
 });

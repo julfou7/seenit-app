@@ -182,7 +182,8 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     try {
       const syncId = createPlexSyncId(); // SEENIT-PLEX-012 : vrai % de collecte publié par le backend
       const stopLiveProgress = watchPlexCollectProgress(user.uid, syncId, live => { if (progress.phase !== 'collect') return; progress.collectPercent = Math.max(progress.collectPercent || 0, live.percent); progress.servers = live.servers; if (!silent) publishStatus({ message: describePlexCollect(live) }); });
-      const plexData = await Promise.race([fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId), tokenWatch.whenRevoked]).finally(stopLiveProgress);
+      const collectCancel = new AbortController(); tokenWatch.whenRevoked.catch(() => collectCancel.abort()); // revue Codex : la requête se ferme, le serveur s'arrête
+      const plexData = await Promise.race([fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId, collectCancel.signal), tokenWatch.whenRevoked]).finally(stopLiveProgress);
       if (auth.currentUser?.uid !== user.uid) {
         throw new Error('Compte SeenIt modifié pendant la synchronisation Plex');
       }
