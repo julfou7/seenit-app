@@ -225,6 +225,10 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   `inactivityArchivedAt` date cet archivage, `calendarDatesRevision` trace la version des règles de dates, et
   `networks` vaut `null` quand TMDB ne connaît aucun diffuseur. Le prochain épisode à voir est toujours un
   épisode précis (saison et numéro). Un ajout n'écrit jamais `null` à la place d'un champ absent.
+- **SEENIT-DATA-012** — Un visionnage enregistré (`episodeRecords`) correspond toujours à un épisode vu
+  (`seenEpisodes`) : retirer un vu retire son enregistrement, et « Remettre dans À voir » depuis un profil d'acteur
+  vide la progression et son historique ensemble, l'annulation restaurant les deux (#1177, audit AUD-FS-15 :
+  19 enregistrements orphelins sur 4 séries ; cette remise à zéro était la seule écriture qui vidait l'un sans l'autre).
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans

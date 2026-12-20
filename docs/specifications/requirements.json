@@ -1040,6 +1040,20 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-012",
+      "title": "Aucun visionnage enregistré sans épisode vu",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/planToWatchReset.test.ts",
+          "contains": "SEENIT-DATA-012 remettre dans À voir retire la progression et son historique ensemble"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [

@@ -19,6 +19,7 @@ import type { TicketActor } from '../features/people/movieActors';
 import { imageUrl } from '../features/watchlist/seriesCardPresentation';
 import type { Show } from '../types';
 import './movieActorProfile.css';
+import { planToWatchReset } from '../features/shows/planToWatchReset';
 
 interface Props {
   /** Titre d'où l'on vient (fiche, billet) ; absent depuis Explorer. */
@@ -181,21 +182,22 @@ export function MovieActorProfile({ actor, origin, shows, onClose, onOpen, histo
     const current = useShowsStore.getState().shows.find(show => show.mediaType === credit.media_type && Number(show.tmdbId) === credit.id);
     if (!current) return;
     if (credit.media_type === 'tv') {
-      const previous = { status: current.status, seenEpisodes: current.seenEpisodes || [], isArchived: current.isArchived };
+      const reset = planToWatchReset(current);
       const undo = async () => {
         if (auth.currentUser?.uid !== uid) return;
-        await updateShow(current.id, { ...previous, updatedAt: Date.now() });
+        await updateShow(current.id, { ...reset.rollback, updatedAt: Date.now() });
       };
-      return runCardAction(credit, () => updateShow(current.id, { status: 'plan_to_watch', seenEpisodes: [], isArchived: false, updatedAt: Date.now() }), 'Série remise dans « À voir »', current, undo);
+      return runCardAction(credit, () => updateShow(current.id, reset.updates), 'Série remise dans « À voir »', current, undo);
     }
     // Réutiliser les actions canoniques : provenance manuelle SeenIt et Annuler sans perte de l'historique.
     if (current.seenEpisodes?.includes('movie')) return runCardAction(credit, () => markWatchRecordUnseen(current, null, updateShow));
     if (current.status === 'completed') {
+      const reset = planToWatchReset(current);
       const undo = async () => {
         if (auth.currentUser?.uid !== uid) return;
-        await updateShow(current.id, { status: current.status, seenEpisodes: current.seenEpisodes || [], isArchived: current.isArchived, updatedAt: Date.now() });
+        await updateShow(current.id, { ...reset.rollback, updatedAt: Date.now() });
       };
-      return runCardAction(credit, () => updateShow(current.id, { status: 'plan_to_watch', seenEpisodes: [], isArchived: false, updatedAt: Date.now() }), 'Film remis dans « À voir »', current, undo);
+      return runCardAction(credit, () => updateShow(current.id, reset.updates), 'Film remis dans « À voir »', current, undo);
     }
     return runCardAction(credit, () => markMovieWatched(current, updateShow));
   };
