@@ -1008,6 +1008,20 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-010",
+      "title": "Identifiant de fiche dérivé de la clé du document, jamais recopié",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/showDocument.test.ts",
+          "contains": "SEENIT-DATA-010 aucune écriture complète d’une fiche ne recopie son identifiant"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [

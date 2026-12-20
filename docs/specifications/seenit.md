@@ -214,6 +214,12 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   chaque envoi groupé vers Firestore : `completed` si la série est à jour ou n'a plus de prochain épisode à voir,
   sinon `watching`, et l'ancienne valeur est reportée dans `tmdbStatus` s'il est vide. Les données existantes ont
   été migrées le 20/12/2026 avec la même règle ; aucun autre champ n'est modifié par cette conversion.
+- **SEENIT-DATA-010** — L'identifiant d'une fiche est la clé de son document `users/{uid}/shows/{id}` : toute
+  lecture le dérive de la clé, et aucune écriture complète (ajout, annulation d'un retrait, envoi groupé, Plex) ne le
+  recopie dans le corps (#1174, audit AUD-FS-12). `lastSyncedAt` et `detailsSyncedAt` ne sont pas un doublon :
+  `lastSyncedAt` date chaque passage de synchronisation TMDB, même sans changement, et décide du prochain passage ;
+  `detailsSyncedAt` ne bouge que lorsque les détails changent et sert de révision des métadonnées du profil
+  (le remplacer par `lastSyncedAt` relancerait les lectures TMDB du profil à chaque passage).
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans

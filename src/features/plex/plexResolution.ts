@@ -482,10 +482,11 @@ export async function resolvePlexItem(item: PlexResolvableItem, plexToken?: stri
 }
 
 // Helper to sanitize show object for Firestore (strip undefined, internal norm fields)
-export function cleanShowForFirestore(show: any, userId: string): Record<string, any> {
-  const clean: Record<string, any> = {};
+export function cleanShowForFirestore(show: object, userId: string): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(show)) {
-    if (v === undefined || k === 'normTitle' || k === 'normOriginalTitle') {
+    // #1174 : l'identifiant est la clé du document, jamais un champ du corps.
+    if (v === undefined || k === 'id' || k === 'normTitle' || k === 'normOriginalTitle') {
       continue;
     }
     clean[k] = v;

@@ -18,6 +18,7 @@ import {
   readUserScopedJson,
   writeUserScopedJson
 } from '../lib/userIsolation';
+import { showDocumentData } from '../features/shows/showDocument';
 
 interface ShowsState {
   shows: Show[];
@@ -144,12 +145,11 @@ export async function uploadShowsToFirestore(userId: string, shows: Show[]): Pro
         
         // Nettoyer les propriétés undefined pour Firestore ; jamais de statut TMDB dans `status` (SEENIT-DATA-009)
         const cleanData: Record<string, unknown> = {};
-        Object.entries(coerceProviderAirStatus(show)).forEach(([k, v]) => {
+        Object.entries(showDocumentData(coerceProviderAirStatus(show))).forEach(([k, v]) => {
           if (v !== undefined) {
             cleanData[k] = v;
           }
         });
-        cleanData.id = String(showId);
         cleanData.userId = userId;
         cleanData.updatedAt = cleanData.updatedAt || Date.now();
 
@@ -162,8 +162,8 @@ export async function uploadShowsToFirestore(userId: string, shows: Show[]): Pro
 
     appLogger.success('sync', `[showsStore] ✅ ${totalUploaded} série(s) synchronisée(s) vers le Cloud Firestore avec succès !`);
     return { success: true, count: totalUploaded };
-  } catch (err: any) {
-    const errMsg = err?.message || String(err);
+  } catch (err: unknown) {
+    const errMsg = (err instanceof Error && err.message) || String(err);
     appLogger.error('sync', `[showsStore] ❌ Erreur sauvegarde Cloud Firestore: ${errMsg}`, err);
     return { success: false, count: 0, error: errMsg };
   }
