@@ -353,7 +353,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         await runPlexTasksWithConcurrency(
           [...resolutionCandidates.values()],
           4,
-          async ({ cacheKey, item }) => { await resolveAndCachePlexItem(cacheKey, item); }
+          async ({ cacheKey, item }) => { tokenWatch.assertActive(); await resolveAndCachePlexItem(cacheKey, item); } // #1145 : plus aucune recherche après une déconnexion
         );
       }
 

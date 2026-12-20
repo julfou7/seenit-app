@@ -174,6 +174,7 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   const engine = readFileSync('src/features/plex/plexSyncEngine.ts', 'utf8');
   assert.equal((engine.match(/transaction\.get\(ref\)\)\)?;?\n\s+(?:\);\n\s+)?tokenWatch\.assertActive\(\); await assertPlexTokenInTransaction\(transaction, user\.uid, plexToken\);/g) || []).length, 2, 'chaque lot relit settings/plex dans sa transaction, après ses lectures et avant ses écritures');
   assert.match(engine, /tokenWatch\.whenRevoked\]\)\.finally\(stopLiveProgress\)/, 'l’écoute de progression s’arrête aussi quand la déconnexion gagne la course');
+  assert.match(engine, /async \(\{ cacheKey, item \}\) => \{ tokenWatch\.assertActive\(\); await resolveAndCachePlexItem/, 'aucune recherche d’identité TMDB/Plex après la déconnexion');
   assert.equal((engine.match(/tokenWatch\.assertActive\(\); set(?:PlexLastSyncTimestamp|PlexResolutionCache)\(/g) || []).length, 2, 'curseur rapide et cache de résolution');
   assert.match(engine, /tokenWatch\.assertActive\(\);\n\s+if \(canCommitCursor\)/);
   assert.equal((engine.match(/expectedAuthToken: plexToken/g) || []).length, 3, 'chaque écriture de settings/plex exige le jeton de la synchro');
