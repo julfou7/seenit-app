@@ -18,7 +18,7 @@ const bundle = build({
         export const auth={get currentUser(){return p().user}};
         export const App={addListener:async (_event,callback)=>{p().appStateListener=callback;return{remove:async()=>{if(p().appStateListener===callback)p().appStateListener=null}}}};
         export const Capacitor={isNativePlatform:()=>p().native};
-        export const CapacitorHttp={post:async request=>{p().nativeCalls.push(request);if(p().nativeError)throw p().nativeError;return p().nativeReply}};
+        export const CapacitorHttp={post:async request=>{p().nativeCalls.push(request);if(p().nativeResponder)return p().nativeResponder(request);if(p().nativeError)throw p().nativeError;return p().nativeReply}};
         export const getAuthenticatedHeaders=async headers=>({...headers,Authorization:'opaque-auth'});
         export const authenticatedFetch=async (url,request)=>{p().webCalls.push({url,request});return p().webResponder(url,request)};
         export const resolveSeenItApiCandidates=()=>['https://primary.invalid/api/plex/history'];
@@ -27,6 +27,8 @@ const bundle = build({
     }
   }]
 });
+
+type NativeRequest = { url: string; headers: Record<string, string>; data: unknown };
 
 function storage() {
   const values = new Map<string, string>();
@@ -66,11 +68,12 @@ async function harness() {
     webCalls: [] as Array<{ url: string; request: RequestInit }>,
     nativeError: null as Error | null,
     nativeReply: { status: 200, headers: {}, data: '{"history":[],"watchlist":[]}' },
+    nativeResponder: null as null | ((request: NativeRequest) => Promise<unknown>),
     webResponder: async (_url: string, _request: RequestInit) => response(),
     logs: [] as unknown[][],
     appStateListener: null as null | ((state: { isActive: boolean }) => void),
   };
-  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean) => Promise<{ history?: unknown[] }> } };
+  const module = { exports: {} as { fetchPlexHistoryData: (uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string, cancel?: AbortSignal) => Promise<{ history?: unknown[] }> } };
   const context = vm.createContext({
     module,
     __ports: ports,
@@ -87,6 +90,7 @@ async function harness() {
     ports,
     pageDocument,
     run: () => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true),
+    runCancellable: (syncId: string, cancel: AbortSignal) => module.exports.fetchPlexHistoryData(ports.user.uid, 'opaque-plex', 'client', true, undefined, syncId, cancel),
     background: () => {
       pageDocument.visibilityState = 'hidden';
       pageDocument.dispatchEvent(new Event('visibilitychange'));
@@ -144,4 +148,36 @@ test('SEENIT-PLEX-002 un AbortError transport hors cycle de vie ne fuit jamais c
   });
   assert.equal(h.ports.nativeCalls.length, 0);
   assert.equal(h.ports.webCalls.length, 1);
+});
+
+test('SEENIT-PLEX-004 #1158 la révocation pendant la requête native demande au serveur d’arrêter cette collecte', async () => {
+  const h = await harness();
+  let releaseCollect: (() => void) | null = null;
+  h.ports.nativeResponder = async request => {
+    if (request.url.endsWith('/cancel')) return { status: 200, headers: {}, data: '{"cancelled":true}' };
+    // CapacitorHttp ne peut pas être fermé : la collecte reste en vol jusqu'à ce que le serveur s'arrête.
+    return new Promise(resolve => { releaseCollect = () => resolve({ status: 499, headers: {}, data: '{}' }); });
+  };
+  const revoked = new AbortController();
+  const sync = h.runCancellable('sync-1158-abc', revoked.signal).catch(error => error);
+  await waitFor(() => h.ports.nativeCalls.length === 1, 'la collecte native n’est pas partie');
+
+  revoked.abort();
+  await waitFor(() => h.ports.nativeCalls.length === 2, 'aucune demande d’arrêt envoyée au serveur');
+  const cancelCall = h.ports.nativeCalls[1] as NativeRequest;
+  assert.equal(cancelCall.url, 'https://primary.invalid/api/plex/history/cancel');
+  assert.equal(JSON.stringify(cancelCall.data), '{"syncId":"sync-1158-abc"}');
+  assert.equal(cancelCall.headers.Authorization, 'opaque-auth', 'demande authentifiée par le compte SeenIt');
+  assert.ok(!Object.keys(cancelCall.headers).some(key => key.toLowerCase() === 'x-plex-token'), 'le jeton Plex révoqué ne repart pas');
+
+  releaseCollect?.();
+  await sync;
+  assert.equal(h.ports.nativeCalls.length, 2, 'aucune nouvelle tentative de collecte après la révocation');
+
+  const finished = await harness();
+  const quiet = new AbortController();
+  await finished.runCancellable('sync-1158-def', quiet.signal);
+  quiet.abort();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(finished.ports.nativeCalls.length, 1, 'une collecte terminée ne déclenche pas de demande d’arrêt');
 });

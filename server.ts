@@ -564,7 +564,7 @@ async function getPlexServers(
     return cached.servers;
   }
 
-  let servers: any[] = [];
+  let servers: PlexRawItem[] = [];
   try {
     const resourcesRes = await fetch('https://plex.tv/api/v2/resources?includeHttps=1&includeRelay=1', {
       headers: {
@@ -1092,6 +1092,16 @@ async function startServer() {
     }
   });
 
+  // #1158 : collectes Plex en cours par compte et `syncId`, pour que l'APK (requête native non annulable) puisse les arrêter.
+  const activePlexCollects = new Map<string, AbortController>();
+  app.post('/api/plex/history/cancel', requireAuth, (req, res) => {
+    const uid = (req as AuthRequest).user?.uid;
+    const syncId = typeof req.body?.syncId === 'string' ? req.body.syncId : '';
+    const collect = uid && syncId ? activePlexCollects.get(`${uid}:${syncId}`) : undefined;
+    collect?.abort();
+    res.json({ cancelled: Boolean(collect) });
+  });
+
   app.post(['/api/plex/history', '/api/plex-sync'], requireAuth, async (req, res) => {
     try {
       const { clientId, delta = false, since } = req.body || {};
@@ -1112,6 +1122,11 @@ async function startServer() {
       const requestedSyncId = typeof req.body?.syncId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(req.body.syncId) ? req.body.syncId : null;
       const syncProgress = createPlexSyncProgressReporter({ syncId: progressUid ? requestedSyncId : null, mode: delta ? 'delta' : 'full', write: progressDoc => adminDb.doc(`users/${progressUid}/settings/plexSyncProgress`).set(progressDoc) });
       res.once('close', () => syncProgress.finish());
+      const collectKey = progressUid && requestedSyncId ? `${progressUid}:${requestedSyncId}` : null;
+      if (collectKey) {
+        activePlexCollects.set(collectKey, requestAbort);
+        res.once('close', () => { if (activePlexCollects.get(collectKey) === requestAbort) activePlexCollects.delete(collectKey); });
+      }
       console.log(`[Plex Sync] Starting sync for user (${delta ? 'DELTA MODE' : 'FULL SCAN'})...`);
 
       const allRawItems: PlexSyncEntry[] = [];

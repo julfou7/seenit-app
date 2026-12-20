@@ -97,7 +97,7 @@ async function engineHarness() {
         const p=()=>globalThis.__ports;
       export const App={addListener:async()=>({remove:async()=>{}})};
         export const auth={get currentUser(){return p().user}}; export const db={};
-        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async()=>{p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
+        export const Capacitor={isNativePlatform:()=>true};export const CapacitorHttp={post:async request=>{if(String(request?.url||'').endsWith('/cancel')){p().cancelRequests++;return {status:200,data:'{}',headers:{}}}p().requests++;if(p().cloudSnapshotDuringRequest){for(const listener of p().snapshots.filter(item=>item.ref.at(-1)==='plex'))listener.next(p().cloudSnapshotDuringRequest);return {status:200,data:'{"history":[],"watchlist":[]}',headers:{}}}return {status:429,data:'Rate exceeded.',headers:{'Retry-After':'120'}}}};
         export const getAuthenticatedHeaders=async()=>({});export const authenticatedFetch=()=>{throw new Error('fallback interdit')};
         export const resolveSeenItApiCandidates=()=>['https://example.invalid/api/plex/history'];export const resolveSeenItApiUrl=value=>value;
         export const appLogger={info:()=>{},warn:()=>{},error:()=>{},success:()=>{}};export const tmdb={};export const CURRENT_APP_VERSION='1.4.219';
@@ -119,7 +119,7 @@ async function engineHarness() {
     } }],
   });
   const cache = { 'movie:42': { available: true } };
-  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
+  const ports = { user: { uid: 'a' }, cloudAuthToken: 'opaque' as string | null, migrationGate: null as Promise<void> | null, requests: 0, cancelRequests: 0, reads: 0, writes: 0, cursorWrites: 0, cleared: 0, availabilityCleared: 0, cache,
     snapshots: [] as Array<{ ref: unknown[]; next: (snapshot: unknown) => void }>, unsubscribed: 0, cloudSnapshotDuringRequest: null as unknown,
     toasts: [] as Array<{ message: string; tone: string }> };
   const module = { exports: {} as { performPlexSync: (options: { ignoreCooldown: boolean }) => Promise<{ success: boolean }> } };
@@ -159,6 +159,7 @@ test('SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte arrête la
   assert.equal(result.success, false);
   assert.match(result.error || '', /Plex déconnecté pendant la synchronisation/);
   assert.equal(h.ports.requests, 1, 'la collecte avait bien démarré avec le jeton');
+  assert.equal(h.ports.cancelRequests, 1, '#1158 : le serveur est prié d’arrêter la collecte native en vol');
   assert.equal(h.ports.cleared, 1, 'le jeton local restant est effacé');
   assert.equal(h.ports.availabilityCleared, 1, 'plus de disponibilité Plex affichée');
   assert.equal(h.ports.writes, 0, 'rien n’est écrit après la déconnexion');

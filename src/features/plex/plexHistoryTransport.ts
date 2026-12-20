@@ -119,6 +119,17 @@ async function createRequestLifecycle(isNative: boolean, abortOnBackground = tru
   };
 }
 
+/**
+ * #1158 : CapacitorHttp ne sait pas fermer une requête partie. Le serveur arrête alors la collecte de ce `syncId`
+ * (même compte SeenIt) sur demande ; l'appel est best effort et ne transporte pas le jeton Plex.
+ */
+function requestServerCollectCancel(collectUrl: string, syncId: string | undefined, authenticatedHeaders: Record<string, string>): void {
+  if (!syncId) return;
+  const headers = Object.fromEntries(Object.entries(authenticatedHeaders).filter(([key]) => key.toLowerCase() !== 'x-plex-token'));
+  const url = collectUrl.replace(/\/api\/plex\/history$/, '/api/plex/history/cancel');
+  void CapacitorHttp.post({ url, headers, data: { syncId }, connectTimeout: 5_000, readTimeout: 5_000 }).catch(() => undefined);
+}
+
 /** Revue Codex #1157 : `cancel` (révocation du jeton Plex) ferme la requête web en cours, ce qui arrête la collecte serveur. */
 export async function fetchPlexHistoryData(uid: string, token: string, clientId: string, delta: boolean, since?: number, syncId?: string, cancel?: AbortSignal): Promise<PlexHistoryPayload> {
   assertCurrentUser(uid);
@@ -184,6 +195,9 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
       assertCurrentUser(uid);
 
       let response: Awaited<ReturnType<typeof CapacitorHttp.post>>;
+      // #1158 : la requête native ne se ferme pas ; à la révocation, le serveur est prié d'arrêter cette collecte.
+      const cancelServerCollect = () => requestServerCollectCancel(url, syncId, authenticatedHeaders);
+      cancel?.addEventListener('abort', cancelServerCollect, { once: true });
       try {
         response = await CapacitorHttp.post({ url, headers: authenticatedHeaders, data: payload, connectTimeout: Math.min(timeoutMs, 15_000), readTimeout: timeoutMs });
       } catch (error) {
@@ -193,6 +207,8 @@ export async function fetchPlexHistoryData(uid: string, token: string, clientId:
           continue;
         }
         throw normalizeUnexpectedAbort(error);
+      } finally {
+        cancel?.removeEventListener('abort', cancelServerCollect);
       }
 
       if (lifecycle && lifecycle.epoch() !== requestEpoch) await lifecycle.waitForForeground();
