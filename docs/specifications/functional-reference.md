@@ -397,7 +397,8 @@ Réglages et porte un point or lorsqu'une mise à jour de l'application est disp
   « Où tu décroches », « Presque finies », « En pause » (une série en cours sans épisode vu depuis 60 jours,
   même règle que « Pas vu depuis un moment » de l'accueil) et « Abandonnées » ; chaque ligne ouvre la fiche.
 - **Ma liste** : filtre Tout · Séries · Films avec compteurs, étagères En cours, Films à voir et Favoris
-  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose), puis une ligne par
+  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose ; Films à voir dans le même ordre
+  que sur l'accueil, du dernier ajouté au plus ancien), puis une ligne par
   section restante (À commencer, À venir, Au cinéma, À jour, Films vus) ; « Tout voir » ou une ligne ouvre
   la grille complète de la section, paginée par douze.
 - **Mes chiffres** (`SEENIT-PROFILE-003`) : cadran des douze mois (valeur sous chaque mois, détail du mois
