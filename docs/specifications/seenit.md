@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.381**
+Version applicative : **1.4.382**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -225,6 +225,17 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   `inactivityArchivedAt` date cet archivage, `calendarDatesRevision` trace la version des règles de dates, et
   `networks` vaut `null` quand TMDB ne connaît aucun diffuseur. Le prochain épisode à voir est toujours un
   épisode précis (saison et numéro). Un ajout n'écrit jamais `null` à la place d'un champ absent.
+- **SEENIT-DATA-012** — Un visionnage enregistré (`episodeRecords`) correspond toujours à un épisode vu
+  (`seenEpisodes`) : retirer un vu retire son enregistrement, et « Remettre dans À voir » depuis un profil d'acteur
+  vide la progression et son historique ensemble, l'annulation restaurant les deux (#1177, audit AUD-FS-15 :
+  19 enregistrements orphelins sur 4 séries ; cette remise à zéro était la seule écriture qui vidait l'un sans l'autre).
+- **SEENIT-DATA-013** — Conventions des données Firestore (#1178, audit AUD-FS-16) : les dates applicatives sont des
+  millisecondes epoch (`number`, ex. `updatedAt`, `createdAt`, `watchedAt`) ; un `Timestamp` Firestore n'est utilisé
+  que pour un champ lu par une politique TTL (`expireAt`) ou pour une collection écrite seulement par le backend
+  (appareils, accusés, webhooks). Les champs sont en camelCase, sauf les champs recopiés tels quels d'un fournisseur
+  et interrogés sous ce nom (`air_date` des rappels, requête du serveur). Aucune valeur factice : un rappel ne stocke
+  plus de jeton (`fcmToken` valait `''` ou un marqueur), le serveur envoyant aux appareils enregistrés du compte.
+  Toute nouvelle collection suit ces règles ; les anciennes s'y alignent au fil des évolutions.
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans

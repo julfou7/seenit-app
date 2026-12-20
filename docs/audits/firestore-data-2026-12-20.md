@@ -51,7 +51,7 @@ même jour ; lectures quotidiennes très en dessous du quota gratuit.
 | AUD-FS-12 | P2 | Redondances `lastSyncedAt`/`detailsSyncedAt` et `id` | [#1174](https://github.com/julfou7/seenit-app/issues/1174) | corrigé : `id` plus recopié (`SEENIT-DATA-010`) ; les deux horodatages ont des rôles distincts |
 | AUD-FS-13 | P2 | `plexWatchState` ne contient que des `false` | [#1175](https://github.com/julfou7/seenit-app/issues/1175) | corrigé : miroir supprimé (`SEENIT-PLEX-006`) ; champs existants à purger |
 | AUD-FS-14 | P2 | Le type `Show` ne décrit pas toutes les valeurs écrites | [#1176](https://github.com/julfou7/seenit-app/issues/1176) | corrigé : type `Show` aligné (`SEENIT-DATA-011`) |
-| AUD-FS-15 | P2 | `episodeRecords` sans entrée `seenEpisodes` (4 séries) | [#1177](https://github.com/julfou7/seenit-app/issues/1177) | ouvert |
-| AUD-FS-16 | P2 | Horodatages mixtes, `air_date`, `fcmToken` factice | [#1178](https://github.com/julfou7/seenit-app/issues/1178) | ouvert |
+| AUD-FS-15 | P2 | `episodeRecords` sans entrée `seenEpisodes` (4 séries) | [#1177](https://github.com/julfou7/seenit-app/issues/1177) | cause corrigée (`SEENIT-DATA-012`) ; 19 enregistrements orphelins à réconcilier |
+| AUD-FS-16 | P2 | Horodatages mixtes, `air_date`, `fcmToken` factice | [#1178](https://github.com/julfou7/seenit-app/issues/1178) | corrigé : convention `SEENIT-DATA-013`, plus de `fcmToken` factice |
 
 Chaque issue porte la preuve chiffrée, la cause racine, la classe affectée et ses critères de sortie.

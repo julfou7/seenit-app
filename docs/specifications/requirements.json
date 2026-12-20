@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.381",
+  "applicationVersion": "1.4.382",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -1036,6 +1036,35 @@
         {
           "file": "tests/showTypeAlignment.test.ts",
           "contains": "SEENIT-DATA-011 un ajout n’écrit jamais null pour un champ absent"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-DATA-012",
+      "title": "Aucun visionnage enregistré sans épisode vu",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/planToWatchReset.test.ts",
+          "contains": "SEENIT-DATA-012 remettre dans À voir retire la progression et son historique ensemble"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-DATA-013",
+      "title": "Conventions de données Firestore documentées, sans valeur factice",
+      "targets": [
+        "pwa",
+        "apk",
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/dataConventions.test.ts",
+          "contains": "SEENIT-DATA-013 conventions de données documentées et aucun jeton factice dans un rappel"
         }
       ]
     },

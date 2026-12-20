@@ -59,9 +59,10 @@ export function readEpisodeReminder(show: Show | null | undefined, episode: Remi
 export async function writeEpisodeReminder(options: { target: Show; ownerUid: string; nextState: boolean; episode: ReminderEpisode; updateShow?: (id: string, updates: Partial<Show>) => Promise<unknown> }): Promise<boolean> {
   const { target, ownerUid, nextState, episode, updateShow } = options;
   const episodeString = reminderEpisodeString(episode);
-  let fcmToken: string | null = null;
+  // #1178 : on demande l'autorisation (l'appareil s'enregistre lui-même pour les push), mais le rappel ne stocke
+  // plus de jeton : le serveur envoie aux appareils du compte, et la valeur stockée n'était qu'un marqueur factice.
   if (nextState) {
-    try { fcmToken = await requestNotificationPermission(); }
+    try { await requestNotificationPermission(); }
     catch (error) { appLogger.warn('system', 'Autorisation des notifications indisponible', error); }
   }
   if (auth.currentUser?.uid !== ownerUid) return false;
@@ -74,8 +75,7 @@ export async function writeEpisodeReminder(options: { target: Show; ownerUid: st
     if (nextState) await setDoc(reminderRef, {
       showId: target.id, showTitle: target.title, episodeString,
       seasonNumber: episode.season_number, episodeNumber: episode.episode_number,
-      episodeTitle: episode.name || '', air_date: episode.air_date,
-      fcmToken: fcmToken || '', createdAt: Date.now(),
+      episodeTitle: episode.name || '', air_date: episode.air_date, createdAt: Date.now(),
     });
     else await deleteDoc(reminderRef);
   } catch (error) {
