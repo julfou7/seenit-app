@@ -852,7 +852,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     else delete newRecords['movie'];
     await updateShow(currentShow.id, { seenEpisodes: newSeen, episodeRecords: newRecords, status: newStatus, isFavorite: seen ? false : currentShow.isFavorite, lastWatchedAt: seen ? null : Date.now(), updatedAt: Date.now(), isSynced: false });
     showToast(`« ${currentShow.title} » marqué comme ${seen ? 'non vu' : 'vu !'}`, seen ? 'info' : 'success', savedShow, async () => {
-      if (savedShow.id) await updateShow(savedShow.id, { ...seenToggleUndoPatch(savedShow), seenEpisodes: savedShow.seenEpisodes || (seen ? ['movie'] : []), updatedAt: Date.now() }); // #804 : date du Vu comprise
+      if (savedShow.id) await updateShow(savedShow.id, { ...seenToggleUndoPatch(savedShow), seenEpisodes: savedShow.seenEpisodes || (seen ? ['movie'] : []), isFavorite: savedShow.isFavorite, updatedAt: Date.now() }); // #804 : date du Vu comprise
     });
   };
 

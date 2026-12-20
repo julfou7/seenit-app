@@ -22,7 +22,7 @@ test('SEENIT-UX-006 #804 Annuler après le dernier épisode vu depuis la fiche r
   assert.equal(patch.lastWatchedAt, 10);
   assert.deepEqual(patch.nextEpisodeToWatch, { season_number: 1, episode_number: 2 });
   assert.equal(patch.isArchived, false);
-  assert.equal(patch.isFavorite, true);
+  assert.equal('isFavorite' in patch, false, 'un favori changé avant Annuler n’est pas écrasé (épisode, saison)');
 });
 
 test('SEENIT-UX-006 #804 Annuler un film vu depuis la fiche efface aussi sa date de Vu', () => {
@@ -35,5 +35,6 @@ test('SEENIT-UX-006 #804 Annuler un film vu depuis la fiche efface aussi sa date
   // Les trois annulations de la fiche (épisode, saison, film) passent par le même état complet.
   const core = readFileSync('src/screens/ShowDetailScreenCore.tsx', 'utf8');
   assert.equal((core.match(/\.\.\.seenToggleUndoPatch\((?:previousShow|savedShow)\)/g) || []).length, 3);
+  assert.match(core, /\.\.\.seenToggleUndoPatch\(savedShow\), seenEpisodes: [^\n]*isFavorite: savedShow\.isFavorite/, 'seul le film rétablit le favori qu’il a retiré');
   assert.doesNotMatch(core, /seenEpisodes: prevSeenEpisodes, episodeRecords: prevEpisodeRecords, lastWatchedAt/, 'plus d’annulation partielle sans statut');
 });
