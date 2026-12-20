@@ -43,6 +43,25 @@ export function pickDownloadConfigSecrets(config: Partial<DownloadClientConfig>)
   return values;
 }
 
+export interface RevealedDownloadSecrets {
+  values: DownloadConfigSecrets;
+  /** Champs stockés que le backend n'a pas pu déchiffrer : jamais écrasés par une valeur vide. */
+  unreadable: readonly DownloadConfigSecretField[];
+}
+
+/**
+ * Secrets à confier au backend lors d'un enregistrement. Un champ dont la valeur stockée n'est pas connue
+ * (lecture en échec ou illisible) n'est envoyé que si l'utilisateur vient d'y saisir une valeur.
+ */
+export function selectDownloadSecretsToSeal(current: DownloadConfigSecrets, known: RevealedDownloadSecrets | null): DownloadConfigSecrets {
+  const selected: DownloadConfigSecrets = {};
+  for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
+    const value = current[field] || '';
+    if ((known && !known.unreadable.includes(field)) || value) selected[field] = value;
+  }
+  return selected;
+}
+
 export function withoutDownloadConfigSecrets<T extends Partial<DownloadClientConfig>>(config: T): Omit<T, DownloadConfigSecretField> {
   const copy: Partial<DownloadClientConfig> = { ...config };
   for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) delete copy[field];

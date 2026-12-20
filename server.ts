@@ -2955,22 +2955,25 @@ async function startServer() {
     const values = await adminDb.runTransaction(async transaction => {
       const snapshot = await transaction.get(configRef);
       const revealed: Partial<Record<DownloadConfigSecretField, string>> = {};
+      const unreadable: DownloadConfigSecretField[] = [];
       const migration: Partial<Record<DownloadConfigSecretField, string>> = {};
       for (const field of DOWNLOAD_CONFIG_SECRET_FIELDS) {
         const stored = snapshot.get(field);
         const plaintext = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), stored);
-        revealed[field] = plaintext ?? '';
+        // Un chiffré illisible n'est jamais présenté comme « non configuré » : le client ne doit pas l'écraser.
+        if (plaintext === null) unreadable.push(field);
+        else revealed[field] = plaintext;
         // Une valeur héritée en clair est scellée à la première lecture.
         if (typeof stored === 'string' && stored.trim() && !isSealedSettingsSecret(stored) && plaintext) {
           migration[field] = sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, downloadConfigSecretAad(uid, field), plaintext);
         }
       }
       if (Object.keys(migration).length > 0) transaction.set(configRef, migration, { merge: true });
-      return revealed;
+      return { revealed, unreadable };
     });
     // Valeurs en clair : jamais conservées par un cache HTTP (URL identique pour tous les comptes).
     res.set('Cache-Control', 'private, no-store');
-    return res.json({ values });
+    return res.json({ values: values.revealed, unreadable: values.unreadable });
   });
 
   app.put('/api/settings/download-config/secrets', requireAuth, rateLimit('download-secrets-write', 30, 60_000), async (req: AuthRequest, res) => {

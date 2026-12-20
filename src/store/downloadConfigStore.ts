@@ -3,20 +3,13 @@ import { doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import { invalidateQbitCache } from '../services/sonarrRadarr';
-import { ensureDownloadNotificationWebhooks } from '../features/downloads/downloadWebhookProvisioning';
 import { appLogger } from './logStore';
 import {
   normalizeDownloadConfigPatch,
   parseDownloadConfigDocument,
   type DownloadClientConfig
 } from '../features/downloads/downloadConfigBoundary';
-import {
-  pickDownloadConfigSecrets,
-  splitStoredDownloadSecrets,
-  withoutDownloadConfigSecrets,
-  type DownloadConfigSecrets
-} from '../features/downloads/downloadConfigSecrets';
-import { revealDownloadConfigSecrets, sealDownloadConfigSecrets } from '../features/downloads/downloadConfigSecretsApi';
+import { splitStoredDownloadSecrets, type RevealedDownloadSecrets } from '../features/downloads/downloadConfigSecrets';
 
 export type { DownloadClientConfig } from '../features/downloads/downloadConfigBoundary';
 
@@ -82,7 +75,9 @@ function provisionDownloadWebhooks(
   }
 
   activeWebhookProvisionFingerprint = fingerprint;
-  const promise = ensureDownloadNotificationWebhooks(config)
+  // Chargé à la demande (hors bundle d'entrée).
+  const promise = import('../features/downloads/downloadWebhookProvisioning')
+    .then(module => module.ensureDownloadNotificationWebhooks(config))
     .then(results => {
       const failedServices = results
         .filter(result => result.action === 'failed')
@@ -111,15 +106,20 @@ function provisionDownloadWebhooks(
   return promise;
 }
 
+// Chargé à la demande : garde le bundle d'entrée sous son budget.
+const loadSecretsApi = () => import('../features/downloads/downloadConfigSecretsApi');
+
 // SEENIT-SECURITY-006 : dernière empreinte des secrets stockés et leurs valeurs en clair obtenues du backend.
-let revealedSecrets: { uid: string; fingerprint: string; values: DownloadConfigSecrets } | null = null;
+let revealedSecrets: ({ uid: string; fingerprint: string } & RevealedDownloadSecrets) | null = null;
 let activeReveal: { uid: string; fingerprint: string } | null = null;
+let latestStoredFingerprint: { uid: string; fingerprint: string } | null = null;
 
 function applyCloudDownloadConfig(uid: string, epoch: number, parsed: Partial<DownloadClientConfig>): void {
   const { visible, storedFingerprint } = splitStoredDownloadSecrets(parsed);
+  latestStoredFingerprint = { uid, fingerprint: storedFingerprint };
   if (!storedFingerprint) {
-    revealedSecrets = { uid, fingerprint: '', values: {} };
-    const config = { ...visible, ...pickDownloadConfigSecrets({}) };
+    revealedSecrets = { uid, fingerprint: '', values: {}, unreadable: [] };
+    const config = { ...visible, c411ApiKey: '', sonarrApiKey: '', radarrApiKey: '', qbittorrentPassword: '' };
     useDownloadConfigStore.setState({ ...config, isHydrated: true, saveError: null });
     void provisionDownloadWebhooks({ ...DEFAULT_CONFIG, ...config }, uid);
     return;
@@ -135,11 +135,18 @@ function applyCloudDownloadConfig(uid: string, epoch: number, parsed: Partial<Do
   useDownloadConfigStore.setState({ ...visible, saveError: null });
   if (activeReveal?.uid === uid && activeReveal.fingerprint === storedFingerprint) return;
   activeReveal = { uid, fingerprint: storedFingerprint };
-  void revealDownloadConfigSecrets(uid)
-    .then(values => {
+  void loadSecretsApi()
+    .then(api => api.revealDownloadConfigSecrets(uid))
+    .then(({ values, unreadable }) => {
       if (epoch !== downloadConfigEpoch || auth.currentUser?.uid !== uid) return;
-      revealedSecrets = { uid, fingerprint: storedFingerprint, values };
-      useDownloadConfigStore.setState({ ...values, isHydrated: true, saveError: null });
+      // Une réponse arrivée après un changement plus récent des secrets stockés est ignorée.
+      if (latestStoredFingerprint?.uid !== uid || latestStoredFingerprint.fingerprint !== storedFingerprint) return;
+      revealedSecrets = { uid, fingerprint: storedFingerprint, values, unreadable };
+      useDownloadConfigStore.setState({
+        ...values,
+        isHydrated: true,
+        saveError: unreadable.length > 0 ? 'Certaines clés enregistrées sont illisibles : saisissez-les à nouveau.' : null
+      });
       void provisionDownloadWebhooks({ ...DEFAULT_CONFIG, ...useDownloadConfigStore.getState(), ...values }, uid);
     })
     .catch((error: unknown) => {
@@ -241,11 +248,13 @@ export const useDownloadConfigStore = create<DownloadConfigState>()((set, get) =
       };
 
       // Les secrets ne sont jamais écrits par le client : le backend les scelle (SEENIT-SECURITY-006).
-      const secrets = pickDownloadConfigSecrets(dataToSave);
-      if (revealedSecrets?.uid === user.uid) revealedSecrets = { ...revealedSecrets, values: secrets };
+      const api = await loadSecretsApi();
+      const known = revealedSecrets?.uid === user.uid ? revealedSecrets : null;
+      const secrets = api.selectDownloadSecretsToSeal(api.pickDownloadConfigSecrets(dataToSave), known);
+      if (known) revealedSecrets = { ...known, values: { ...known.values, ...secrets } };
       const docRef = doc(db, 'users', user.uid, 'settings', 'downloadConfig');
-      await setDoc(docRef, withoutDownloadConfigSecrets(dataToSave), { merge: true });
-      await sealDownloadConfigSecrets(user.uid, secrets);
+      await setDoc(docRef, api.withoutDownloadConfigSecrets(dataToSave), { merge: true });
+      await api.sealDownloadConfigSecrets(user.uid, secrets);
       await provisionDownloadWebhooks(dataToSave, user.uid, true);
       if (requestEpoch !== downloadConfigEpoch || auth.currentUser?.uid !== user.uid) return true;
       set({ isSaving: false, saveError: null, isHydrated: true });
@@ -274,6 +283,7 @@ if (typeof window !== 'undefined') {
     lastWebhookProvisionFingerprint = '';
     revealedSecrets = null;
     activeReveal = null;
+    latestStoredFingerprint = null;
     const listenerEpoch = downloadConfigEpoch;
     const listenerUid = user?.uid;
     invalidateQbitCache();

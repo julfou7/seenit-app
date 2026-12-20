@@ -12,6 +12,7 @@ import {
 import { isSealedSettingsSecret } from '../src/features/security/settingsSecretFormat.ts';
 import {
   pickDownloadConfigSecrets,
+  selectDownloadSecretsToSeal,
   splitStoredDownloadSecrets,
   withoutDownloadConfigSecrets
 } from '../src/features/downloads/downloadConfigSecrets.ts';
@@ -60,9 +61,21 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   });
   assert.deepEqual(withoutDownloadConfigSecrets({ sonarrUrl: 'u', sonarrApiKey: 's', qbittorrentPassword: 'p' }), { sonarrUrl: 'u' });
 
+  // Retours Codex PR #1185 : une valeur stockée inconnue (lecture en échec ou chiffré illisible) n'est jamais
+  // remplacée par un champ vide lors d'un enregistrement.
+  const current = { c411ApiKey: '', sonarrApiKey: 'typed', radarrApiKey: '', qbittorrentPassword: '' };
+  assert.deepEqual(selectDownloadSecretsToSeal(current, null), { sonarrApiKey: 'typed' });
+  assert.deepEqual(selectDownloadSecretsToSeal(current, { values: {}, unreadable: ['radarrApiKey'] }), {
+    c411ApiKey: '', sonarrApiKey: 'typed', qbittorrentPassword: ''
+  });
+  assert.deepEqual(selectDownloadSecretsToSeal({ ...current, radarrApiKey: 'retyped' }, { values: {}, unreadable: ['radarrApiKey'] }).radarrApiKey, 'retyped');
+  assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known\)/);
+  assert.match(storeSource, /if \(latestStoredFingerprint\?\.uid !== uid \|\| latestStoredFingerprint\.fingerprint !== storedFingerprint\) return;/);
+  assert.match(serverSource, /if \(plaintext === null\) unreadable\.push\(field\);/);
+
   // Production : le store écrit le document sans secrets et confie ceux-ci au backend.
-  assert.match(storeSource, /setDoc\(docRef, withoutDownloadConfigSecrets\(dataToSave\), \{ merge: true \}\)/);
-  assert.match(storeSource, /sealDownloadConfigSecrets\(user\.uid, secrets\)/);
+  assert.match(storeSource, /setDoc\(docRef, api\.withoutDownloadConfigSecrets\(dataToSave\), \{ merge: true \}\)/);
+  assert.match(storeSource, /api\.sealDownloadConfigSecrets\(user\.uid, secrets\)/);
   assert.match(storeSource, /applyCloudDownloadConfig\(listenerUid, listenerEpoch, parseDownloadConfigDocument\(snapshot\.data\(\)\)\)/);
   // Le backend scelle, migre les valeurs héritées et lit la clé C411 scellée.
   assert.match(serverSource, /app\.get\('\/api\/settings\/download-config\/secrets', requireAuth/);
