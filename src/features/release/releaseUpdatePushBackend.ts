@@ -14,13 +14,18 @@ import {
   type FetchLike
 } from './releaseUpdatePushCore';
 
+// #1168 : un accusé de diffusion n'est utile que pendant la diffusion de sa version ; la politique TTL
+// Firestore le supprime ensuite (`expireAt`), bien après toute relance possible du même tag.
+export const RELEASE_DELIVERY_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
+
 function deliveryDocumentId(version: string, installationHash: string): string {
   return `v${version}__${installationHash}`;
 }
 
 function readMillis(value: unknown): number {
   if (value instanceof Date) return value.getTime();
-  if (value && typeof (value as any).toMillis === 'function') return (value as any).toMillis();
+  const timestamp = value as { toMillis?: unknown } | null | undefined;
+  if (timestamp && typeof timestamp.toMillis === 'function') return Number(timestamp.toMillis());
   return 0;
 }
 
@@ -69,6 +74,7 @@ class FirestoreReleaseNotificationStore implements ReleaseNotificationStore {
         status: 'sending',
         attempts: attempts + 1,
         leaseUntil: new Date(now + RELEASE_PUSH_LEASE_MS),
+        expireAt: new Date(now + RELEASE_DELIVERY_RETENTION_MS),
         updatedAt: new Date(now)
       }, { merge: true });
       return 'claimed';

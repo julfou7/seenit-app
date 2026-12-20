@@ -2,6 +2,10 @@ import { createHash } from 'node:crypto';
 import { adminDb } from '../../lib/firebase-admin';
 import { deliverDownloadFailureReceipt } from './downloadFailureNotification';
 
+// #1168 : la réservation empêche un doublon pendant la vie de la demande ; la politique TTL Firestore
+// la supprime ensuite (`expireAt`), une demande n'étant jamais rejouée au-delà de quelques jours.
+export const DOWNLOAD_FAILURE_DELIVERY_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
 function deliveryRef(uid: string, requestId: string) {
   const key = createHash('sha256').update(JSON.stringify([uid, requestId])).digest('hex');
   // Collection serveur : les règles par défaut interdisent tout accès client.
@@ -15,7 +19,12 @@ export function processDownloadFailureNotification(uid: string, input: unknown, 
       reserve: (ownerUid, requestId) => adminDb.runTransaction(async transaction => {
         const ref = deliveryRef(ownerUid, requestId);
         if ((await transaction.get(ref)).exists) return false;
-        transaction.create(ref, { status: 'reserved', createdAt: new Date() });
+        const createdAt = new Date();
+        transaction.create(ref, {
+          status: 'reserved',
+          createdAt,
+          expireAt: new Date(createdAt.getTime() + DOWNLOAD_FAILURE_DELIVERY_RETENTION_MS)
+        });
         return true;
       }),
       finish: async (ownerUid, requestId, outcome) => {
