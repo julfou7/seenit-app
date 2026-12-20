@@ -1,5 +1,7 @@
 # Registre des audits SeenIt
 
+Firestore : [audit des données de production du 20 décembre](./firestore-data-2026-12-20.md), baseline d97abf9, #1163 à #1178.
+
 Notifications import #801 : [affiche, cache privé et contrôle natif du 6 novembre](./notification-import-poster-2026-11-06.md), baseline f9db3015.
 
 Téléchargements : [refonte prototype et matrice du backlog du 5 novembre](./downloads-2026-11-05.md), #861.

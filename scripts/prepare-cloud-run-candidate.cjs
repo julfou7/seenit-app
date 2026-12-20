@@ -16,7 +16,8 @@ const OBSOLETE_RUNTIME_ENV_NAMES = Object.freeze([
 
 // Secrets injectés par référence Secret Manager (`latest`). GITHUB_PAT : dépôt privé depuis le
 // 01/12/2026, le backend en a besoin pour /api/update, l'APK et la vérification des releases.
-const RUNTIME_SECRET_ENV_NAMES = Object.freeze(['TMDB_API_KEY', 'TVDB_API_KEY', 'GITHUB_PAT']);
+// SETTINGS_ENCRYPTION_KEY : clé AES-256 des secrets de réglages scellés par compte (SEENIT-SECURITY-006).
+const RUNTIME_SECRET_ENV_NAMES = Object.freeze(['TMDB_API_KEY', 'TVDB_API_KEY', 'GITHUB_PAT', 'SETTINGS_ENCRYPTION_KEY']);
 
 function isSensitiveRuntimeEnvName(name) {
   return name === 'GITHUB_PAT' || SENSITIVE_RUNTIME_ENV_NAME_PATTERN.test(String(name || ''));
