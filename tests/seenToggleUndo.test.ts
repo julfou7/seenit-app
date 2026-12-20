@@ -25,16 +25,15 @@ test('SEENIT-UX-006 #804 Annuler après le dernier épisode vu depuis la fiche r
   assert.equal('isFavorite' in patch, false, 'un favori changé avant Annuler n’est pas écrasé (épisode, saison)');
 });
 
-test('SEENIT-UX-006 #804 Annuler un film vu depuis la fiche efface aussi sa date de Vu', () => {
-  const before = { ...base, mediaType: 'movie', status: 'plan_to_watch', isArchived: false, seenEpisodes: [], episodeRecords: {} } as unknown as Show;
-  const patch = seenToggleUndoPatch(before);
-  assert.equal(patch.status, 'plan_to_watch');
-  assert.deepEqual(patch.episodeRecords, {}, 'aucun Vu fantôme daté ne reste après Annuler');
-  assert.equal(patch.lastWatchedAt, null);
-
-  // Les trois annulations de la fiche (épisode, saison, film) passent par le même état complet.
+test('SEENIT-UX-006 #804 Annuler un film vu depuis la fiche efface aussi sa date de Vu, sans toucher au reste', () => {
+  // Les annulations épisode et saison passent par l'état complet ; celle du film ne rétablit que ce que son Vu change.
   const core = readFileSync('src/screens/ShowDetailScreenCore.tsx', 'utf8');
-  assert.equal((core.match(/\.\.\.seenToggleUndoPatch\((?:previousShow|savedShow)\)/g) || []).length, 3);
-  assert.match(core, /\.\.\.seenToggleUndoPatch\(savedShow\), seenEpisodes: [^\n]*isFavorite: savedShow\.isFavorite/, 'seul le film rétablit le favori qu’il a retiré');
+  assert.equal((core.match(/\.\.\.seenToggleUndoPatch\(previousShow\)/g) || []).length, 2);
   assert.doesNotMatch(core, /seenEpisodes: prevSeenEpisodes, episodeRecords: prevEpisodeRecords, lastWatchedAt/, 'plus d’annulation partielle sans statut');
+  const movieUndo = core.match(/if \(savedShow\.id\) await updateShow\(savedShow\.id, \{ seenEpisodes: savedShow\.seenEpisodes \|\| \(seen \? \['movie'\] : \[\]\)[^\n]*/)?.[0] || '';
+  assert.match(movieUndo, /episodeRecords: savedShow\.episodeRecords \|\| \{\}/, 'aucun Vu fantôme daté ne reste après Annuler');
+  assert.match(movieUndo, /lastWatchedAt: savedShow\.lastWatchedAt \?\? null/);
+  assert.match(movieUndo, /status: savedShow\.status/);
+  assert.match(movieUndo, /isFavorite: savedShow\.isFavorite/, 'le Vu du film retire le favori, Annuler le rétablit');
+  assert.doesNotMatch(movieUndo, /isArchived|nextEpisodeToWatch|seenToggleUndoPatch/, 'un archivage fait entre-temps n’est pas annulé');
 });
