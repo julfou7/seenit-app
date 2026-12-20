@@ -64,6 +64,8 @@ export interface LiveDownloadItem {
   transferPath?: string;
   /** Date d'ajout du transfert quand la source la fournit. */
   addedAt?: number;
+  /** Dernier changement d'état d'une demande SeenIt ; borne l'attente et l'erreur (#1170). */
+  statusChangedAt?: number;
   /** Item réhydraté du stockage local en attente de confirmation serveur. */
   isRestored?: boolean;
   isOptimistic?: boolean;
@@ -521,7 +523,7 @@ export async function fetchLiveDownloadsQueue(config: SonarrRadarrConfig): Promi
         const timeleftStr = timeleftSeconds > 0 ? formatSecondsToETA(timeleftSeconds) : (rec.timeleft || '');
 
         const movieTitle = rec.movie?.title || rec.title || 'Film';
-        const posterImg = rec.movie?.images?.find((i: any) => i.coverType === 'poster');
+        const posterImg = rec.movie?.images?.find((i: { coverType?: string }) => i.coverType === 'poster');
         const posterUrl = posterImg?.remoteUrl || (posterImg?.url ? `${radarrBase}${posterImg.url}` : undefined);
         const qualityName = extractQualityFromTitle(rec.title, rec.quality?.quality?.name);
         const statusInfo = parseQueueRecordStatus(rec);

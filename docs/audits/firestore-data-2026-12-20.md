@@ -40,14 +40,14 @@ même jour ; lectures quotidiennes très en dessous du quota gratuit.
 | AUD-FS-01 | P1 | 192 séries avec un statut TMDB dans `status`, invisibles des filtres | [#1163](https://github.com/julfou7/seenit-app/issues/1163) | corrigé : données migrées, garde `SEENIT-DATA-009` (PR #1180) |
 | AUD-FS-02 | P1 | Identifiants Arr/qBittorrent/C411 et jeton Plex en clair dans `settings` | [#1164](https://github.com/julfou7/seenit-app/issues/1164) | secrets de téléchargement : `SEENIT-SECURITY-006` (PR #1185) ; jeton Plex à suivre |
 | AUD-FS-03 | P1 | `downloadWebhooks.secret` en clair | [#1165](https://github.com/julfou7/seenit-app/issues/1165) | corrigé : `SEENIT-SECURITY-005` (PR #1183) |
-| AUD-FS-04 | P2 | Cache `publicParentalRatingEvidence` jamais purgé | [#1166](https://github.com/julfou7/seenit-app/issues/1166) | ouvert |
-| AUD-FS-05 | P2 | Deux formes de détail sous le même `schemaVersion` | [#1167](https://github.com/julfou7/seenit-app/issues/1167) | ouvert |
-| AUD-FS-06 | P2 | Accusés de notification conservés indéfiniment | [#1168](https://github.com/julfou7/seenit-app/issues/1168) | ouvert |
-| AUD-FS-07 | P2 | `tvDeviceLinks` expirés jamais supprimés | [#1169](https://github.com/julfou7/seenit-app/issues/1169) | ouvert |
-| AUD-FS-08 | P2 | 2 `downloadRequests` bloquées (expiration `MAX_SAFE_INTEGER`) | [#1170](https://github.com/julfou7/seenit-app/issues/1170) | ouvert |
-| AUD-FS-09 | P2 | `settings/plex.resolutionCache` sans plafond (182 Ko) | [#1171](https://github.com/julfou7/seenit-app/issues/1171) | ouvert |
-| AUD-FS-10 | P2 | `readNewsIds` garde des ids supprimés | [#1172](https://github.com/julfou7/seenit-app/issues/1172) | ouvert |
-| AUD-FS-11 | P2 | Champs dépréciés ou hors type dans `shows` | [#1173](https://github.com/julfou7/seenit-app/issues/1173) | ouvert |
+| AUD-FS-04 | P2 | Cache `publicParentalRatingEvidence` jamais purgé | [#1166](https://github.com/julfou7/seenit-app/issues/1166) | code : `expireAt` (PR #1189) ; TTL Firestore à activer |
+| AUD-FS-05 | P2 | Deux formes de détail sous le même `schemaVersion` | [#1167](https://github.com/julfou7/seenit-app/issues/1167) | corrigé : schéma v2 (PR #1190) |
+| AUD-FS-06 | P2 | Accusés de notification conservés indéfiniment | [#1168](https://github.com/julfou7/seenit-app/issues/1168) | code : `expireAt` (PR #1191) ; TTL Firestore à activer |
+| AUD-FS-07 | P2 | `tvDeviceLinks` expirés jamais supprimés | [#1169](https://github.com/julfou7/seenit-app/issues/1169) | plus aucun écrivain ; 2 documents expirés à purger |
+| AUD-FS-08 | P2 | 2 `downloadRequests` bloquées (expiration `MAX_SAFE_INTEGER`) | [#1170](https://github.com/julfou7/seenit-app/issues/1170) | corrigé : attente 90 j, erreur 30 j (`SEENIT-DOWNLOAD-012`) |
+| AUD-FS-09 | P2 | `settings/plex.resolutionCache` sans plafond (182 Ko) | [#1171](https://github.com/julfou7/seenit-app/issues/1171) | corrigé : plafond réellement appliqué (PR #1192) |
+| AUD-FS-10 | P2 | `readNewsIds` garde des ids supprimés | [#1172](https://github.com/julfou7/seenit-app/issues/1172) | corrigé : ids orphelins retirés (PR #1193) |
+| AUD-FS-11 | P2 | Champs dépréciés ou hors type dans `shows` | [#1173](https://github.com/julfou7/seenit-app/issues/1173) | corrigé côté code (PR #1194) ; champs existants à purger |
 | AUD-FS-12 | P2 | Redondances `lastSyncedAt`/`detailsSyncedAt` et `id` | [#1174](https://github.com/julfou7/seenit-app/issues/1174) | ouvert |
 | AUD-FS-13 | P2 | `plexWatchState` ne contient que des `false` | [#1175](https://github.com/julfou7/seenit-app/issues/1175) | ouvert |
 | AUD-FS-14 | P2 | Le type `Show` ne décrit pas toutes les valeurs écrites | [#1176](https://github.com/julfou7/seenit-app/issues/1176) | ouvert |

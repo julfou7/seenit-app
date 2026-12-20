@@ -352,15 +352,13 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
         );
       }
     } else {
-      const newShowData: any = {
+      const newShowData: Omit<Show, 'id' | 'userId'> & { year: string } = {
         tmdbId: numId,
         title: titleToUse,
         posterPath: media.poster_path,
         backdropPath: media.backdrop_path,
         year: (media.first_air_date || media.release_date || '').substring(0, 4),
-        rating: media.vote_average,
         mediaType: isTv ? 'tv' : 'movie',
-        seasonRecords: {},
         episodeRecords: {},
         status: 'completed',
         updatedAt: Date.now(),
@@ -400,9 +398,7 @@ export function DiscoverScreen({ onShowClick, navigationShortcut }: Props) {
       posterPath: media.poster_path,
       backdropPath: media.backdrop_path,
       year: (media.first_air_date || media.release_date || '').substring(0, 4),
-      rating: media.vote_average,
       mediaType: isTv ? 'tv' as const : 'movie' as const,
-      seasonRecords: {},
       episodeRecords: {},
       status: 'plan_to_watch' as const,
       updatedAt: Date.now(),

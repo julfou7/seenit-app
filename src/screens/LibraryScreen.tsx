@@ -150,15 +150,13 @@ export const LibraryScreen = React.memo(function LibraryScreen({ onShowClick, is
 
     const titleToUse = media.name || media.title || media.original_name || media.original_title || '';
 
-    const newShowData: Omit<Show, 'id' | 'userId'> & { year: string; rating?: number; seasonRecords: Record<string, never> } = {
+    const newShowData: Omit<Show, 'id' | 'userId'> & { year: string } = {
       tmdbId: Number(media.id),
       title: titleToUse,
       posterPath: media.poster_path,
       backdropPath: media.backdrop_path,
       year: (media.first_air_date || media.release_date || '').substring(0, 4),
-      rating: media.vote_average,
       mediaType,
-      seasonRecords: {},
       episodeRecords: {},
       status: isTv ? 'plan_to_watch' : 'watching',
       updatedAt: Date.now(),
