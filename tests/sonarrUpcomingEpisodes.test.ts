@@ -19,6 +19,8 @@ test('SEENIT-DOWNLOAD-013 #908 la fiche reprend les épisodes datés de Sonarr d
     episode({ id: 6, tmdbId: 1399, season: 1, episode: 5, date: undefined }),
     episode({ id: 7, tmdbId: 1399, season: 0, episode: 1 }),
     { kind: 'movie', id: 8, tmdbId: 1399, title: 'Film', date: '2026-12-01' },
+    // Déjà sorti et recherché (wanted/missing) : pas un épisode à venir, ignoré.
+    episode({ id: 9, tmdbId: 1399, season: 1, episode: 6, date: '2026-11-01', wanted: true }),
   ];
   const bySeason = sonarrUpcomingBySeason(items, { tmdbId: 1399, tvdbId: 4242 });
   assert.deepEqual([...bySeason.keys()], [1, 2]);

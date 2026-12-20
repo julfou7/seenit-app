@@ -34,11 +34,12 @@ function sameSeries(item: Extract<ProgrammedItem, { kind: 'episode' }>, series: 
   return Boolean(itemTvdb && tvdbId && itemTvdb === tvdbId);
 }
 
-/** Épisodes Sonarr datés de la série exacte, par saison (saisons > 0), triés par numéro, sans doublon. */
+/** Épisodes Sonarr à venir (hors `wanted`) et datés de la série exacte, par saison (saisons > 0), triés par numéro, sans doublon. */
 export function sonarrUpcomingBySeason(items: readonly ProgrammedItem[] | null | undefined, series: SonarrSeries): Map<number, SonarrUpcomingEpisode[]> {
   const bySeason = new Map<number, Map<number, SonarrUpcomingEpisode>>();
   for (const item of items || []) {
-    if (item.kind !== 'episode' || !sameSeries(item, series)) continue;
+    // Un épisode `wanted` (wanted/missing) est déjà sorti : la fiche ne complète que les épisodes à venir.
+    if (item.kind !== 'episode' || item.wanted || !sameSeries(item, series)) continue;
     const season = positive(item.season), episode = positive(item.episode), day = airDay(item.date);
     if (!season || !episode || !day) continue;
     const episodes = bySeason.get(season) || new Map<number, SonarrUpcomingEpisode>();
