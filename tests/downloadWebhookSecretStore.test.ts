@@ -35,4 +35,7 @@ test('SEENIT-SECURITY-005 le secret webhook vit côté serveur et l’ancien cha
   assert.match(body, /transaction\.set\(settingsRef, \{ endpointId, secret: FieldValue\.delete\(\), rotatedAt: new Date\(\) \}, \{ merge: true \}\)/);
   assert.match(body, /transaction\.set\(settingsRef, \{ secret: FieldValue\.delete\(\) \}, \{ merge: true \}\)/);
   assert.doesNotMatch(body, /settingsRef, \{ endpointId, secret, /);
+  // Retour Codex PR #1183 : un endpointId réécrit vers l'endpoint d'un autre compte n'est jamais supprimé.
+  assert.match(body, /if \(currentEndpointRef && currentEndpoint\?\.exists && currentEndpoint\.get\('uid'\) === uid\) \{\n\s+transaction\.delete\(currentEndpointRef\);/);
+  assert.doesNotMatch(body, /transaction\.delete\(adminDb\.doc\(`downloadWebhookEndpoints\/\$\{String\(current\.endpointId\)\}`\)\)/);
 });

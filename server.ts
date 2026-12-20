@@ -2977,8 +2977,9 @@ async function startServer() {
         createdAt: new Date()
       });
       transaction.set(settingsRef, { endpointId, secret: FieldValue.delete(), rotatedAt: new Date() }, { merge: true });
-      if (current.endpointId && current.endpointId !== endpointId) {
-        transaction.delete(adminDb.doc(`downloadWebhookEndpoints/${String(current.endpointId)}`));
+      // Le document settings est modifiable par le client : on ne supprime que l'endpoint de ce compte.
+      if (currentEndpointRef && currentEndpoint?.exists && currentEndpoint.get('uid') === uid) {
+        transaction.delete(currentEndpointRef);
       }
       resolved = { endpointId, secret };
     });
