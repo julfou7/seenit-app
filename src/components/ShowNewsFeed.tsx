@@ -8,7 +8,7 @@ import { useShowActions } from '../hooks/useShows';
 import { isInactivityArchive } from '../features/shows/seriesRevival';
 import { restoreInactivityArchive } from '../features/shows/restoreInactivityArchive';
 import { tmdb } from '../features/shows/tmdb';
-import { TrailerModal } from './TrailerModal';
+import { TrailerModal, type TrailerVideo } from './TrailerModal';
 import { readUserScopedJson, writeUserScopedJson } from '../lib/userIsolation';
 import { appLogger } from '../store/logStore';
 import { createListenerReadMeter } from '../lib/firestoreReadMeter';
@@ -41,7 +41,7 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
   );
 
   const [selectedNews, setSelectedNews] = useState<ShowNews | null>(null);
-  const [newsTrailerVideos, setNewsTrailerVideos] = useState<any[] | null>(null);
+  const [newsTrailerVideos, setNewsTrailerVideos] = useState<TrailerVideo[] | null>(null);
   const [trailerModalOpen, setTrailerModalOpen] = useState<boolean>(false);
 
   // Sync auth state
@@ -153,10 +153,6 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
       statusText = 'À voir';
     } else if (show.status === 'dropped') {
       statusText = 'Abandonnée';
-    } else if (show.status === 'Ended' || show.status === 'Canceled') {
-      const isUpToDate = total > 0 && seenCount >= total;
-      statusText = (isUpToDate || !show.nextEpisodeToWatch) ? 'Terminée' : 'En cours';
-      trackingStatus = (isUpToDate || !show.nextEpisodeToWatch) ? 'completed' : 'watching';
     }
 
     return {
@@ -238,63 +234,63 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
     switch (type) {
       case 'CANCELED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-950/70 border border-rose-500/30 text-rose-300 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-950/70 border border-rose-500/30 text-rose-300 text-[11px] font-bold">
             <Ban size={10} />
             <span>NON RENOUVELÉE</span>
           </span>
         );
       case 'RENEWED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-bold">
             <CheckCircle size={10} />
             <span>RENOUVELÉE</span>
           </span>
         );
       case 'NEW_SEASON':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-sky-400 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-500/10 border border-sky-500/20 text-sky-400 text-[11px] font-bold">
             <Sparkles size={10} />
             <span>NOUVELLE SAISON</span>
           </span>
         );
       case 'DATE_ANNOUNCED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/20 text-purple-400 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-500/10 border border-purple-500/20 text-purple-400 text-[11px] font-bold">
             <Calendar size={10} />
             <span>DATE ANNONCÉE</span>
           </span>
         );
       case 'ENDED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/15 border border-zinc-500/30 text-zinc-300 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/15 border border-zinc-500/30 text-zinc-300 text-[11px] font-bold">
             <Flag size={10} className="text-[#E5A93D]" />
             <span>TERMINÉE</span>
           </span>
         );
       case 'AUTO_ARCHIVED':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/15 border border-zinc-500/30 text-zinc-300 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/15 border border-zinc-500/30 text-zinc-300 text-[11px] font-bold">
             <Archive size={10} />
             <span>ARCHIVÉE</span>
           </span>
         );
       case 'FINAL_SEASON':
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 text-[11px] font-bold">
             <Sparkles size={10} className="text-amber-400" />
             <span>DERNIÈRE SAISON</span>
           </span>
         );
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 text-[9px] font-extrabold uppercase tracking-wider">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-500/10 border border-zinc-500/20 text-zinc-400 text-[11px] font-bold">
             <span>{type}</span>
           </span>
         );
     }
   };
 
-  const getSeasonText = (newsItem: ShowNews, showDetails: any) => {
+  const getSeasonText = (newsItem: ShowNews, showDetails: { totalSeasons?: number; numberOfSeasons?: number } | null | undefined) => {
     let seasons = showDetails?.totalSeasons || showDetails?.numberOfSeasons;
 
     if (!seasons) {
@@ -467,12 +463,12 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
                   {showDetails ? (
                     <div className="flex flex-wrap items-center justify-start gap-1.5 mt-0.5 text-left">
                       {showDetails.status ? (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-zinc-800/80 border border-white/10 text-zinc-300">
+                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1C1C1F] text-zinc-300">
                           <span className="w-1.5 h-1.5 rounded-full bg-zinc-400" />
                           {showDetails.statusText}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-zinc-800/80 border border-white/10 text-zinc-400">
+                        <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1C1C1F] text-zinc-400">
                           Non suivie
                         </span>
                       )}
@@ -489,7 +485,7 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
                       ))}
                     </div>
                   ) : (
-                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-zinc-800/80 border border-white/10 text-zinc-400 text-left">
+                    <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold px-2.5 py-0.5 rounded-full bg-[#1C1C1F] text-zinc-400 text-left">
                       Non suivie
                     </span>
                   )}

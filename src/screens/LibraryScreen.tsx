@@ -12,6 +12,7 @@ import { Show } from '../types';
 import { SeenItLogo } from '../components/SeenItLogo';
 import { cn } from '../lib/utils';
 import { buildLibraryMedia } from './libraryPresentation';
+import { orderWatchMovies } from '../features/watchlist/watchNext18c';
 
 export type LibraryTypeFilter = 'all' | 'tv' | 'movie';
 /** SEENIT-PROFILE-001 : Moi affiche des étagères ; « Tout voir » ou une ligne ouvre la grille complète d'une section. */
@@ -309,12 +310,13 @@ export const LibraryScreen = React.memo(function LibraryScreen({ onShowClick, is
 
     const toWatchCinema = shows.filter(isCinemaMovie);
 
-    const toWatchMovie = shows.filter(
+    // #821 : même ordre que « Films à voir » de l'accueil, du dernier ajouté au plus ancien.
+    const toWatchMovie = orderWatchMovies(shows.filter(
       s => s.mediaType === 'movie' &&
       s.status !== 'completed' &&
       !(s.seenEpisodes?.includes('movie')) &&
       !isCinemaMovie(s)
-    );
+    ));
 
     const upToDate = shows.filter(
       s => s.mediaType === 'tv' &&

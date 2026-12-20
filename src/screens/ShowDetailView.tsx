@@ -1,4 +1,6 @@
-import { arrSyncKey, notifyArrWrite } from '../store/arrSyncStore';
+import { arrSyncKey, notifyArrWrite, useArrSnapshot, useArrSyncStore } from '../store/arrSyncStore';
+import { mergeSonarrEpisodes, sonarrUpcomingBySeason, withSonarrSeasons } from '../features/shows/sonarrUpcomingEpisodes';
+import { resolveCanonicalSeriesBridge } from '../features/downloads/sonarrCanonicalIdentity';
 import { DialogLayer } from '../components/ui/DialogLayer';
 import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { tmdb, isMovieAtCinema, isMovieUpcoming } from '../features/shows/tmdb';
@@ -82,9 +84,16 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
     return buildRedditMovieSearchQuery({ movieTitle: redditVisibleTitle, communityMovieTitle: englishTitleResult.ok ? englishTitleResult.value : null, originalMovieTitle: redditMovieOriginalTitle });
   };
 
-  const seasons = useMemo(() => seasonsOf(tmdbDetails), [tmdbDetails]);
+  const tmdbSeasons = useMemo(() => seasonsOf(tmdbDetails), [tmdbDetails]);
+  // #908 : sous Téléchargements, les épisodes à venir que Sonarr connaît avant TMDB complètent la série exacte (TMDB prime).
+  const programmedItems = useArrSnapshot()?.programmed?.items;
+  // Fiche ouverte sans passer par Téléchargements : relire le calendrier Sonarr s'il manque ou date (> 5 min).
+  useEffect(() => { if (isSeries && downloadsEnabled) void useArrSyncStore.getState().sync({ maxAgeMs: 5 * 60_000 }); }, [isSeries, downloadsEnabled]);
+  const sonarrUpcoming = useMemo(() => isSeries && downloadsEnabled ? sonarrUpcomingBySeason(programmedItems, { tmdbId: Number(effectiveTmdbId), tvdbId: resolveCanonicalSeriesBridge(effectiveTmdbId, tmdbDetails)?.tvdbId }) : new Map(), [isSeries, downloadsEnabled, programmedItems, effectiveTmdbId, tmdbDetails]);
+  const seasons = useMemo(() => withSonarrSeasons(tmdbSeasons, sonarrUpcoming), [tmdbSeasons, sonarrUpcoming]);
+  const episodesOf = (season: number) => mergeSonarrEpisodes(seasonsCache[season]?.episodes, sonarrUpcoming.get(season));
   const averages = useMemo(() => seasonAverages(tmdbDetails?.seasons), [tmdbDetails?.seasons]);
-  const averagesView = seasonAveragesView(seasons.length, averages.length);
+  const averagesView = seasonAveragesView(tmdbSeasons.length, averages.length);
   const runtimeFallback = Number(tmdbDetails?.episode_run_time?.[0]) || 45;
   const genres: Array<{ id: number; name: string }> = frenchGenres(tmdbDetails?.genres); // « Reality » → « Téléréalité »
   const year = (tmdbDetails?.first_air_date || tmdbDetails?.release_date || show?.firstAirDate || '').slice(0, 4);
@@ -142,7 +151,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
   })();
 
   const selectedSeason = seasons.find(season => season.season_number === expandedSeason) || null;
-  const selectedEpisodes = selectedSeason ? seasonsCache[selectedSeason.season_number]?.episodes || null : null;
+  const selectedEpisodes = selectedSeason ? episodesOf(selectedSeason.season_number) : null;
   // #879 — Mode téléchargement : la fiche reste propre, la sélection d'épisodes est une surcouche.
   const [downloadMode, setDownloadMode] = useState(false);
   // #879 multi-saison : la sélection est gardée d'une saison à l'autre (clé « saison x épisode »).
@@ -428,7 +437,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
       </div>
   </>;
   const detailActions = <>
-      {isSeries ? <SeriesProgressCard seenCount={seenCount} totalEpisodes={totalEpisodes} remainingMinutes={remainingTimeMinutes} seasons={seasons} show={show}>{seriesCta}{heroProvider && providerTile(heroProvider)}{canUseDownloadMode && show && <DownloadModeToggle active={downloadMode} badge={activeDownloads} onToggle={toggleDownloadMode} />}</SeriesProgressCard>
+      {isSeries ? <SeriesProgressCard seenCount={seenCount} totalEpisodes={totalEpisodes} remainingMinutes={remainingTimeMinutes} seasons={tmdbSeasons} show={show}>{seriesCta}{heroProvider && providerTile(heroProvider)}{canUseDownloadMode && show && <DownloadModeToggle active={downloadMode} badge={activeDownloads} onToggle={toggleDownloadMode} />}</SeriesProgressCard>
         : <div className="flex gap-2">{movieCta}{heroProvider && providerTile(heroProvider)}{canUseFilmMode && !movieAvailable && <MovieDownloadButton state={filmState} progress={Number(filmItem?.progress) || 0} upcoming={filmUpcoming} onPress={pressFilmButton} />}</div>}
       {!isSeries && !hasSeenMedia && !isUnreleased && !isAtCinema && <MovieEndCard runtime={tmdbDetails?.runtime} />}
       {filmUndecided && <MovieUndecidedTrack onRemove={removeUndecidedFilm} />}
@@ -442,7 +451,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
   const detailSeasons = <>
       {isSeries && <>
         {averagesView === 'chart' && <SeasonAverageChart averages={averages} />}
-        <SeasonPills seasons={seasons} averages={averagesView === 'tiles' ? averages : undefined} nextKey={nextKey} episodesOf={season => seasonsCache[season]?.episodes || null} show={show} selected={expandedSeason} onSelect={season => { if (season !== expandedSeason) void loadSeason(season); }}
+        <SeasonPills seasons={seasons} averages={averagesView === 'tiles' ? averages : undefined} nextKey={nextKey} episodesOf={episodesOf} show={show} selected={expandedSeason} onSelect={season => { if (season !== expandedSeason) void loadSeason(season); }}
           downloading={canUseDownloadMode && downloadMode ? season => Boolean(model.hasActiveDownloadInScope?.({ mediaType: 'tv', tmdbId: Number(effectiveTmdbId), seasonNumber: season })) : undefined} />
         {downloadMode && selectedSeason && <DownloadModeBanner season={selectedSeason.season_number} states={modeStates} progress={episode => model.getEpisodeDownload(effectiveTmdbId || undefined, tmdbDetails?.external_ids?.tvdb_id || show?.tvdbId, selectedSeason.season_number, episode)?.progress} picked={pickedEpisodes} allPicked={allPicked} canPick={selectableEpisodes.length > 0} onToggleAll={toggleAllHere} onSegment={pickSegment} />}
         {selectedSeason && <SeasonPanel season={selectedSeason} averageShownAbove={averagesView !== 'none' && averages.some(entry => entry.season === selectedSeason.season_number)} episodes={selectedEpisodes}show={show} nextKey={nextKey} runtimeFallback={runtimeFallback} onToggleSeason={event => toggleSeasonSeen(event, selectedSeason.season_number, selectedSeason.episode_count || 0)} onToggleEpisode={(event, episode) => toggleEpisodeSeen(event, selectedSeason.season_number, episode)} onOpenEpisode={episode => openEpisodeModal(selectedSeason.season_number, episode)} onSeasonTrailer={seasonVideos.length ? () => setTrailerModalVideos(seasonVideos) : undefined}

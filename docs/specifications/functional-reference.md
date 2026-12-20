@@ -56,6 +56,7 @@ Les routes backend produit sont :
 - `GET /api/health` : identité et santé du backend canonique ;
 - `GET /api/media/tmdb/...` et `GET /api/media/tvdb/franchise` : façade métadonnées authentifiée ; TVDB ne reçoit que des identifiants externes exacts ;
 - `POST /api/plex/history` (`/api/plex-sync` alias) : full/delta Plex ;
+- `POST /api/plex/history/cancel` : arrête la collecte Plex en cours du compte pour un `syncId` (APK, #1158) ;
 - `POST /api/plex/availability` et `GET|POST /api/plex/resolve-slug` : disponibilité et ouverture ;
 - `POST /api/c411/test` et `POST /api/c411/search` : test/recherche C411 ;
 - `POST /api/service-proxy` : allowlist Sonarr/Radarr/qBittorrent ;
@@ -117,6 +118,8 @@ servent que des releases officielles, avec un débit borné.
   une carte ouvre l'épisode, « Tout À venir » ouvre l'onglet À venir, et le jour de la sortie la série passe dans Nouveautés ou Continuer (`SEENIT-UX-024`).
   Un retour où tu es à jour s'y annonce jusqu'à 120 jours, et sous 45 jours un retour ou une finale d'une saison
   commencée y figure avec « N à rattraper » après la date ; huit cartes au plus (`SEENIT-UX-025`).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder pour
+  le moment » à côté, même si « Pas vu depuis un moment » est masquée et qu'il n'y a ni film ni autre série (#1140).
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
@@ -219,6 +222,8 @@ exacte `mediaType + tmdbId`. Aucun titre, année ou texte du toast ne sert de fa
 (`unfollow`) reste non navigable ; ses actions internes comme **Annuler**, les actions Plex comme
 **Ignorer les suivants** et un swipe/drag de fermeture ne déclenchent pas la fiche. Le même contrat vaut
 en PWA et APK et un toast navigable s'active au clavier avec Entrée/Espace (`SEENIT-UX-006`).
+Depuis la fiche, **Annuler** après un Vu / Non vu (épisode, saison ou film) rétablit l'état complet d'avant le geste :
+épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et archivage (#804).
 Un toast se ferme en glissant vers le bas ou vers la droite, jamais vers le haut ou la gauche. Depuis la v1.4.302, les
 toasts vivent dans leur propre couche : un dialogue ouvert (panneau de synchro Plex, feuille de réglages) ne les rend
 jamais inertes, et ils restent fermables pendant qu'il est ouvert (`SEENIT-UX-004`).
@@ -395,7 +400,8 @@ Réglages et porte un point or lorsqu'une mise à jour de l'application est disp
   « Où tu décroches », « Presque finies », « En pause » (une série en cours sans épisode vu depuis 60 jours,
   même règle que « Pas vu depuis un moment » de l'accueil) et « Abandonnées » ; chaque ligne ouvre la fiche.
 - **Ma liste** : filtre Tout · Séries · Films avec compteurs, étagères En cours, Films à voir et Favoris
-  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose), puis une ligne par
+  (cartes habituelles, titre blanc sur une ligne, badge SÉRIE indigo ou FILM rose ; Films à voir dans le même ordre
+  que sur l'accueil, du dernier ajouté au plus ancien), puis une ligne par
   section restante (À commencer, À venir, Au cinéma, À jour, Films vus) ; « Tout voir » ou une ligne ouvre
   la grille complète de la section, paginée par douze.
 - **Mes chiffres** (`SEENIT-PROFILE-003`) : cadran des douze mois (valeur sous chaque mois, détail du mois
@@ -806,10 +812,13 @@ swipes de suppression/abandon sur les cartes.
   prochain épisode à voir.
 - #436 : depuis la fiche Série ou le bouton « Vu » d'une carte de l'accueil (depuis le 15/11), un
   marquage individuel qui fait passer une saison de « au moins un
-  épisode diffusé non vu » à « tous vus » affiche une courte célébration non bloquante « Saison N
-  terminée ! » (ou « Série terminée ! » s'il ne reste rien à voir et que TMDB déclare la série finie).
+  épisode diffusé non vu » à « tous vus » célèbre la fin : « Saison N terminée ! » (ou « Série
+  terminée, bravo ! » s'il ne reste rien à voir et que TMDB déclare la série finie).
   Ni le numéro du final, ni « Tout marquer vu », ni un décochage ne la déclenchent ; animation coupée
-  par `prefers-reduced-motion`.
+  par `prefers-reduced-motion`. Depuis #1046, une seule confirmation : la célébration remplace le texte
+  du toast « marqué comme vu » (même emplacement en bas, affiche, épisode et Annuler), sans bandeau en
+  haut de l'écran. Sur la carte « Continuer à regarder », l'ancien épisode sort avant que le nouveau
+  entre, sans superposition.
   Depuis le 23/11, une saison dont un épisode est encore annoncé (date future ou inconnue) n'est pas
   terminée : finir les épisodes déjà diffusés ne la célèbre pas.
 - Retour terrain du 15/11 : un même épisode n'est marqué qu'une fois à la fois (un tap répété pendant les
@@ -834,6 +843,10 @@ swipes de suppression/abandon sur les cartes.
   l'actualité « ARCHIVÉE », action de la notification Android (série seule) et bouton principal / menu ⋮ de la fiche,
   à la place de « Revoir la série ». La progression est intacte, le toast propose « Annuler », et la série n'est pas
   réarchivée à la synchronisation suivante tant qu'aucun nouvel épisode n'a été vu puis délaissé 3 ans.
+- Le statut d'une série est toujours un statut de suivi (En cours, Terminée, À voir, Abandonnée). Une série
+  dont le statut contenait l'état de diffusion TMDB (« Ended », « Canceled », héritage d'un ancien import)
+  apparaît en Terminée si elle est à jour ou sans prochain épisode, sinon en En cours ; l'état de diffusion reste
+  affiché à part (`SEENIT-DATA-009`, #1163).
 - Lorsque Téléchargements est activé, Sonarr existe au niveau série, saison ou épisode et le détail
   affiche sa disponibilité par saison/épisode.
 - Lorsque Téléchargements est désactivé, le détail d'épisode ne montre ni « Télécharger », ni
@@ -974,6 +987,8 @@ filmographie visible plus tôt ; les affiches de la filmographie utilisent deux 
   foi. Un appareil qui garde encore un jeton local l'efface à sa prochaine synchro (avec le cache de
   disponibilité Plex), ne lance aucune requête Plex et les Réglages repassent à « non connecté ».
   Aucun jeton local n'est recopié vers le cloud.
+  Une synchro déjà en cours s'arrête dès la déconnexion (ici ou sur un autre appareil), avec le toast
+  « Plex a été déconnecté : synchronisation arrêtée. », sans rien enregistrer de plus.
 
 ### 9.2 Synchronisation
 
@@ -1084,6 +1099,10 @@ se rechargent quand un téléchargement change d'état ou que l'app revient au p
   rejoint Programmés (« Date à venir »).
   Depuis la v1.4.290 : un titre en cours de téléchargement quitte « À décider » ; la fiche d'un film « À décider »
   affiche « Dans Radarr · à décider » avec « Retirer ».
+- Fiche série (#908) : sous le réglage Téléchargements, une saison dont TMDB n'a pas encore les épisodes est complétée
+  par les épisodes datés que Sonarr connaît pour la série exacte (TMDB ID, sinon TVDB du pont TMDB → TVDB, jamais le
+  titre), titrés « Titre à venir » ; une saison que seul Sonarr connaît est annoncée. Les épisodes de TMDB priment dès
+  qu'il les publie, et la carte de progression ne compte que les saisons TMDB.
 - Section **Programmés** : ce que Sonarr et Radarr récupéreront à la sortie, lu dans leur calendrier
   (120 jours) — épisodes et films surveillés, sans fichier, dont la série est surveillée — regroupés par
   série (identifiant Sonarr exact). Depuis la v1.4.280, chaque carte a une méta grise courte (« Film ·
@@ -1242,7 +1261,8 @@ emploient le même transport que l'action réelle. Sonarr/Radarr disposent de pr
 l'endpoint, du secret et des déclencheurs Download/Upgrade s'ils dérivent, sans toucher aux autres Connect.
 Les valeurs personnelles restent consultables pour diagnostic ; le secret est envoyé dans l'en-tête
 `x-seenit-webhook-secret`, sa rotation répare immédiatement les Connect joignables et aucun secret n'est
-écrit dans les logs. Une configuration manuelle dans Sonarr/Radarr n'est plus requise dans le parcours normal.
+écrit dans les logs. Le secret est conservé côté serveur uniquement, jamais dans les réglages Firestore lisibles par
+l'application (`SEENIT-SECURITY-005`, #1165). Une configuration manuelle dans Sonarr/Radarr n'est plus requise dans le parcours normal.
 
 ## 11. Notifications, actualités et appareils
 
@@ -1340,7 +1360,8 @@ seul en-tête : bouton Retour rond de 44 px et titre. L'accueil tient en cinq li
   moi, dernier épisode vu de chacun, date de son dernier visionnage, « Recommander à » un ami qui n'a pas le
   titre ; ni note ni « En parler ») et dans la liste des épisodes ;
   toucher un ami ouvre sa page en plein écran, avec l'en-tête et les marges des Réglages et la barre du bas (En
-  même temps, Vous avez vu le même épisode, Son historique, Il regarde pas toi en grille Explorer, Vous attendez tous
+  même temps, Vous avez vu le même épisode, Son historique (lignes de Mon historique : affiche de l'œuvre, titre de
+  l'épisode si je l'ai vu, sinon « Toi : S01 | E05 », jamais un titre que je n'ai pas vu), Il regarde pas toi en grille Explorer, Vous attendez tous
   les deux, À recommander = mes titres likés qu'il n'a pas commencés), qui masque la liste « Amis » (Retour la fait
   réapparaître ; un onglet referme les deux). Moi a aussi une entrée Amis qui ouvre la liste. Une recommandation ou une demande d'ami reçue arrive en push et dans la page Notifications. Ouvrir la liste ou la feuille d'un ami recharge ses
   données si elles ont plus de 30 s. Un ami qui n'a encore rien envoyé affiche « Activité pas encore reçue »

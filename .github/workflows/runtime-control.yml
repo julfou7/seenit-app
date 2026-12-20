@@ -1,8 +1,9 @@
 name: SeenIt Runtime Control
 
+# #832 : appelé par `comment-control.yml`, seul workflow abonné à `issue_comment` ; les gardes ci-dessous
+# (issue, auteur OWNER, commande exacte) restent appliquées ici.
 on:
-  issue_comment:
-    types: [created]
+  workflow_call:
 
 permissions:
   contents: read

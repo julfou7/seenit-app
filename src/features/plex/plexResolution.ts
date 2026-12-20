@@ -164,7 +164,11 @@ function rethrowRetryablePlexResolution(error: unknown): never {
   throw new RetryablePlexResolutionError(`Accès aux métadonnées Plex : ${message}`);
 }
 
-export async function resolveMovieToTmdb(item: any, plexToken?: string) {
+/** Élément Plex déballé, tel que `unwrapPlexMediaItem` le renvoie (#1159 : type partagé, sans `any` local). */
+type PlexResolvableItem = ReturnType<typeof unwrapPlexMediaItem>;
+
+export async function resolveMovieToTmdb(item: PlexResolvableItem, plexToken?: string, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   const unwrapped = unwrapPlexMediaItem(item);
   const movieTitle = unwrapped.title || 'Film inconnu';
   const pGuid = getPlexGuid(unwrapped);
@@ -215,7 +219,8 @@ export async function resolveMovieToTmdb(item: any, plexToken?: string) {
     try {
       appLogger.info('plex', `[Plex Resolve] Appel Plex Discover (${cleanHash})`);
       const plexMetaUrl = `https://discover.provider.plex.tv/library/metadata/${cleanHash}`;
-      const res = await fetch(plexMetaUrl, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken } });
+      if (signal?.aborted) return null; // #1159 : plus aucun appel Plex après la déconnexion
+      const res = await fetch(plexMetaUrl, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken }, signal });
       if (!res.ok && res.status !== 404) {
         throw new RetryablePlexResolutionError(`Plex Discover film HTTP ${res.status}`);
       }
@@ -253,7 +258,8 @@ export async function resolveMovieToTmdb(item: any, plexToken?: string) {
           }
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (signal?.aborted) return null; // #1159 : coupure volontaire à la déconnexion, pas une erreur à retenter
       rethrowRetryablePlexResolution(err);
     }
   }
@@ -262,7 +268,8 @@ export async function resolveMovieToTmdb(item: any, plexToken?: string) {
   return null;
 }
 
-export async function resolveShowToTmdb(item: any, plexToken?: string) {
+export async function resolveShowToTmdb(item: PlexResolvableItem, plexToken?: string, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   const unwrapped = unwrapPlexMediaItem(item);
   const rawShowTitle = unwrapped.grandparentTitle || unwrapped.parentTitle || unwrapped.title || 'Série inconnue';
   const pGuid = getPlexGuid(unwrapped);
@@ -317,7 +324,8 @@ export async function resolveShowToTmdb(item: any, plexToken?: string) {
     try {
       appLogger.info('plex', `[Plex Resolve] Appel Plex Discover série (${cleanHash})`);
       const plexMetaUrl = `https://discover.provider.plex.tv/library/metadata/${cleanHash}`;
-      const res = await fetch(plexMetaUrl, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken } });
+      if (signal?.aborted) return null; // #1159 : plus aucun appel Plex après la déconnexion
+      const res = await fetch(plexMetaUrl, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken }, signal });
       if (!res.ok && res.status !== 404) {
         throw new RetryablePlexResolutionError(`Plex Discover série HTTP ${res.status}`);
       }
@@ -330,7 +338,8 @@ export async function resolveShowToTmdb(item: any, plexToken?: string) {
             const parsedGrandparentGuid = parsePlexGuid(metaItem.grandparentGuid);
             if (parsedGrandparentGuid?.type === 'show') {
               const gpHash = parsedGrandparentGuid.id;
-              const gpRes = await fetch(`https://discover.provider.plex.tv/library/metadata/${gpHash}`, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken } });
+              if (signal?.aborted) return null; // #1159 : plus aucun appel Plex après la déconnexion
+              const gpRes = await fetch(`https://discover.provider.plex.tv/library/metadata/${gpHash}`, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken }, signal });
               if (!gpRes.ok && gpRes.status !== 404) {
                 throw new RetryablePlexResolutionError(`Plex Discover série parente HTTP ${gpRes.status}`);
               }
@@ -345,7 +354,8 @@ export async function resolveShowToTmdb(item: any, plexToken?: string) {
             const parsedParentGuid = parsePlexGuid(metaItem.parentGuid);
             if (parsedParentGuid?.type === 'show') {
               const parentHash = parsedParentGuid.id;
-              const parentRes = await fetch(`https://discover.provider.plex.tv/library/metadata/${parentHash}`, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken } });
+              if (signal?.aborted) return null; // #1159 : plus aucun appel Plex après la déconnexion
+              const parentRes = await fetch(`https://discover.provider.plex.tv/library/metadata/${parentHash}`, { headers: { 'Accept': 'application/json', 'X-Plex-Token': plexToken }, signal });
               if (!parentRes.ok && parentRes.status !== 404) {
                 throw new RetryablePlexResolutionError(`Plex Discover saison parente HTTP ${parentRes.status}`);
               }
@@ -385,7 +395,8 @@ export async function resolveShowToTmdb(item: any, plexToken?: string) {
           }
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      if (signal?.aborted) return null; // #1159 : coupure volontaire à la déconnexion, pas une erreur à retenter
       rethrowRetryablePlexResolution(err);
     }
   }
@@ -394,13 +405,15 @@ export async function resolveShowToTmdb(item: any, plexToken?: string) {
   return null;
 }
 
-export async function resolveSeasonShowToTmdb(item: any, plexToken?: string) {
+export async function resolveSeasonShowToTmdb(item: PlexResolvableItem, plexToken?: string, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   const unwrapped = unwrapPlexMediaItem(item);
   const showItem = buildPlexParentShowIdentityItem(unwrapped);
-  return resolveShowToTmdb(showItem, plexToken);
+  return resolveShowToTmdb(showItem, plexToken, signal);
 }
 
-export async function resolveEpisodeShowToTmdb(item: any, plexToken?: string) {
+export async function resolveEpisodeShowToTmdb(item: PlexResolvableItem, plexToken?: string, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   const unwrapped = unwrapPlexMediaItem(item);
 
   // IMPORTANT: Toujours utiliser grandparentTitle / parentTitle pour la série parent, JAMAIS le titre de l'épisode !
@@ -424,7 +437,7 @@ export async function resolveEpisodeShowToTmdb(item: any, plexToken?: string) {
     type: 'show'
   };
 
-  const tmdbShowData = await resolveShowToTmdb(showItem, plexToken);
+  const tmdbShowData = await resolveShowToTmdb(showItem, plexToken, signal);
 
   if (tmdbShowData && tmdbShowData.id) {
     appLogger.info('plex', `[Plex Resolve] TMDB show ID=${tmdbShowData.id}`);
@@ -437,7 +450,8 @@ export async function resolveEpisodeShowToTmdb(item: any, plexToken?: string) {
   return null;
 }
 
-export async function resolvePlexItem(item: any, plexToken?: string) {
+export async function resolvePlexItem(item: PlexResolvableItem, plexToken?: string, signal?: AbortSignal) {
+  if (signal?.aborted) return null;
   if (!item) return null;
   const unwrapped = unwrapPlexMediaItem(item);
   const type = unwrapped.type;
@@ -453,18 +467,18 @@ export async function resolvePlexItem(item: any, plexToken?: string) {
   }
 
   if (type === 'movie' || (!type && !unwrapped.grandparentTitle && !unwrapped.parentTitle && !pGuidStr.includes('/show/') && !pGuidStr.includes('/episode/'))) {
-    return resolveMovieToTmdb(unwrapped, plexToken);
+    return resolveMovieToTmdb(unwrapped, plexToken, signal);
   }
 
   if (type === 'episode' || unwrapped.grandparentTitle || unwrapped.parentTitle || pGuidStr.includes('/episode/')) {
-    return resolveEpisodeShowToTmdb(unwrapped, plexToken);
+    return resolveEpisodeShowToTmdb(unwrapped, plexToken, signal);
   }
 
   if (type === 'show' || pGuidStr.includes('/show/')) {
-    return resolveShowToTmdb(unwrapped, plexToken);
+    return resolveShowToTmdb(unwrapped, plexToken, signal);
   }
 
-  return resolveShowToTmdb(unwrapped, plexToken);
+  return resolveShowToTmdb(unwrapped, plexToken, signal);
 }
 
 // Helper to sanitize show object for Firestore (strip undefined, internal norm fields)

@@ -23,6 +23,10 @@ test('SEENIT-UX-018 #876 aucune action visible par notification ; Retirer reste 
   assert.doesNotMatch(source + page, /onSeen/);
   assert.match(page, /className="home-notice__dismiss sr-only focus:not-sr-only" aria-label=\{`Retirer la notification \$\{notice\.title\}`\} onClick=\{\(\) => onDismiss\(notice\)\}>Retirer<\/button>/);
   assert.match(page, /<HomeNoticeSwipe key=\{notice\.id\} onDismiss=\{\(\) => onDismiss\(notice\)\}>/);
+  // #804 : le toast « Notification retirée » garde Annuler et son glissement, jamais rendu inerte ni posé sur une feuille modale.
+  assert.match(source, /showToast\('Notification retirée', 'info', notice\.show, \(\) => \{/);
+  assert.match(readFileSync('src/components/ToastContainer.tsx', 'utf8'), /return createPortal\(<div data-toast-layer="">/);
+  assert.match(readFileSync('src/components/ui/DialogLayer.tsx', 'utf8'), /if \(child\.hasAttribute\('data-toast-layer'\)\) continue;/);
 });
 
 test('SEENIT-UX-018 #876 la page se ferme seule après la dernière notification retirée ou Tout marquer lu', () => {

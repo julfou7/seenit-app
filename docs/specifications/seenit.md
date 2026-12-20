@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.374**
+Version applicative : **1.4.380**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -207,6 +207,13 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   de plus de 3 ans (même borne civile) est archivée en silence, et réactivée dès qu'un épisode est annoncé ou diffusé. L'identité est
   `mediaType + TMDB ID`, jamais le titre ; la réconciliation est idempotente et identique sur PWA et APK
   (même document Firestore).
+- **SEENIT-DATA-009** — `status` décrit uniquement le suivi de l'utilisateur (`watching`, `completed`,
+  `plan_to_watch`, `dropped`) ; l'état de diffusion TMDB vit dans `tmdbStatus` (#1163, audit Firestore du
+  20/12/2026 : 192 séries importées portaient `Ended`/`Canceled` dans `status` et sortaient de toutes les sections).
+  Toute valeur `Ended`/`Canceled` trouvée dans `status` est convertie à la lecture de la bibliothèque et avant
+  chaque envoi groupé vers Firestore : `completed` si la série est à jour ou n'a plus de prochain épisode à voir,
+  sinon `watching`, et l'ancienne valeur est reportée dans `tmdbStatus` s'il est vide. Les données existantes ont
+  été migrées le 20/12/2026 avec la même règle ; aucun autre champ n'est modifié par cette conversion.
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans
@@ -330,6 +337,8 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   (`SEENIT-NOTIFICATION-009`) ; la carte ouvre cet épisode, et la tuile de fin « Tout À venir » ouvre l'onglet
   À venir. Le jour de la sortie, la série n'y est plus : elle suit les règles
   ci-dessus (Nouveautés ou Continuer à regarder).
+  Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder
+  pour le moment » à côté (revue Codex #1140).
 - **SEENIT-UX-025** — **Bientôt disponible, sur les vraies données** (`USR-2026-11-27-003`) : un **retour** où la saison
   précédente est vue en entier s'annonce jusqu'à **120 jours** (les nouvelles saisons se datent des mois à
   l'avance) ; première et finale restent à 45 jours. Sous 45 jours, un **retour** dont la saison précédente est
@@ -1056,6 +1065,16 @@ pour le cache des sagas et univers.
   par UID. Le jeton passe uniquement dans `X-Plex-Token`.
   Le document cloud `settings/plex` fait foi : sans jeton cloud (déconnexion depuis un autre
   appareil), la synchro efface le jeton local et s'arrête ; un jeton local n'est jamais recopié vers le cloud.
+  Une synchro déjà lancée écoute `settings/plex` : si le jeton cloud disparaît ou change, ou si le jeton
+  local est effacé, elle s'arrête au prochain point de contrôle (collecte comprise) sans rien écrire de plus
+  ni valider le curseur (#1145). La requête de collecte web en cours est fermée, ce qui arrête la collecte
+  serveur. Une requête native déjà partie ne peut pas être fermée : l'APK demande alors au serveur d'arrêter la
+  collecte de ce `syncId` (`POST /api/plex/history/cancel`, même compte SeenIt, sans jeton Plex) et ignore son
+  résultat (#1158). Un arrêt reçu avant le départ de la collecte est gardé deux minutes et l'arrête dès son départ ;
+  une collecte en échec, arrêtée ou abandonnée ne lance plus le complément delta (second passage sur les serveurs).
+  Best effort : avec deux instances Cloud Run, une demande reçue par l'autre instance ne coupe rien.
+  La résolution d'identité des titres (film, série, saison, épisode) s'arrête aussi : plus aucun appel
+  Plex portant le jeton après la révocation, et l'appel en cours est coupé sans être retenté (#1159).
   Sans jeton Plex, l'accueil n'affiche plus l'icône de synchro Plex (ni le dernier bilan mémorisé) ;
   elle se met à jour à la déconnexion, y compris depuis un autre onglet.
 - **SEENIT-PLEX-005** — Un média Plex ne devient vu qu'avec une preuve de visionnage autoritative.
@@ -1114,7 +1133,8 @@ pour le cache des sagas et univers.
   seul fil Activité reprend l'identité exacte (GUID, identifiants externes, saison/épisode, TMDB de la série) de l'élément
   de bibliothèque de même GUID, sans appel provider ni date ou état de lecture de bibliothèque ; sans identité, elle est
   écartée. Une datation seule non résolue, ou dont le TMDB ne correspond à aucun Vu SeenIt, est ignorée : elle n'est
-  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre.
+  jamais une identité à retenter et ne rend pas la synchro incomplète. Le bilan en donne le nombre Aucune résolution TMDB n'est lancée pour une datation seule dont le TMDB
+  ne correspond à aucun Vu SeenIt, préchauffage compris (#977).
   Retour v1.4.306 (27 non résolus de l'historique PC-JULIAN, dont Harry Potter 7.2 le 03/12/2024 21:32:05) : une ligne
   d'historique serveur d'un média supprimé ne garde que type, titre et date. Elle reprend le GUID de l'événement du fil
   Activité du compte de **même type** et de **même horodatage à 1 s près**, seulement si un seul GUID correspond : c'est la
@@ -1724,6 +1744,9 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   `mediaType`) quel que soit son type, sauf `unfollow` : c'est le cas des toasts de Téléchargés (Retirer), de
   Programmés (annuler, changer la qualité) et de la fiche épisode (programmer, annuler), qui portent aussi
   l'affiche du titre.
+  « Annuler » après un Vu / Non vu depuis la fiche (épisode, saison ou film) rétablit l'état complet d'avant
+  le geste : épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et
+  archivage (#804).
 - **SEENIT-UX-007** — Le partage d'une fiche Film/Série produit toujours une URL HTTPS publique
   canonique sur `https://seenit.ai.studio/`, contenant uniquement l'identité `tmdbId` +
   `mediaType`. Le lien doit rouvrir la même fiche après démarrage et, si nécessaire, authentification,
@@ -2080,6 +2103,13 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   et refuse toute autre variable au nom sensible encore portée par `value:`. Une référence Secret
   Manager reste autorisée. Les inventaires runtime ne contiennent que le nom et le type de source,
   jamais la valeur.
+- **SEENIT-SECURITY-005** — Le secret des webhooks Sonarr/Radarr n'est jamais écrit dans
+  `users/{uid}/settings/downloadWebhooks`, lisible par le client (#1165, audit Firestore du 20/12/2026). Il vit
+  dans le document serveur `downloadWebhookEndpoints/{endpointId}` (refusé au client par les règles), à côté de
+  `secretHash` qui sert seul à vérifier les appels entrants ; `/api/webhooks/config` le renvoie à son seul
+  propriétaire authentifié. Un ancien `secret` trouvé dans `settings` est recopié dans l'endpoint puis effacé à la
+  première lecture de la configuration ; une rotation crée un nouvel endpoint et efface le champ. L'URL et le
+  secret affichés à l'utilisateur ne changent pas.
 - **SEENIT-OBSERVABILITY-001** — Le backend peut émettre des événements opérationnels JSON à code
   stable, sans message libre ni donnée utilisateur. Un lot CI périodique peut transformer uniquement
   les anomalies appartenant à une allowlist haute confiance en issues GitHub : il applique une
@@ -2588,7 +2618,7 @@ Le vidage du cache local écoute aussi appStateChange via Capacitor App : il ne 
 Retour terrain226 du26/10 (#729) : coche entièrement masquée avant son tracé normalisé ; splash à cadence commune160ms par cran, maintien final réduit200ms (3500ms puis fondu500ms). Ticket horizontal avec découpes symétriques ; en rail, acteurs alignés par rangées communes aux titres, Vu36px dans cible44px à droite du talon, fin/heure à gauche et année sous le titre. La dernière notification retirée ferme sa feuille avec retour de focus et Annuler conservé. Voir docs/design/marque-2026-10-25.md.
 ### Téléchargements — évolution du 5 novembre 2026
 
-**SEENIT-DOWNLOAD-013** — Le [contrat du prototype](../design/downloads-2026-11-05.md) (#861) complète SEENIT-UX-019 et les invariants DOWNLOAD existants : groupes exclusifs avec erreurs prioritaires, cartes compactes, numéros sur vignettes, commandes épisode de la fiche série sous feature gate ; depuis #879, ces commandes passent par le mode téléchargement de `SEENIT-DOWNLOAD-014` et plus aucune ligne n'en porte hors de ce mode. Aucune présence Plex ni réussite d'import n'est déduite du seul pourcentage. Les appels C411 portent le Referer dès la première tentative ; une panne ou une réponse invalide ne devient jamais un résultat vide. Les lancements automatiques utilisent les releases interactives déjà vérifiées, sans seconde recherche. Une saison emploie un pack confirmé ou des épisodes mappés sans doublon ; aucun fichier existant n'est remplacé sans choix manuel explicite. Light est filtré sur sa mention réelle, pas déduit de la taille. Dans l'onglet Télécharger, plusieurs épisodes d'une même saison (TMDB exact, sinon TVDB exact, jamais le titre) forment une seule carte avec une barre de saison et une ligne par épisode ; chaque épisode s'annule ou se retire seul par ✕, avec la même confirmation, et aucun geste n'annule la saison entière (#879). Dans « Programmés », un épisode que Sonarr connaît avec sa date mais pas encore avec son titre (« TBA »/« TBD » ou vide, retour terrain du 08/11, Harry Potter, `USR-2026-11-08-007` : les dates Sonarr sont les bonnes, TMDB ne les a pas encore) reste listé avec sa date ; son titre s'affiche « Titre à venir », jamais « TBA ». « Ajouter E6 » y propose le premier épisode sorti, ni vu, ni présent, ni déjà suivi (TMDB exact) ; la qualité est demandée en ligne (1080p, 4K, Plus tard, Autres… vers la Version précise) et l'ajout suit la voie et les gardes du mode téléchargement. La section « Programmés » liste, depuis les calendriers Sonarr/Radarr, les épisodes et films surveillés sans fichier (série surveillée), regroupés par identifiant Sonarr exact ; « Annuler » retire seulement la surveillance, et une source injoignable est signalée comme telle. Depuis la refonte demandée le 07/11/2026 (maquette DlOngletSuivi), l'onglet suit les cartes « billet » de l'accueil (affiche inclinée qui déborde, fond teinté par section, titre or) : un sous-titre « N en cours · P en attente · M à régler », puis « À régler » (échecs et attentes dont la surveillance n'est pas confirmée, avec « Choisir une version » et « Retirer » visibles), « En cours » (barre or, pourcentage et temps restant en bas du billet), « En attente » (recherche en cours, `SEENIT-DOWNLOAD-015`), « Programmés » (calendrier et demandes sans version surveillées), et la rangée « Téléchargés · 7 derniers jours » lue dans l'historique d'import réel de Sonarr/Radarr (`downloadFolderImported`, jamais un grab ni un pourcentage), une série regroupant ses épisodes sans doublon. Un téléchargement terminé déjà présent dans cette rangée (TMDB et épisode exacts, jamais le titre) n'est pas répété dans « Terminés » ; une source injoignable est signalée. La recherche avancée C411 s'ouvre par le bouton rond de l'en-tête.
+**SEENIT-DOWNLOAD-013** — Le [contrat du prototype](../design/downloads-2026-11-05.md) (#861) complète SEENIT-UX-019 et les invariants DOWNLOAD existants : groupes exclusifs avec erreurs prioritaires, cartes compactes, numéros sur vignettes, commandes épisode de la fiche série sous feature gate ; depuis #879, ces commandes passent par le mode téléchargement de `SEENIT-DOWNLOAD-014` et plus aucune ligne n'en porte hors de ce mode. Aucune présence Plex ni réussite d'import n'est déduite du seul pourcentage. Les appels C411 portent le Referer dès la première tentative ; une panne ou une réponse invalide ne devient jamais un résultat vide. Les lancements automatiques utilisent les releases interactives déjà vérifiées, sans seconde recherche. Une saison emploie un pack confirmé ou des épisodes mappés sans doublon ; aucun fichier existant n'est remplacé sans choix manuel explicite. Light est filtré sur sa mention réelle, pas déduit de la taille. Dans l'onglet Télécharger, plusieurs épisodes d'une même saison (TMDB exact, sinon TVDB exact, jamais le titre) forment une seule carte avec une barre de saison et une ligne par épisode ; chaque épisode s'annule ou se retire seul par ✕, avec la même confirmation, et aucun geste n'annule la saison entière (#879). Dans « Programmés », un épisode que Sonarr connaît avec sa date mais pas encore avec son titre (« TBA »/« TBD » ou vide, retour terrain du 08/11, Harry Potter, `USR-2026-11-08-007` : les dates Sonarr sont les bonnes, TMDB ne les a pas encore) reste listé avec sa date ; son titre s'affiche « Titre à venir », jamais « TBA ». Sur la fiche série, sous le même réglage, ces épisodes datés de Sonarr complètent une saison dont TMDB n'a pas encore les épisodes, pour la série exacte seulement (TMDB ID, sinon TVDB du pont TMDB → TVDB, puis saison et numéro, jamais le titre) ; une saison que seul Sonarr connaît est annoncée, les épisodes de TMDB priment dès qu'il les publie et la progression reste comptée sur TMDB (#908). « Ajouter E6 » y propose le premier épisode sorti, ni vu, ni présent, ni déjà suivi (TMDB exact) ; la qualité est demandée en ligne (1080p, 4K, Plus tard, Autres… vers la Version précise) et l'ajout suit la voie et les gardes du mode téléchargement. La section « Programmés » liste, depuis les calendriers Sonarr/Radarr, les épisodes et films surveillés sans fichier (série surveillée), regroupés par identifiant Sonarr exact ; « Annuler » retire seulement la surveillance, et une source injoignable est signalée comme telle. Depuis la refonte demandée le 07/11/2026 (maquette DlOngletSuivi), l'onglet suit les cartes « billet » de l'accueil (affiche inclinée qui déborde, fond teinté par section, titre or) : un sous-titre « N en cours · P en attente · M à régler », puis « À régler » (échecs et attentes dont la surveillance n'est pas confirmée, avec « Choisir une version » et « Retirer » visibles), « En cours » (barre or, pourcentage et temps restant en bas du billet), « En attente » (recherche en cours, `SEENIT-DOWNLOAD-015`), « Programmés » (calendrier et demandes sans version surveillées), et la rangée « Téléchargés · 7 derniers jours » lue dans l'historique d'import réel de Sonarr/Radarr (`downloadFolderImported`, jamais un grab ni un pourcentage), une série regroupant ses épisodes sans doublon. Un téléchargement terminé déjà présent dans cette rangée (TMDB et épisode exacts, jamais le titre) n'est pas répété dans « Terminés » ; une source injoignable est signalée. La recherche avancée C411 s'ouvre par le bouton rond de l'en-tête.
 
   Choix de variante (#293) : le filtre des versions se lit « Toutes les versions », « HD Light · fichier plus léger » et « Standard · meilleure qualité » ; la carte de la file affiche la variante de la release envoyée (HD Light ou Standard), déduite de sa seule mention explicite, et rien quand la release est inconnue.
 

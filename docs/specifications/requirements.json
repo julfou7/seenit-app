@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.374",
+  "applicationVersion": "1.4.380",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -341,6 +341,18 @@
         "apk"
       ],
       "tests": [
+        {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 la fiche reprend les épisodes datés de Sonarr"
+        },
+        {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 TMDB prime"
+        },
+        {
+          "file": "tests/sonarrUpcomingEpisodes.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #908 la fiche série branche"
+        },
         {
           "file": "tests/arrSync281.test.ts",
           "contains": "SEENIT-DOWNLOAD-013 messages du client en français, transfert sans source = attente, pas une panne"
@@ -982,6 +994,20 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-009",
+      "title": "Le statut de suivi ne contient jamais un statut de diffusion TMDB",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/mediaTrackingState.test.ts",
+          "contains": "SEENIT-DATA-009 un statut de diffusion TMDB dans status redevient un statut de suivi"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [
@@ -1356,11 +1382,35 @@
         },
         {
           "file": "tests/plexResumeRateLimit.test.ts",
+          "contains": "SEENIT-PLEX-004 #1145 une déconnexion Plex pendant la collecte"
+        },
+        {
+          "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 conserve l’UID d’origine"
         },
         {
           "file": "tests/plexResumeRateLimit.test.ts",
           "contains": "SEENIT-PLEX-004 le vrai authenticatedFetch"
+        },
+        {
+          "file": "tests/plexResumeRateLimit.test.ts",
+          "contains": "SEENIT-PLEX-004 #1159 après la déconnexion"
+        },
+        {
+          "file": "tests/plexResumeLifecycle.test.ts",
+          "contains": "SEENIT-PLEX-004 #1158 la révocation pendant la requête native"
+        },
+        {
+          "file": "tests/plexProductionEntryPoint.test.ts",
+          "contains": "SEENIT-PLEX-004 #1158 la demande d’arrêt du compte"
+        },
+        {
+          "file": "tests/plexWatchEvidence.test.ts",
+          "contains": "SEENIT-PLEX-004 #1162 une collecte delta arrêtée"
+        },
+        {
+          "file": "tests/plexWatchEvidence.test.ts",
+          "contains": "SEENIT-PLEX-004 #1162 un arrêt reçu pendant l’enrichissement delta"
         }
       ]
     },
@@ -1388,6 +1438,10 @@
         {
           "file": "tests/plexHistoryDating.test.ts",
           "contains": "SEENIT-PLEX-005 retour v1.4.305 : une entrée du fil Activité reprend l’identité de bibliothèque et ne bloque jamais la synchro"
+        },
+        {
+          "file": "tests/plexProductionEntryPoint.test.ts",
+          "contains": "SEENIT-PLEX-005 #977 une synchro complète par la vraie route de collecte"
         },
         {
           "file": "tests/plexHistoryDating.test.ts",
@@ -1944,6 +1998,19 @@
         {
           "file": "tests/gcpLogRedaction.test.ts",
           "contains": "SEENIT-SECURITY-003 redige les valeurs env Cloud Run avant tout export partageable"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-SECURITY-005",
+      "title": "Le secret des webhooks téléchargement n'est jamais lisible depuis l'arbre utilisateur",
+      "targets": [
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/downloadWebhookSecretStore.test.ts",
+          "contains": "SEENIT-SECURITY-005 le secret webhook vit côté serveur et l’ancien champ settings est migré puis effacé"
         }
       ]
     },
@@ -2899,6 +2966,10 @@
       ],
       "tests": [
         {
+          "file": "tests/releasePreparationControl.test.ts",
+          "contains": "SEENIT-RELEASE-005 #798 une commande #102 publiée depuis Claude Code"
+        },
+        {
           "file": "tests/releaseBotPrWorkflow.test.ts",
           "contains": "SEENIT-RELEASE-005 conserve le check PR même pour les huit surfaces de version"
         },
@@ -3046,6 +3117,14 @@
         "apk"
       ],
       "tests": [
+        {
+          "file": "tests/seenToggleUndo.test.ts",
+          "contains": "SEENIT-UX-006 #804 Annuler après le dernier épisode vu"
+        },
+        {
+          "file": "tests/seenToggleUndo.test.ts",
+          "contains": "SEENIT-UX-006 #804 Annuler un film vu"
+        },
         {
           "file": "tests/toastNavigation.test.ts",
           "contains": "SEENIT-UX-006 les quatre toasts média À voir/Vu résolvent la cible exacte TMDB"

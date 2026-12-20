@@ -7,6 +7,7 @@ import { useSyncStore } from './syncStore';
 import { appLogger } from './logStore';
 import { getNextEpisodeNumber, checkIsUpToDate } from '../lib/utils';
 import { createLibraryCacheWriter } from '../features/shows/libraryCacheWriter';
+import { coerceProviderAirStatus } from '../features/shows/mediaTrackingState';
 import { createListenerReadMeter, meterOneShotRead } from '../lib/firestoreReadMeter';
 import { invalidateServerConfirmedLibrary, recordAppliedLibrarySnapshot } from '../features/shows/serverConfirmedLibrary';
 import { App } from '@capacitor/app';
@@ -141,9 +142,9 @@ export async function uploadShowsToFirestore(userId: string, shows: Show[]): Pro
         const showId = show.id || `${show.mediaType || 'tv'}_${show.tmdbId}`;
         const docRef = doc(db, 'users', userId, 'shows', String(showId));
         
-        // Nettoyer les propriétés undefined pour Firestore
-        const cleanData: any = {};
-        Object.entries(show).forEach(([k, v]) => {
+        // Nettoyer les propriétés undefined pour Firestore ; jamais de statut TMDB dans `status` (SEENIT-DATA-009)
+        const cleanData: Record<string, unknown> = {};
+        Object.entries(coerceProviderAirStatus(show)).forEach(([k, v]) => {
           if (v !== undefined) {
             cleanData[k] = v;
           }
@@ -287,10 +288,10 @@ function deduplicateAndMergeShows(rawShows: Show[], currentLocalShows: Show[] = 
       }
     }
 
-    finalShows.push({
+    finalShows.push(coerceProviderAirStatus({
       ...show,
       nextEpisodeToWatch: nextEp
-    });
+    }));
   }
 
   return { mergedShows: finalShows, duplicateDocIds };

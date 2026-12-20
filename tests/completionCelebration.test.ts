@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { celebrationCopy, detectCompletionCelebration, useCelebrationStore } from '../src/features/shows/completionCelebration.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { celebrationHeadline, detectCompletionCelebration, episodeSeenToast } from '../src/features/shows/completionCelebration.ts';
 
 const season2 = [
   { episode_number: 1, air_date: '2026-01-01' },
@@ -44,32 +44,33 @@ test('#436 final absolu : série terminée seulement si plus rien à voir et sé
   assert.deepEqual(detectCompletionCelebration({ ...base, previousSeen, nextSeen, nextEpisodeToWatch: null, seriesEnded: false }), { kind: 'season', season: 2 });
 });
 
-test('#436 textes, store et branchement sur le marquage individuel uniquement', () => {
-  const store = useCelebrationStore.getState();
-  store.celebrate(null, 'Rien');
-  assert.equal(useCelebrationStore.getState().current, null);
-  store.celebrate({ kind: 'season', season: 2 }, 'MobLand');
-  const entry = useCelebrationStore.getState().current!;
-  assert.deepEqual(celebrationCopy(entry).heading, 'Saison 2 terminée !');
-  assert.equal(celebrationCopy({ ...entry, celebration: { kind: 'series' } }).heading, 'Série terminée !');
-  useCelebrationStore.getState().dismiss();
-  assert.equal(useCelebrationStore.getState().current, null);
+test('#1046 une seule confirmation : la fin de saison remplace le texte du toast « vu », branchée sur le marquage individuel uniquement', () => {
+  assert.equal(episodeSeenToast({ title: 'Lupin', season: 3, episode: 7, celebration: null }), '« Lupin » S03 | E07 marqué comme vu !');
+  assert.deepEqual(episodeSeenToast({ title: 'Lupin', season: 3, episode: 7, posterPath: '/p.jpg', celebration: { kind: 'season', season: 3 } }),
+    { title: 'Lupin', subtitle: 'S03 | E07', action: 'Saison 3 terminée !', posterPath: '/p.jpg', celebration: 'season' });
+  assert.equal(celebrationHeadline({ kind: 'series' }), 'Série terminée, bravo !');
 
   const core = readFileSync('src/screens/ShowDetailScreenCore.tsx', 'utf8');
   const toggleEpisode = core.slice(core.indexOf('const toggleEpisodeSeen'), core.indexOf('const toggleSeasonSeen'));
   const toggleSeason = core.slice(core.indexOf('const toggleSeasonSeen'), core.indexOf('const toggleSeasonSeen') + 4000);
-  assert.match(toggleEpisode, /useCelebrationStore\.getState\(\)\.celebrate\(detectCompletionCelebration\(\{ season, wasSeen,/);
-  assert.doesNotMatch(toggleSeason, /celebrate/, 'l’action de masse ne célèbre pas');
-  assert.match(readFileSync('src/App.tsx', 'utf8'), /<CompletionCelebration \/>/);
-  const popup = readFileSync('src/components/CompletionCelebration.tsx', 'utf8');
-  assert.match(popup, /motion-safe:animate-in/, 'animation coupée par prefers-reduced-motion');
-  assert.match(popup, /aria-label="Fermer la célébration"/);
-  // Revue Codex #1014 : la couche passe au-dessus de la fiche média (z-[150]) qui déclenche la célébration.
-  const layer = Number(popup.match(/data-celebration-layer="" className="[^"]*z-\[(\d+)\]/)?.[1]);
-  const mediaLayer = Number(readFileSync('src/App.tsx', 'utf8').match(/z-\[(1[5-9]\d)\]/)?.[1] || 150);
-  assert.ok(layer > mediaLayer, `célébration z-${layer} au-dessus de la fiche z-${mediaLayer}`);
-  // Revue Codex #1014 : Échap ferme la célébration avant le gestionnaire de la fiche (capture window), une seule couche.
-  assert.match(popup, /window\.addEventListener\('keydown', onKey, true\)/);
-  assert.match(popup, /event\.stopImmediatePropagation\(\);\n\s*dismiss\(\);/);
-  assert.match(readFileSync('src/components/ui/DialogLayer.tsx', 'utf8'), /document\.addEventListener\('keydown'/, 'DialogLayer écoute sur document : window capture passe avant');
+  assert.match(toggleEpisode, /const celebration = detectCompletionCelebration\(\{ season, wasSeen,/);
+  assert.match(toggleEpisode, /episodeSeenToast\(\{ title: showTitleStr, season, episode, posterPath: currentShow\.posterPath, celebration \}\)/);
+  assert.doesNotMatch(toggleSeason, /celebrat/i, 'l’action de masse ne célèbre pas');
+  // Plus de bandeau en haut de l'écran : un seul retour, à l'emplacement des toasts.
+  assert.doesNotMatch(readFileSync('src/App.tsx', 'utf8'), /CompletionCelebration/);
+  assert.equal(existsSync('src/components/CompletionCelebration.tsx'), false);
+  const toast = readFileSync('src/components/ToastContainer.tsx', 'utf8');
+  assert.match(toast, /const Celebrate = parsed\.celebration === 'series' \? Trophy : PartyPopper;/);
+  assert.match(toast, /motion-safe:animate-bounce/, 'animation coupée par prefers-reduced-motion');
+});
+
+test('#1046 la carte Continuer fait sortir l’ancien épisode avant d’afficher le nouveau', () => {
+  const css = readFileSync('src/components/cards/seriesEpisodeCard.css', 'utf8');
+  const seconds = (value: string) => Number(value.replace('s', '')) * 1000;
+  const [, outDuration] = css.match(/\.series-8f__ghost \{[^}]*animation:srOut ([\d.]+s)/) || [];
+  const [, inDuration, inDelay] = css.match(/\.series-8f__incoming \{ animation:srIn ([\d.]+s) ([\d.]+s) both; \}/) || [];
+  assert.ok(outDuration && inDuration && inDelay, 'animations trouvées');
+  assert.ok(seconds(inDelay) >= seconds(outDuration), 'le nouvel épisode entre après la sortie de l’ancien');
+  const advance = Number(readFileSync('src/features/watchlist/watchFeedback.ts', 'utf8').match(/WATCH_ADVANCE_MS = (\d+)/)?.[1]);
+  assert.ok(advance >= seconds(inDelay) + seconds(inDuration), 'la phase dure le temps des deux animations');
 });

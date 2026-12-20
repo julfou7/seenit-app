@@ -59,14 +59,17 @@ export function friendSameEpisode(history: readonly FriendViewing[], mine: Reado
 
 export interface FriendHistoryRow { key: string; k: string; title: string; code?: string; note: string; at: number; images: string[] }
 
-/** Son historique, une ligne par visionnage, avec où j'en suis ; le titre d'épisode seulement si je l'ai vu. */
+/**
+ * Son historique, une ligne par visionnage, comme Mon historique : affiche de l'œuvre (jamais l'image d'un épisode),
+ * titre d'épisode si je l'ai vu, sinon où j'en suis, sur une ligne (retour du 20/12 : « titre masqué » allongeait la carte).
+ */
 export function friendHistoryRows(history: readonly FriendViewing[], items: readonly FriendCardItem[], mine: ReadonlyMap<string, Show>): FriendHistoryRow[] {
   const byKey = new Map(items.map(item => [item.k, item]));
   return history.flatMap(viewing => {
     const item = byKey.get(viewing.k);
     if (!item) return [];
     const show = mine.get(viewing.k);
-    const images = [item.b, item.p].filter((value): value is string => Boolean(value));
+    const images = [item.p, item.b].filter((value): value is string => Boolean(value));
     const base = { key: `${viewing.k}:${viewing.s ?? ''}x${viewing.e ?? ''}:${viewing.at}`, k: viewing.k, title: item.t, at: viewing.at, images };
     if (viewing.s === undefined || viewing.e === undefined) {
       return [{ ...base, note: !show ? 'Pas dans ta liste' : show.seenEpisodes?.includes('movie') ? 'Tu l’as vu aussi' : 'Dans tes films à voir' }];
@@ -76,10 +79,10 @@ export function friendHistoryRows(history: readonly FriendViewing[], items: read
     if (mySeenSet(show).has(`${viewing.s}x${viewing.e}`)) {
       const record = show.episodeRecords?.[`${viewing.s}x${viewing.e}`];
       const name = [record?.episodeTitle, record?.name, record?.title].find((value): value is string => typeof value === 'string' && Boolean(value.trim())) ?? '';
-      return [{ ...base, code, note: name ? `${name} · tu l’as vu aussi` : 'Tu l’as vu aussi' }];
+      return [{ ...base, code, note: name || 'Tu l’as vu aussi' }];
     }
     const last = myLastSeen(show);
-    return [{ ...base, code, note: last ? `Toi : ${episodeCode(last[0], last[1])} · titre masqué` : 'Pas encore commencée · titre masqué' }];
+    return [{ ...base, code, note: last ? `Toi : ${episodeCode(last[0], last[1])}` : 'Pas encore commencée' }];
   });
 }
 

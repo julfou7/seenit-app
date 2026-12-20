@@ -281,8 +281,8 @@ test('SEENIT-SOCIAL-001 page d’un ami : en même temps, même épisode, histor
   assert.deepEqual(friendTogether(items, mine, 'Ludo').map(entry => entry.detail), ['Ludo +4 ép.']);
   assert.deepEqual(friendSameEpisode(history, mine, NOW)?.code, 'S01 | E02');
   const rows = friendHistoryRows(history, items, mine);
-  assert.deepEqual(rows.map(row => [row.code, row.note]), [['S01 | E07', 'Toi : S01 | E03 · titre masqué'], ['S01 | E02', 'La relève · tu l’as vu aussi']]);
-  assert.deepEqual(rows[0].images, ['/back.jpg', '/poster.jpg']);
+  assert.deepEqual(rows.map(row => [row.code, row.note]), [['S01 | E07', 'Toi : S01 | E03'], ['S01 | E02', 'La relève']]);
+  assert.deepEqual(rows[0].images, ['/poster.jpg', '/back.jpg'], 'l’affiche de l’œuvre d’abord, comme Mon historique');
   assert.deepEqual(recommendableTitles(mineList, items).map(entry => entry.title), ['Le Dernier Phare'], 'seuls mes coups de cœur sont proposés');
   // Retour du 04/12 : mes titres likés qu'il n'a pas commencés, même dans sa liste à voir ; jamais ce qu'il a entamé.
   const liked = [

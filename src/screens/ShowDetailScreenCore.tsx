@@ -1,6 +1,7 @@
 import { VIEWING_SOURCE_SEENIT } from '../features/history/viewingSource';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { type Show } from '../types';
+import { seenToggleUndoPatch } from '../features/shows/seenToggleUndo';
 import { tmdb, isMovieAtCinema, isMovieUpcoming } from '../features/shows/tmdb';
 import { ChevronLeft, Star, Heart, CheckCircle2, Circle, Tv, Zap, X, EyeOff, Archive, Trash2, MoreVertical, Plus, Check, Share, Share2, Play, Calendar, ArchiveRestore, Ban, RotateCcw, MonitorPlay, Ticket, Youtube, Clapperboard, ExternalLink, Clock, RefreshCw, Download } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
@@ -8,7 +9,7 @@ import { cn, computeAutoArchiveStatus, formatAirDateSafe, formatVoteCount, getBe
 import { EpisodeDetailModal } from './EpisodeDetailModal';
 import { MediaDetailColdShell } from './MediaDetailColdShell';
 import { useDetailsRevalidation } from './mediaDetail/useDetailsRevalidation';
-import { detectCompletionCelebration, useCelebrationStore } from '../features/shows/completionCelebration';
+import { detectCompletionCelebration, episodeSeenToast } from '../features/shows/completionCelebration';
 import { TimelineMediaCard } from '../components/cards/TimelineMediaCard';
 import { EpisodeRatingsChart } from '../components/EpisodeRatingsChart';
 import { useShows } from '../hooks/useShows';
@@ -86,8 +87,8 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
   const isUnreleased = releaseDateStr ? new Date(releaseDateStr).getTime() > Date.now() : false;
 
   const [fetchError, setFetchError] = useState<boolean>(false);
-  const [collectionData, setCollectionData] = useState<any>(cachedInitialRelations?.collection?.length ? { parts: cachedInitialRelations.collection } : null);
-  const [universeData, setUniverseData] = useState<any>(cachedInitialRelations?.universe?.length ? { parts: cachedInitialRelations.universe } : null);
+  const [collectionData, setCollectionData] = useState<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['universeData']>(cachedInitialRelations?.collection?.length ? { parts: cachedInitialRelations.collection } : null);
+  const [universeData, setUniverseData] = useState<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['universeData']>(cachedInitialRelations?.universe?.length ? { parts: cachedInitialRelations.universe } : null);
   const [collectionLoading, setCollectionLoading] = useState<boolean>(() =>
     effectiveTmdbId
       ? tmdb.shouldLoadUniverseAndCollection({ ...(cachedInitialDetails || {}), id: Number(effectiveTmdbId), media_type: requestedMediaType })
@@ -615,9 +616,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     const epKey = `${season}x${episode}`;
     const prevSeenEpisodes = currentShow.seenEpisodes || [];
     const prevEpisodeRecords = currentShow.episodeRecords || {};
-    const prevLastWatchedAt = currentShow.lastWatchedAt || null;
-    const prevNextEpisodeToWatch = currentShow.nextEpisodeToWatch || null;
-    const prevIsArchived = currentShow.isArchived || false;
+    const previousShow = { ...currentShow }; // #804 : état complet rétabli par Annuler
     const newSeen = new Set(prevSeenEpisodes);
     const newRecords = { ...prevEpisodeRecords };
     const wasSeen = newSeen.has(epKey);
@@ -659,15 +658,15 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     }
     await updateShow(currentShow.id, { seenEpisodes: Array.from(newSeen as Set<string>), episodeRecords: newRecords, lastWatchedAt: calculatedLastWatchedAt, updatedAt: Date.now(), nextEpisodeToWatch: optimisticNextEp, isArchived: autoArchived, status: optimisticNextEp ? 'watching' : 'completed' });
     scrollAllCarouselsToStart();
-    const sNumStr = String(season).padStart(2, '0'), eNumStr = String(episode).padStart(2, '0'), showTitleStr = currentShow.title || tmdbDetails?.name || tmdbDetails?.title || 'Série';
-    useCelebrationStore.getState().celebrate(detectCompletionCelebration({ season, wasSeen, previousSeen: prevSeenEpisodes, nextSeen: newSeen, seasonEpisodes: seasonsCache[season]?.episodes, today: getTodayStr(), nextEpisodeToWatch: optimisticNextEp, seriesEnded: Boolean(isEnded) }), showTitleStr); // #436
+    const showTitleStr = currentShow.title || tmdbDetails?.name || tmdbDetails?.title || 'Série';
+    const celebration = detectCompletionCelebration({ season, wasSeen, previousSeen: prevSeenEpisodes, nextSeen: newSeen, seasonEpisodes: seasonsCache[season]?.episodes, today: getTodayStr(), nextEpisodeToWatch: optimisticNextEp, seriesEnded: Boolean(isEnded) }); // #436, dans le toast (#1046)
     const undo = async () => {
       if (currentShow?.id) {
-        await updateShow(currentShow.id, { seenEpisodes: prevSeenEpisodes, episodeRecords: prevEpisodeRecords, lastWatchedAt: prevLastWatchedAt, nextEpisodeToWatch: prevNextEpisodeToWatch, isArchived: prevIsArchived, updatedAt: Date.now() });
+        await updateShow(currentShow.id, { ...seenToggleUndoPatch(previousShow), updatedAt: Date.now() }); // #804 : statut compris
         scrollAllCarouselsToStart();
       }
     };
-    showToast(`« ${showTitleStr} » S${sNumStr}E${eNumStr} marqué comme ${wasSeen ? 'non vu' : 'vu !'}`, wasSeen ? 'info' : 'success', currentShow, undo);
+    showToast(wasSeen ? `« ${showTitleStr} » S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')} marqué comme non vu` : episodeSeenToast({ title: showTitleStr, season, episode, posterPath: currentShow.posterPath, celebration }), wasSeen ? 'info' : 'success', currentShow, undo);
   };
 
   const toggleSeasonSeen = async (e: React.MouseEvent, seasonNumber: number, expectedEpCount: number) => {
@@ -687,9 +686,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     if (!currentShow?.id) return;
     const prevSeenEpisodes = currentShow.seenEpisodes || [];
     const prevEpisodeRecords = currentShow.episodeRecords || {};
-    const prevLastWatchedAt = currentShow.lastWatchedAt || null;
-    const prevNextEpisodeToWatch = currentShow.nextEpisodeToWatch || null;
-    const prevIsArchived = currentShow.isArchived || false;
+    const previousShow = { ...currentShow }; // #804 : état complet rétabli par Annuler
     let seasonData = seasonsCache[seasonNumber];
     if (!seasonData && effectiveTmdbId) {
       const res = await tmdb.getSeasonDetails(effectiveTmdbId, seasonNumber);
@@ -729,7 +726,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     const showTitleStr = currentShow.title || tmdbDetails?.name || tmdbDetails?.title || 'Série';
     const undo = async () => {
       if (currentShow?.id) {
-        await updateShow(currentShow.id, { seenEpisodes: prevSeenEpisodes, episodeRecords: prevEpisodeRecords, lastWatchedAt: prevLastWatchedAt, nextEpisodeToWatch: prevNextEpisodeToWatch, isArchived: prevIsArchived, updatedAt: Date.now() });
+        await updateShow(currentShow.id, { ...seenToggleUndoPatch(previousShow), updatedAt: Date.now() }); // #804 : statut compris
       }
     };
     showToast(`« ${showTitleStr} » Saison ${seasonNumber} marquée comme ${allSeen ? 'non vue' : 'vue !'}`, allSeen ? 'info' : 'success', currentShow, undo);
@@ -855,7 +852,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
     else delete newRecords['movie'];
     await updateShow(currentShow.id, { seenEpisodes: newSeen, episodeRecords: newRecords, status: newStatus, isFavorite: seen ? false : currentShow.isFavorite, lastWatchedAt: seen ? null : Date.now(), updatedAt: Date.now(), isSynced: false });
     showToast(`« ${currentShow.title} » marqué comme ${seen ? 'non vu' : 'vu !'}`, seen ? 'info' : 'success', savedShow, async () => {
-      if (savedShow.id) await updateShow(savedShow.id, { seenEpisodes: savedShow.seenEpisodes || (seen ? ['movie'] : []), status: savedShow.status, isFavorite: savedShow.isFavorite, updatedAt: Date.now() });
+      if (savedShow.id) await updateShow(savedShow.id, { seenEpisodes: savedShow.seenEpisodes || (seen ? ['movie'] : []), episodeRecords: savedShow.episodeRecords || {}, lastWatchedAt: savedShow.lastWatchedAt ?? null, status: savedShow.status, isFavorite: savedShow.isFavorite, updatedAt: Date.now() }); // #804 : seuls les champs changés par le Vu, date comprise
     });
   };
 

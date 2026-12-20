@@ -120,5 +120,5 @@ test('Réglages · « Pas vu depuis un moment » se masque par compte, affiché 
   const flags = readFileSync('src/hooks/useAnimatedBadges.ts', 'utf8');
   assert.match(flags, /useUserScopedFlag\('home_stale_series_visible', true\)/);
   assert.match(home, /\{staleSeriesVisible && renderSeriesGroup\(2\)\}/);
-  assert.match(home, /!series\.some\(show => staleSeriesVisible \|\| memberships\.current\.get\(show\.id\) !== 2\)/, 'masquée, la section ne cache pas l’état vide');
+  assert.match(home, /visibleSeries: series\.filter\(show => staleSeriesVisible \|\| memberships\.current\.get\(show\.id\) !== 2\)\.length/, 'masquée, la section ne cache pas l’état vide');
 });

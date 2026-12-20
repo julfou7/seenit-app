@@ -329,7 +329,9 @@ test("SEENIT-RELEASE-005 rend l'agent autonome jusqu'au workflow avec fallback n
   assert.match(connectorReleaseSpec, /extension normative de `SEENIT-RELEASE-005`/);
   assert.match(connectorReleaseSpec, /rend la main par défaut/);
   assert.match(connectorReleaseSpec, /publie et attends le résultat/);
-  assert.match(connectorControlWorkflow, /issue_comment:/);
+  // #832 : le contrôleur est appelé par l’unique abonné `issue_comment` (comment-control.yml).
+  assert.match(connectorControlWorkflow, /workflow_call:/);
+  assert.match(readFileSync('.github/workflows/comment-control.yml', 'utf8'), /issue_comment:[\s\S]*github\.event\.issue\.number == 102[\s\S]*uses: \.\/\.github\/workflows\/release-control\.yml/);
   assert.match(connectorControlWorkflow, /github\.event\.issue\.number == 102/);
   assert.match(connectorControlWorkflow, /author_association == 'OWNER'/);
   assert.match(connectorControlWorkflow, /actions: write/);

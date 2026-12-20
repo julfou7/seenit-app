@@ -48,6 +48,7 @@ import {
   setPlexResolutionCache
 } from './plexStorage';
 import { PLEX_AUTO_SYNC_INTERVAL_MS } from './plexAutoSync';
+import { assertPlexTokenInTransaction, PlexTokenRevokedError, watchPlexTokenRevocation } from './plexTokenRevocation';
 import { getPlexMediaKey, usePlexAvailabilityStore } from './plexAvailability';
 import type { PlexMediaInfo } from './plexAvailability';
 import {
@@ -142,14 +143,18 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       }
     }
 
+    // #1145 : une déconnexion Plex (ici ou sur un autre appareil) arrête aussi la synchro déjà lancée.
+    const tokenWatch = watchPlexTokenRevocation(user.uid, plexToken);
     const progress: PlexSyncProgress = { uid: user.uid, mode: delta ? 'delta' : 'full', phase: 'collect', processed: 0, servers: [] };
     const publishStatus = (status: { message: string }) => useSyncStore.getState().setPlexSyncStatus({ ...status, progress: { ...progress } });
     const waitForResume = async () => { await yieldToFrame();
       while (useSyncStore.getState().plexPauseUid === user.uid) {
         if (auth.currentUser?.uid !== user.uid) throw new Error('Compte SeenIt modifié pendant la pause Plex');
+        tokenWatch.assertActive();
         await new Promise(resolve => setTimeout(resolve, 250));
       }
       if (auth.currentUser?.uid !== user.uid) throw new Error('Compte SeenIt modifié pendant la synchronisation Plex');
+      tokenWatch.assertActive();
     };
     if (!silent) {
       publishStatus({
@@ -177,7 +182,8 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     try {
       const syncId = createPlexSyncId(); // SEENIT-PLEX-012 : vrai % de collecte publié par le backend
       const stopLiveProgress = watchPlexCollectProgress(user.uid, syncId, live => { if (progress.phase !== 'collect') return; progress.collectPercent = Math.max(progress.collectPercent || 0, live.percent); progress.servers = live.servers; if (!silent) publishStatus({ message: describePlexCollect(live) }); });
-      const plexData = await fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId).finally(stopLiveProgress);
+      const collectCancel = new AbortController(); tokenWatch.whenRevoked.catch(() => collectCancel.abort()); // revue Codex : la requête se ferme, le serveur s'arrête
+      const plexData = await Promise.race([fetchPlexHistoryData(user.uid, plexToken, clientId, delta, delta ? lastSyncTimestamp : undefined, syncId, collectCancel.signal), tokenWatch.whenRevoked]).finally(stopLiveProgress);
       if (auth.currentUser?.uid !== user.uid) {
         throw new Error('Compte SeenIt modifié pendant la synchronisation Plex');
       }
@@ -243,9 +249,9 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
           }
           return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: reason };
         }
-        setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
+        tokenWatch.assertActive(); setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
         await persistPlexCloudState(user.uid, {
-          lastSyncTimestamp: nextSyncCursor,
+          lastSyncTimestamp: nextSyncCursor, expectedAuthToken: plexToken,
           resolutionCache: compactPlexResolutionCache(sharedResolutionCache)
         });
         clearPlexSyncStatusDelayed(`${completedServerStatus} • à jour`, 5000);
@@ -298,7 +304,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
           return sessionResolutionPromises.get(cacheKey)!;
         }
 
-        const resolutionPromise = resolvePlexItem(item, plexToken).then((resolved) => {
+        const resolutionPromise = resolvePlexItem(item, plexToken, collectCancel.signal).then((resolved) => {
           if (cacheKey && resolved) {
             resolutionCache[cacheKey] = resolved;
             cacheModified = true;
@@ -324,6 +330,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         const mediaType: 'tv' | 'movie' = isEpisode ? 'tv' : 'movie';
         const directTmdbId = extractTmdbIdFromPlex(identityItem);
         if (findShowInLocalLibrary(showsList, directTmdbId, mediaType)) continue;
+        if (item.datingOnly === true && directTmdbId) continue; // #977 : rien à dater, jamais de TMDB en préchauffage.
         const cacheKey = buildPlexResolutionCacheKey(mediaType, identityItem);
         if (cacheKey && !resolutionCache[cacheKey]) {
           resolutionCandidates.set(cacheKey, { cacheKey, item });
@@ -348,7 +355,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         await runPlexTasksWithConcurrency(
           [...resolutionCandidates.values()],
           4,
-          async ({ cacheKey, item }) => { await resolveAndCachePlexItem(cacheKey, item); }
+          async ({ cacheKey, item }) => { tokenWatch.assertActive(); await resolveAndCachePlexItem(cacheKey, item); } // #1145 : plus aucune recherche après une déconnexion
         );
       }
 
@@ -944,9 +951,9 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       }
 
       if (cacheModified) {
-        setPlexResolutionCache(user.uid, resolutionCache);
+        tokenWatch.assertActive(); setPlexResolutionCache(user.uid, resolutionCache);
         await persistPlexCloudState(user.uid, {
-          resolutionCache: compactPlexResolutionCache(resolutionCache)
+          resolutionCache: compactPlexResolutionCache(resolutionCache), expectedAuthToken: plexToken
         });
       }
 
@@ -969,6 +976,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
             const currentSnapshots = await Promise.all(
               refs.map(({ ref }) => transaction.get(ref))
             );
+            tokenWatch.assertActive(); await assertPlexTokenInTransaction(transaction, user.uid, plexToken); // #1145 : après les lectures, jamais d'écriture si Plex est déconnecté
 
             for (let index = 0; index < refs.length; index++) {
               const { data, ref } = refs[index];
@@ -995,6 +1003,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
               ref: doc(db, `users/${user.uid}/shows`, show.id)
             }));
             const currentSnapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
+            tokenWatch.assertActive(); await assertPlexTokenInTransaction(transaction, user.uid, plexToken);
             const removed: Show[] = [];
 
             for (let index = 0; index < refs.length; index++) {
@@ -1063,10 +1072,11 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         retryableUnresolvedCount,
         firestoreCommitted: true
       });
+      tokenWatch.assertActive();
       if (canCommitCursor) {
         setPlexLastSyncTimestamp(user.uid, nextSyncCursor);
         await persistPlexCloudState(user.uid, {
-          lastSyncTimestamp: nextSyncCursor, ...(watchlistSnapshotComplete ? { watchlistFingerprint: plexWatchlistFingerprint(watchlist) } : {}),
+          lastSyncTimestamp: nextSyncCursor, expectedAuthToken: plexToken, ...(watchlistSnapshotComplete ? { watchlistFingerprint: plexWatchlistFingerprint(watchlist) } : {}),
           resolutionCache: compactPlexResolutionCache(resolutionCache)
         });
         clearPlexSyncStatusDelayed(completedServerStatus, 5000);
@@ -1098,6 +1108,13 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       };
     } catch (err: unknown) {
       if (auth.currentUser?.uid !== user.uid) return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Compte SeenIt modifié pendant la synchronisation' };
+      if (err instanceof PlexTokenRevokedError || tokenWatch.revoked) {
+        reconcilePlexTokenWithCloud(user.uid, {}); usePlexAvailabilityStore.getState().clearCache(); // comme au début de la synchro
+        appLogger.warn('plex', '[Plex Sync] Plex déconnecté pendant la synchronisation : arrêt sans enregistrer la suite.');
+        useSyncStore.getState().setPlexSyncStatus(null);
+        if (!silent) useToastStore.getState().showToast('Plex a été déconnecté : synchronisation arrêtée.', 'info');
+        return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: new PlexTokenRevokedError().message };
+      }
       const technicalErrorMsg = err instanceof Error ? err.message : String(err);
       const errorMsg = describeBackendNetworkFailure(err);
       appLogger.error('plex', 'Exception lors de la synchronisation Plex', { error: technicalErrorMsg });
@@ -1107,7 +1124,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         useToastStore.getState().showToast(limited ? errorMsg : `Erreur de synchronisation Plex : ${errorMsg}`, limited ? 'info' : 'error');
       }
       return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: errorMsg };
-    }
+    } finally { tokenWatch.stop(); }
   };
 
   const currentUserId = requestedUser?.uid;

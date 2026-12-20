@@ -264,7 +264,9 @@ déclenché et l'opérateur lance `/release-apk`.
 Depuis le passage du dépôt en privé (runners à 2 vCPU), le smoke PWA tourne dans le job parallèle
 `PWA Browser Quality Gate`, avec les mêmes décisions de preuve que `Validate Change`. Ce dernier attend son
 verdict (`scripts/await-browser-gate.cjs`) et n'est vert que si l'étape du smoke a réellement tourné et
-réussi ; la preuve d'arbre n'est publiée qu'après ce verdict.
+réussi ; la preuve d'arbre n'est publiée qu'après ce verdict. En local, `npm run validate:change` rejoue ce smoke
+après le build pour un changement `apk` dès qu'un Chrome/Chromium est trouvé (`CHROME_BIN`). Sans navigateur, il
+l'annonce « non exécuté localement » avec la commande à lancer, sans bloquer (#877).
 
 ### TNR du chemin rapide
 

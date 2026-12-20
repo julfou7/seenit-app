@@ -218,10 +218,36 @@ function validatePostinstall() {
       metric: 'SEENIT_QUALITY_BUNDLE_SECONDS'
     });
 
+    runLocalBrowserSmoke(classification.mode);
+
     console.log(`\n[Validate Change] ✅ Validation ${classification.mode} verte.`);
     return classification;
   } finally {
     fs.rmSync(outputPath, { force: true });
+  }
+}
+
+/**
+ * #877 : le smoke navigateur PWA tourne en CI dans un job à part (`PWA Browser Quality Gate`), pas dans ce garde. En
+ * local, il est rejoué quand un Chrome/Chromium est disponible pour un changement embarqué (`apk`), afin qu'un échec
+ * déterministe ne soit plus découvert par la CI ; sans navigateur, l'avertissement nomme la commande à lancer.
+ */
+function planLocalBrowserSmoke(mode, env = process.env, findChrome = require('./find-chrome.cjs').findChrome) {
+  if (env.GITHUB_ACTIONS === 'true' || mode !== 'apk') return { action: 'skip' };
+  if (env.SEENIT_SKIP_LOCAL_BROWSER_SMOKE === 'true') return { action: 'warn', reason: 'SEENIT_SKIP_LOCAL_BROWSER_SMOKE=true' };
+  try {
+    return { action: 'run', chrome: findChrome() };
+  } catch {
+    return { action: 'warn', reason: 'aucun Chrome/Chromium trouvé (CHROME_BIN)' };
+  }
+}
+
+function runLocalBrowserSmoke(mode) {
+  const plan = planLocalBrowserSmoke(mode);
+  if (plan.action === 'run') {
+    run('node', ['scripts/pwa-browser-smoke.cjs'], { label: 'Smoke navigateur PWA (local)', env: { CHROME_BIN: plan.chrome } });
+  } else if (plan.action === 'warn') {
+    console.warn(`\n[Validate Change] ⚠️ Smoke navigateur PWA non exécuté localement : ${plan.reason}. Avant de pousser, lancez CHROME_BIN=<chemin de Chrome> node scripts/pwa-browser-smoke.cjs (la CI le rejoue dans PWA Browser Quality Gate).`);
   }
 }
 
@@ -262,6 +288,7 @@ function main() {
 }
 
 module.exports = {
+  planLocalBrowserSmoke,
   extractFailureLines,
   formatFailureAnnotation,
   parsePhase,
