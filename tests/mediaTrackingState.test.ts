@@ -100,5 +100,5 @@ test('SEENIT-DATA-009 un statut de diffusion TMDB dans status redevient un statu
 
   // Lecture (fusion Firestore) et écriture (envoi groupé) passent toutes deux par la conversion.
   assert.match(showsStoreSource, /finalShows\.push\(coerceProviderAirStatus\(/);
-  assert.match(showsStoreSource, /Object\.entries\(coerceProviderAirStatus\(show\)\)/);
+  assert.match(showsStoreSource, /Object\.entries\(showDocumentData\(coerceProviderAirStatus\(show\)\)\)/);
 });

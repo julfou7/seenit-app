@@ -44,6 +44,7 @@ import {
 import { WatchListView } from './WatchListView';
 import { useTabShortcut } from '../features/navigation/useTabShortcut';
 import { type EpisodeDetailData } from './episodeDetailTypes';
+import { showDocumentData } from '../features/shows/showDocument';
 
 export function WatchListScreen({
   onShowClick: onShowClickProp,
@@ -328,7 +329,7 @@ export function WatchListScreen({
           const docRef = doc(db, 'users', auth.currentUser.uid, 'shows', savedShow.id);
           const restoredShow = { ...savedShow, updatedAt: Date.now(), lastWatchedAt: Date.now() };
           useShowsStore.getState().addShowOptimistic(restoredShow);
-          await setDoc(docRef, restoredShow);
+          await setDoc(docRef, showDocumentData(restoredShow));
           scrollAllCarouselsToStart();
         }
       }

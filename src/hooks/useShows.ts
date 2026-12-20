@@ -9,6 +9,7 @@ import {
   normalizeTrackedMediaState,
   shouldNormalizeInitialTrackingState,
 } from '../features/shows/mediaTrackingState';
+import { showDocumentData } from '../features/shows/showDocument';
 
 const LEGACY_NORMALIZATION_BATCH_SIZE = 20;
 const scheduledLegacyNormalizations = new Set<string>();
@@ -80,7 +81,7 @@ export function useShowActions() {
       // Mettre à jour le document existant plutôt que créer un doublon.
       // La progression déjà connue participe à la décision d'état canonique.
       const normalized = normalizeTrackedMediaState({ ...existingShow, ...showData });
-      const cleanData: any = {};
+      const cleanData: Record<string, unknown> = {};
       Object.entries(showData).forEach(([key, val]) => {
         cleanData[key] = val === undefined ? null : val;
       });
@@ -105,7 +106,7 @@ export function useShowActions() {
     addShowOptimistic(newShow);
 
     try {
-      await setDoc(docRef, newShow);
+      await setDoc(docRef, showDocumentData(newShow));
       return docRef.id;
     } catch (err: any) {
       removeShowOptimistic(docRef.id);

@@ -30,6 +30,7 @@ import {
   DISCOVER_CRITICAL_GRID_ITEMS,
   HERO_PROGRESS_LAYOUT_CLASS,
 } from './discoverPresentation';
+import { showDocumentData } from '../features/shows/showDocument';
 
 export const HeroCard = React.memo(function HeroCard({
   media,
@@ -87,7 +88,7 @@ export const HeroCard = React.memo(function HeroCard({
           if (auth.currentUser && savedShow.id) {
             const docRef = doc(db, 'users', auth.currentUser.uid, 'shows', savedShow.id);
             useShowsStore.getState().addShowOptimistic(savedShow);
-            await setDoc(docRef, savedShow);
+            await setDoc(docRef, showDocumentData(savedShow));
           }
         },
       );

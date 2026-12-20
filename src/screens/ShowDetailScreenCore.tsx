@@ -49,6 +49,9 @@ import {
   getSmartDefaultSeason,
 } from './showDetailPresentation';
 import { ShowDetailView } from './ShowDetailView';
+import { showDocumentData } from '../features/shows/showDocument';
+
+type SelectedEpisode = NonNullable<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['selectedEpisode']>['episode'];
 
 export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: externalMediaType, initialSeason, initialEpisode, onBack, onShowClick }: ShowDetailScreenProps) {
   const { shows, addShow, updateShow, deleteShow } = useShows();
@@ -104,7 +107,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
   const [activeTab, setActiveTab] = useState<'about' | 'episodes' | 'casting'>('about');
   const [seasonsCache, setSeasonsCache] = useState<Record<number, import('./mediaDetail/showDetailViewModel').SeasonCacheEntry>>({});
   const [expandedSeason, setExpandedSeason] = useState<number | null>(null);
-  const [selectedEpisode, setSelectedEpisode] = useState<{season: number, episode: any} | null>(null);
+  const [selectedEpisode, setSelectedEpisode] = useState<import('./mediaDetail/showDetailViewModel').ShowDetailViewModel['selectedEpisode']>(null);
   const [selectedPersonId, setSelectedPersonId] = useState<number | null>(null);
   const [showMenu, setShowMenu] = useState(false);
   const [isSynopsisExpanded, setIsSynopsisExpanded] = useState(false);
@@ -344,7 +347,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
   }, [hasCompletedDownload, hasActiveDownload, effectiveTmdbId, isSeries, title, releaseYear, tmdbDetails?.external_ids?.tvdb_id, tmdbDetails?.external_ids?.imdb_id, tmdbDetails?.original_title, tmdbDetails?.original_name, show, plexMediaInfo?.available]);
 
   const openEpisodeModal = (seasonNum: number, ep: unknown) => {
-    setSelectedEpisode({ season: seasonNum, episode: ep });
+    setSelectedEpisode({ season: seasonNum, episode: ep as SelectedEpisode });
     const currentState = window.history.state || {};
     window.history.pushState({ ...currentState, isModal: true, isEpisodeDetailModal: true }, '');
   };
@@ -525,7 +528,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
       const tryOpenEpisode = (seasonData: { episodes?: Array<{ episode_number?: number }> } | null | undefined) => {
         const ep = seasonData?.episodes?.find((x: { episode_number?: number }) => x.episode_number === initialEpisode);
         if (ep) {
-          setSelectedEpisode({ season: initialSeason, episode: ep });
+          setSelectedEpisode({ season: initialSeason, episode: ep as SelectedEpisode });
           if (!window.history.state?.isEpisodeDetailModal) window.history.pushState({ isEpisodeDetailModal: true }, '');
         }
       };
@@ -770,7 +773,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
         if (auth.currentUser && savedShow.id) {
           const docRef = doc(db, 'users', auth.currentUser.uid, 'shows', savedShow.id);
           useShowsStore.getState().addShowOptimistic(savedShow);
-          await setDoc(docRef, savedShow);
+          await setDoc(docRef, showDocumentData(savedShow));
         }
       });
       return;
@@ -790,7 +793,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
         if (auth.currentUser && savedShow.id) {
           const docRef = doc(db, 'users', auth.currentUser.uid, 'shows', savedShow.id);
           useShowsStore.getState().addShowOptimistic(savedShow);
-          await setDoc(docRef, savedShow);
+          await setDoc(docRef, showDocumentData(savedShow));
         }
       });
     } catch (err) { appLogger.error('system', 'Suppression de la fiche impossible', { error: err instanceof Error ? err.message : String(err) }); }
@@ -818,7 +821,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
         if (auth.currentUser && savedShow.id) {
           const docRef = doc(db, 'users', auth.currentUser.uid, 'shows', savedShow.id);
           useShowsStore.getState().addShowOptimistic(savedShow);
-          await setDoc(docRef, savedShow);
+          await setDoc(docRef, showDocumentData(savedShow));
         }
       });
     } else {
