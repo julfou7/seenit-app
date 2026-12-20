@@ -220,6 +220,11 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   `lastSyncedAt` date chaque passage de synchronisation TMDB, même sans changement, et décide du prochain passage ;
   `detailsSyncedAt` ne bouge que lorsque les détails changent et sert de révision des métadonnées du profil
   (le remplacer par `lastSyncedAt` relancerait les lectures TMDB du profil à chaque passage).
+- **SEENIT-DATA-011** — Le type `Show` décrit tout ce que l'application écrit dans une fiche (#1176, audit
+  AUD-FS-14) : `archiveSource` vaut `manual`, `inactivity` ou `null` une fois l'archivage automatique levé,
+  `inactivityArchivedAt` date cet archivage, `calendarDatesRevision` trace la version des règles de dates, et
+  `networks` vaut `null` quand TMDB ne connaît aucun diffuseur. Le prochain épisode à voir est toujours un
+  épisode précis (saison et numéro). Un ajout n'écrit jamais `null` à la place d'un champ absent.
 - Une réponse asynchrone capture l'UID et un epoch ; elle est ignorée si le compte change avant
   son écriture.
 - La PWA et l'APK d'un même UID partagent Firestore et convergent vers les mêmes données, sans

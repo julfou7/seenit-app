@@ -97,9 +97,10 @@ export function useShowActions() {
     const docRef = doc(showsRef);
     const normalizedShowData = normalizeTrackedMediaState(showData);
     
-    const cleanData: any = {};
+    // #1176 : un champ absent reste absent ; le convertir en `null` faisait mentir le type `Show`.
+    const cleanData: Record<string, unknown> = {};
     Object.entries(normalizedShowData).forEach(([key, val]) => {
-      cleanData[key] = val === undefined ? null : val;
+      if (val !== undefined) cleanData[key] = val;
     });
 
     const newShow = { id: docRef.id, ...cleanData, userId: auth.currentUser.uid } as Show;

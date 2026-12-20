@@ -23,7 +23,7 @@ test('#693 résout la reprise sans transformer une diffusion future en épisode 
   assert.equal(resume.episode?.name, 'Pilote');
   assert.equal(resume.upToDate, false);
   assert.equal(resolveWatchCardResume({ ...show, seenEpisodes: ['S01E01'] }, today).episode?.episode_number, 2);
-  assert.equal(resolveWatchCardResume({ ...show, nextEpisodeToWatch: show.nextEpisodeToAir }, today).episode?.episode_number, 1);
+  assert.equal(resolveWatchCardResume({ ...show, nextEpisodeToWatch: show.nextEpisodeToAir as Show['nextEpisodeToWatch'] }, today).episode?.episode_number, 1);
   assert.equal(resolveWatchCardResume({ ...show, seasonsCache: [] }, today).episode?.episode_number, 1);
   assert.equal(resolveWatchCardResume({ ...show, seasonsCache: [], nextEpisodeToAir: { season_number: 1, episode_number: 1, air_date: '2026-10-30' } }, today).episode, null, 'une date future connue gagne sur un compteur contradictoire');
   const unknown = resolveWatchCardResume({ ...show, seenEpisodes: ['1x1'], seasonsCache: [], totalAiredEpisodes: undefined }, today);
@@ -41,7 +41,7 @@ test('#693 la façade de production marque exactement la reprise affichée et co
   assert.equal(writes[0].target, show, 'identité et snapshot Annuler ne sont pas reconstruits');
   assert.equal(JSON.stringify(show), original);
   assert.equal(await markWatchCardEpisode({ ...show, totalAiredEpisodes: undefined, seasonsCache: [] }, today, mark), false);
-  assert.equal(await markWatchCardEpisode({ ...show, nextEpisodeToWatch: show.nextEpisodeToAir, seasonsCache: [], totalAiredEpisodes: undefined }, today, mark), false);
+  assert.equal(await markWatchCardEpisode({ ...show, nextEpisodeToWatch: show.nextEpisodeToAir as Show['nextEpisodeToWatch'], seasonsCache: [], totalAiredEpisodes: undefined }, today, mark), false);
   assert.equal(writes.length, 1, 'un futur ou une reprise inconnue n’écrit rien');
   const card = readFileSync(new URL('../src/components/cards/ContinueWatchingCard.tsx', import.meta.url), 'utf8');
   const screen = readFileSync(new URL('../src/screens/WatchListScreen.tsx', import.meta.url), 'utf8');
