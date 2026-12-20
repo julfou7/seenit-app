@@ -152,7 +152,9 @@ const proxyMutationCache = new Map<string, TimedMutationResult<Record<string, un
 const proxyMutationsInFlight = new Map<string, Promise<Record<string, unknown>>>();
 
 const PARENTAL_EVIDENCE_COLLECTION = 'publicParentalRatingEvidence';
-const PARENTAL_EVIDENCE_SCHEMA_VERSION = 1;
+// #1167 : v2 = détails compacts actuels (`compactParentalDetails`) avec `expireAt` ; une preuve v1 (formes
+// mélangées) est ignorée puis recalculée.
+const PARENTAL_EVIDENCE_SCHEMA_VERSION = 2;
 const PARENTAL_EVIDENCE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 async function readPersistedParentalEvidence(keys: string[]): Promise<Map<string, unknown>> {
@@ -1013,7 +1015,8 @@ async function startServer() {
       };
 
       // Search all servers in parallel with fast direct GUID lookup only
-      const serverSearchPromises = servers.map(async (server: any) => {
+      const serverSearchPromises = servers.map(async (rawServer: PlexRawItem) => {
+        const server = rawServer as PlexServerResource;
         const serverName = server.name || 'Serveur Plex';
         const serverAccessToken = server.accessToken || token;
         const rawConnections = server.connections || [];
