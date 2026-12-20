@@ -1193,14 +1193,14 @@ pour le cache des sagas et univers.
   une progression et celle-ci est alors marquée par une provenance technique Plex explicite. Un état
   PMS non vu autoritatif, confirmé sur la métadonnée technique exacte (`viewCount=0` ou compteur omis
   lorsque Plex encode ainsi zéro), ne retire que ce même film/épisode si sa progression SeenIt courante
-  porte encore `plexImported=true`. Le miroir `plexWatchState` décrit l'état observé mais n'est jamais une
-  condition de propriété : son absence ou son ancien état ne bloque pas le retrait d'une progression dont
-  la provenance Plex est déjà prouvée. Un visionnage manuel SeenIt, importé depuis une autre source ou
+  porte encore `plexImported=true`. Depuis le 20/12/2026 (#1175, audit AUD-FS-13), l'état observé n'est plus
+  recopié dans un miroir `plexWatchState` : il ne contenait que des `false`, n'était lu par rien et faisait
+  réécrire la fiche à chaque première observation ; une observation non vue sans retrait n'écrit plus rien, et
+  l'ancien miroir disparaît à la prochaine écriture complète de la fiche par Plex. Un visionnage manuel SeenIt, importé depuis une autre source ou
   legacy sans provenance certaine reste vu, même si Plex l’observe non vu ou l’avait également observé vu
   auparavant. Une simple absence dans l’historique incrémental ou dans le snapshot des vus ne vaut jamais
   état non vu. En présence de plusieurs copies du même média, une copie vue gagne sur une copie non vue.
-  La mise à jour du miroir `plexWatchState` seule est silencieuse : elle n’est ni comptée ni notifiée comme
-  un non vu. Les clients antérieurs au protocole de provenance sûre ne reçoivent pas d’états
+  Les clients antérieurs au protocole de provenance sûre ne reçoivent pas d’états
   `watched=false`. L’écriture Firestore applique uniquement les mutations Plex réellement possédées afin
   de ne jamais écraser une action SeenIt ou tierce.
 - **SEENIT-PLEX-007** — Le mode DELTA expose dans les journaux techniques visibles un diagnostic

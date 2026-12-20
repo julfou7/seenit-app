@@ -39,7 +39,7 @@ test('SEENIT-PLEX-006 un viewCount=0 explicite retire une progression plexImport
   assert.equal(result.unwatchApplied, true);
   assert.deepEqual(result.show.seenEpisodes, []);
   assert.equal(result.show.episodeRecords.movie, undefined);
-  assert.equal(result.show.plexWatchState?.movie, false);
+  assert.equal(result.show.plexWatchState, undefined, '#1175 : plus de miroir');
   assert.equal(result.show.status, 'plan_to_watch');
 });
 
