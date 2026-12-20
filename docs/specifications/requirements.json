@@ -1389,6 +1389,14 @@
         {
           "file": "tests/plexProductionEntryPoint.test.ts",
           "contains": "SEENIT-PLEX-004 #1158 la demande d’arrêt du compte"
+        },
+        {
+          "file": "tests/plexWatchEvidence.test.ts",
+          "contains": "SEENIT-PLEX-004 #1162 une collecte delta arrêtée"
+        },
+        {
+          "file": "tests/plexWatchEvidence.test.ts",
+          "contains": "SEENIT-PLEX-004 #1162 un arrêt reçu pendant l’enrichissement delta"
         }
       ]
     },
