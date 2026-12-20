@@ -1,6 +1,6 @@
 import { DialogLayer } from './ui/DialogLayer';
 import React, { useEffect, useState } from 'react';
-import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, deleteDoc, setDoc } from 'firebase/firestore';
+import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, deleteDoc, setDoc, arrayUnion } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { X, Ban, CheckCircle, Sparkles, Calendar, Tv, Eye, Layers, Flag, Play, Clapperboard, Archive, ArchiveRestore } from 'lucide-react';
 import { useShowsStore } from '../store/showsStore';
@@ -182,9 +182,10 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
     if (currentUser) {
       try {
         const prefRef = doc(db, 'users', currentUser.uid, 'settings', 'news_preferences');
-        await setDoc(prefRef, { readNewsIds: updated }, { merge: true });
+        // #1172 : ajout atomique ; réécrire toute la liste remettait des ids déjà élagués.
+        await setDoc(prefRef, { readNewsIds: arrayUnion(newsId) }, { merge: true });
       } catch (e) {
-        console.warn('Could not save read news IDs to Firestore:', e);
+        appLogger.warn('sync', '[News] Lecture non enregistrée', e instanceof Error ? e.message : String(e));
       }
 
       if (!newsId.startsWith('demo')) {

@@ -3,7 +3,7 @@ import { FRIEND_OPEN_MEDIA_EVENT } from '../features/friends/friendPresentation'
 import { collectDeliveredNotifications, formatNotificationEpisodeCodes, NOTIFICATION_INBOX_FIELD, type InboxNotification } from '../features/notifications/notificationInbox';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
-import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, setDoc, arrayUnion } from 'firebase/firestore';
+import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, setDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import type { Show } from '../types';
 import { auth, db } from '../lib/firebase';
 import { createListenerReadMeter } from '../lib/firestoreReadMeter';
@@ -19,6 +19,7 @@ import { getTodayStr } from '../lib/utils';
 import { receivedEpisode, releaseReminderAlreadyReceived } from '../features/notifications/notificationDedup';
 import { useToastStore } from '../store/toastStore';
 import type { Notice } from './HomeNotificationsPage';
+import { orphanReadNewsIds } from '../features/notifications/newsReadPruning';
 import { NOTICE_FIRST_SEEN_FIELD, isValidNoticeTime, reconcileFirstSeen } from '../features/notifications/notificationNoticeTime';
 
 interface News { id: string; showId: string; message: string; description?: string }
@@ -69,6 +70,13 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
       if (!current) return;
       const items = snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as News);
       setNews(items); writeUserScopedJson(uid, 'home_news', items); setLoading(false);
+      // #1172 : un fil complet lu sur le serveur permet d'élaguer les ids lus d'actualités supprimées.
+      const orphans = orphanReadNewsIds(readUserScopedJson<string[]>(uid, 'read_news_ids', []), items.map(item => item.id), { complete: snapshot.metadata?.fromCache === false && snapshot.size < 50 });
+      if (orphans.length > 0) {
+        const kept = readUserScopedJson<string[]>(uid, 'read_news_ids', []).filter(id => !orphans.includes(id));
+        setReadNews(kept); writeUserScopedJson(uid, 'read_news_ids', kept);
+        void setDoc(doc(db, 'users', uid, 'settings', 'news_preferences'), { readNewsIds: arrayRemove(...orphans) }, { merge: true }).catch(() => {});
+      }
     }, () => { if (current) setLoading(false); }) : () => {};
     if (uid) void getDoc(doc(db, 'users', uid, 'settings', 'news_preferences')).then(snapshot => {
       const remote: unknown = snapshot.exists() ? snapshot.data()?.readNewsIds : null;
