@@ -1261,7 +1261,8 @@ emploient le même transport que l'action réelle. Sonarr/Radarr disposent de pr
 l'endpoint, du secret et des déclencheurs Download/Upgrade s'ils dérivent, sans toucher aux autres Connect.
 Les valeurs personnelles restent consultables pour diagnostic ; le secret est envoyé dans l'en-tête
 `x-seenit-webhook-secret`, sa rotation répare immédiatement les Connect joignables et aucun secret n'est
-écrit dans les logs. Une configuration manuelle dans Sonarr/Radarr n'est plus requise dans le parcours normal.
+écrit dans les logs. Le secret est conservé côté serveur uniquement, jamais dans les réglages Firestore lisibles par
+l'application (`SEENIT-SECURITY-005`, #1165). Une configuration manuelle dans Sonarr/Radarr n'est plus requise dans le parcours normal.
 
 ## 11. Notifications, actualités et appareils
 

@@ -2103,6 +2103,13 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   et refuse toute autre variable au nom sensible encore portée par `value:`. Une référence Secret
   Manager reste autorisée. Les inventaires runtime ne contiennent que le nom et le type de source,
   jamais la valeur.
+- **SEENIT-SECURITY-005** — Le secret des webhooks Sonarr/Radarr n'est jamais écrit dans
+  `users/{uid}/settings/downloadWebhooks`, lisible par le client (#1165, audit Firestore du 20/12/2026). Il vit
+  dans le document serveur `downloadWebhookEndpoints/{endpointId}` (refusé au client par les règles), à côté de
+  `secretHash` qui sert seul à vérifier les appels entrants ; `/api/webhooks/config` le renvoie à son seul
+  propriétaire authentifié. Un ancien `secret` trouvé dans `settings` est recopié dans l'endpoint puis effacé à la
+  première lecture de la configuration ; une rotation crée un nouvel endpoint et efface le champ. L'URL et le
+  secret affichés à l'utilisateur ne changent pas.
 - **SEENIT-OBSERVABILITY-001** — Le backend peut émettre des événements opérationnels JSON à code
   stable, sans message libre ni donnée utilisateur. Un lot CI périodique peut transformer uniquement
   les anomalies appartenant à une allowlist haute confiance en issues GitHub : il applique une
