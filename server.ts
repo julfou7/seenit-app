@@ -710,7 +710,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.378',
+        'X-Plex-Version': '1.4.379',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };

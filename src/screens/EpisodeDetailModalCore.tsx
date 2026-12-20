@@ -741,7 +741,7 @@ export function EpisodeDetailModal({ show, season: initialSeason, episode: initi
               updatedAt: Date.now(),
               isSynced: false
             });
-            syncSingleItem(currentShow.id, true).catch(console.error);
+            syncSingleItem(currentShow.id, true).catch(error => appLogger.warn('plex', 'Synchronisation Plex de la série impossible', error));
             scrollAllCarouselsToStart();
           }
         }
@@ -922,7 +922,7 @@ export function EpisodeDetailModal({ show, season: initialSeason, episode: initi
 
       {/* Modal Content */}
       <motion.div
-        className="relative bg-zinc-950 w-full max-w-md h-full overflow-hidden flex flex-col shadow-2xl"
+        className="relative bg-[#0B0B0D] w-full max-w-md h-full overflow-hidden flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
         initial={{ y: 18, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
@@ -954,11 +954,11 @@ export function EpisodeDetailModal({ show, season: initialSeason, episode: initi
               style={{ opacity: opacityPrev, scale: scalePrev, x: xPrev }}
               className="absolute left-6 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2"
             >
-              <div className="w-14 h-14 rounded-full bg-zinc-900 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.25)]">
+              <div className="w-14 h-14 rounded-full bg-[#141417] border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.25)]">
                 <ChevronLeft size={28} />
               </div>
-              <div className="bg-zinc-900 px-3 py-1.5 rounded-full border border-amber-500/30 flex flex-col items-center shadow-lg">
-                <span className="text-[9px] font-black text-amber-400 uppercase tracking-widest">Saison précédente</span>
+              <div className="bg-[#141417] px-3 py-1.5 rounded-full border border-amber-500/30 flex flex-col items-center shadow-lg">
+                <span className="text-[11px] font-extrabold text-amber-400">Saison précédente</span>
                 <span className="text-xs font-bold text-white">Saison {currentSeason - 1}</span>
               </div>
             </motion.div>
@@ -969,11 +969,11 @@ export function EpisodeDetailModal({ show, season: initialSeason, episode: initi
               style={{ opacity: opacityNext, scale: scaleNext, x: xNext }}
               className="absolute right-6 top-1/2 -translate-y-1/2 flex flex-col items-center gap-2"
             >
-              <div className="w-14 h-14 rounded-full bg-zinc-900 border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.25)]">
+              <div className="w-14 h-14 rounded-full bg-[#141417] border border-amber-500/40 flex items-center justify-center text-amber-400 shadow-[0_0_20px_rgba(245,158,11,0.25)]">
                 <ChevronRight size={28} />
               </div>
-              <div className="bg-zinc-900 px-3 py-1.5 rounded-full border border-amber-500/30 flex flex-col items-center shadow-lg">
-                <span className="text-[9px] font-black text-amber-400 uppercase tracking-widest">Saison suivante</span>
+              <div className="bg-[#141417] px-3 py-1.5 rounded-full border border-amber-500/30 flex flex-col items-center shadow-lg">
+                <span className="text-[11px] font-extrabold text-amber-400">Saison suivante</span>
                 <span className="text-xs font-bold text-white">Saison {currentSeason + 1}</span>
               </div>
             </motion.div>
@@ -1053,9 +1053,9 @@ export function EpisodeDetailModal({ show, season: initialSeason, episode: initi
             {/* Micro-spinner central pendant le chargement au lieu de faire planter l'UI */}
             {isLoadingEpisode && (
               <div className="absolute inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-200 pointer-events-auto">
-                <div className="flex flex-col items-center gap-3 p-5 rounded-2xl bg-zinc-900/90 border border-white/10 shadow-2xl">
+                <div className="flex flex-col items-center gap-3 p-5 rounded-[20px] bg-[#141417] shadow-2xl">
                   <div className="animate-spin h-7 w-7 border-3 border-[#E5A93D] border-t-transparent rounded-full" />
-                  <span className="text-xs font-bold text-zinc-300 tracking-wide">Chargement de l'épisode...</span>
+                  <span className="text-[13px] font-bold text-zinc-300">Chargement de l'épisode...</span>
                 </div>
               </div>
             )}
