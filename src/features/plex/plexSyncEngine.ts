@@ -100,9 +100,13 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       if (!silent) useToastStore.getState().showToast(message, 'info');
       return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: message };
     }
-    let cloudPlexState: { authToken?: string; username?: string; lastSyncTimestamp?: unknown; resolutionCache?: Record<string, unknown>; watchlistFingerprint?: unknown };
+    let cloudPlexState: { authToken?: string; authTokenId?: string; username?: string; lastSyncTimestamp?: unknown; resolutionCache?: Record<string, unknown>; watchlistFingerprint?: unknown };
+    let plexToken: string | null = null;
     try {
       cloudPlexState = await loadPlexCloudState(user.uid) as typeof cloudPlexState;
+      // Le cloud fait foi : un jeton resté ailleurs après « Déconnecter Plex » est effacé (retour terrain Ludo, 16/12).
+      // SEENIT-SECURITY-007 : jeton scellé comparé par empreinte, révélé par le backend seulement en cas d'écart.
+      if (auth.currentUser?.uid === user.uid) plexToken = await reconcilePlexTokenWithCloud(user.uid, cloudPlexState, () => import('./plexTokenApi').then(api => api.revealPlexToken(user.uid)));
     } catch (error: unknown) {
       const message = `Impossible de charger l’état Plex autoritatif du compte : ${error instanceof Error ? error.message : String(error)}`;
       appLogger.error('plex', message);
@@ -112,9 +116,6 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     if (auth.currentUser?.uid !== user.uid) {
       return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Compte SeenIt modifié pendant la synchronisation' };
     }
-    // Le cloud fait foi : un jeton resté sur un autre appareil après « Déconnecter Plex »
-    // est effacé au lieu de reconnecter le compte (retour terrain Ludo, 16/12).
-    const plexToken = reconcilePlexTokenWithCloud(user.uid, cloudPlexState);
     const clientId = getPlexClientId();
     const localLastSyncTimestamp = getPlexLastSyncTimestamp(user.uid);
     const cloudLastSyncTimestamp = Number(cloudPlexState.lastSyncTimestamp);
@@ -1109,7 +1110,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
     } catch (err: unknown) {
       if (auth.currentUser?.uid !== user.uid) return { success: false, syncedCount: 0, moviesCount: 0, episodesCount: 0, syncedItems: [], error: 'Compte SeenIt modifié pendant la synchronisation' };
       if (err instanceof PlexTokenRevokedError || tokenWatch.revoked) {
-        reconcilePlexTokenWithCloud(user.uid, {}); usePlexAvailabilityStore.getState().clearCache(); // comme au début de la synchro
+        void reconcilePlexTokenWithCloud(user.uid, {}); usePlexAvailabilityStore.getState().clearCache(); // comme au début de la synchro
         appLogger.warn('plex', '[Plex Sync] Plex déconnecté pendant la synchronisation : arrêt sans enregistrer la suite.');
         useSyncStore.getState().setPlexSyncStatus(null);
         if (!silent) useToastStore.getState().showToast('Plex a été déconnecté : synchronisation arrêtée.', 'info');

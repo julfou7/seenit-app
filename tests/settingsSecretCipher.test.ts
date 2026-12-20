@@ -87,8 +87,8 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   assert.match(saveFlow, /if \(known && revealedSecrets === known && requestEpoch === downloadConfigEpoch[^\n]*\n\s*revealedSecrets = \{ \.\.\.known, values: \{ \.\.\.known\.values, \.\.\.secrets \} \};\n\s*set\(\{ \.\.\.secrets \}\);/, 'cache et store promus après le PUT accepté');
   // Les règles refusent toute écriture client des champs secrets (anciens clients compris).
   const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
-  assert.match(rules, /let secretFields = \['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword'\];/);
-  assert.match(rules, /allow write: if request\.auth != null && request\.auth\.uid == userId && downloadSecretsUntouched\(userId\);/);
+  assert.match(rules, /\['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword'\]/);
+  assert.match(rules, /allow write: if request\.auth != null && request\.auth\.uid == userId && downloadSecretsUntouched\(userId\) && plexSecretsUntouched\(userId\);/);
   assert.match(storeSource, /if \(latestStoredFingerprint\?\.uid !== uid \|\| latestStoredFingerprint\.fingerprint !== storedFingerprint\) return;/);
   assert.match(serverSource, /if \(plaintext === null\) unreadable\.push\(field\);/);
 

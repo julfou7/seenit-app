@@ -7,21 +7,34 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // SEENIT-SECURITY-006 : les secrets de téléchargement ne sont écrits que par le backend (SDK Admin),
-    // qui les scelle. Un client, même ancien, ne peut ni les créer ni les modifier directement.
-    function downloadSecretsUntouched(userId) {
-      let secretFields = ['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword'];
-      let downloadConfigPath = /databases/$(database)/documents/users/$(userId)/settings/downloadConfig;
-      return request.path != downloadConfigPath
+    // SEENIT-SECURITY-006 / SEENIT-SECURITY-007 : les secrets de réglages (clés de téléchargement, jeton Plex)
+    // ne sont écrits que par le backend (SDK Admin), qui les scelle. Un client, même ancien, ne peut ni les
+    // créer ni les modifier directement ; il peut toujours supprimer le document (déconnexion).
+    function secretFieldsUntouched(documentPath, secretFields) {
+      return request.path != documentPath
         || request.method == 'delete'
         || (resource == null && !request.resource.data.keys().hasAny(secretFields))
         || (resource != null && !request.resource.data.diff(resource.data).affectedKeys().hasAny(secretFields));
     }
 
+    function downloadSecretsUntouched(userId) {
+      return secretFieldsUntouched(
+        /databases/$(database)/documents/users/$(userId)/settings/downloadConfig,
+        ['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword']
+      );
+    }
+
+    function plexSecretsUntouched(userId) {
+      return secretFieldsUntouched(
+        /databases/$(database)/documents/users/$(userId)/settings/plex,
+        ['authToken', 'authTokenId']
+      );
+    }
+
     // L'utilisateur a accès à son document et à TOUTES ses sous-collections (shows, settings, reminders, etc.)
     match /users/{userId}/{document=**} {
       allow read: if request.auth != null && request.auth.uid == userId;
-      allow write: if request.auth != null && request.auth.uid == userId && downloadSecretsUntouched(userId);
+      allow write: if request.auth != null && request.auth.uid == userId && downloadSecretsUntouched(userId) && plexSecretsUntouched(userId);
     }
   }
 }

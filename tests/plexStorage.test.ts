@@ -78,7 +78,7 @@ test("purge le jeton Plex précédent lors d'un changement de compte", () => {
   assert.equal(localStorage.getItem('plex_auth_token'), null);
 });
 
-test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local sans le recopier', () => {
+test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local sans le recopier', async () => {
   activatePlexUserScope('user-a');
   storePlexCredentials('user-a', 'stale-token');
   setPlexLastSyncTimestamp('user-a', 1000);
@@ -87,7 +87,7 @@ test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local
   const scope = globalThis as { window?: unknown };
   scope.window = { dispatchEvent: (event: CustomEvent) => { if (event.type === PLEX_CREDENTIALS_CLEARED_EVENT) cleared.push(event.detail.uid); return true; } };
   try {
-    assert.equal(reconcilePlexTokenWithCloud('user-a', {}), null);
+    assert.equal(await reconcilePlexTokenWithCloud('user-a', {}), null);
   } finally {
     delete scope.window;
   }
@@ -95,9 +95,9 @@ test('SEENIT-PLEX-004 une déconnexion Plex faite ailleurs efface le jeton local
   assert.equal(getStoredPlexToken('user-a'), null);
   assert.equal(getPlexLastSyncTimestamp('user-a'), undefined);
 
-  assert.equal(reconcilePlexTokenWithCloud('user-a', { authToken: 'cloud-token', username: 'ludo' }), 'cloud-token');
+  assert.equal(await reconcilePlexTokenWithCloud('user-a', { authToken: 'cloud-token', username: 'ludo' }), 'cloud-token');
   assert.equal(getStoredPlexToken('user-a'), 'cloud-token');
-  assert.equal(reconcilePlexTokenWithCloud('user-b', { authToken: '  ' }), null);
+  assert.equal(await reconcilePlexTokenWithCloud('user-b', { authToken: '  ' }), null);
 });
 
 test('SEENIT-PLEX-004 écrire ou effacer le jeton Plex prévient la fenêtre courante', () => {
@@ -106,7 +106,7 @@ test('SEENIT-PLEX-004 écrire ou effacer le jeton Plex prévient la fenêtre cou
   scope.window = { dispatchEvent: (event: CustomEvent) => { if (event.type === PLEX_CREDENTIALS_CHANGED_EVENT) changed.push(event.detail.uid); return true; } };
   try {
     storePlexCredentials('user-a', 'cloud-token');
-    reconcilePlexTokenWithCloud('user-a', {});
+    void reconcilePlexTokenWithCloud('user-a', {});
   } finally {
     delete scope.window;
   }
