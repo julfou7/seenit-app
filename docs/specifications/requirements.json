@@ -994,6 +994,20 @@
       ]
     },
     {
+      "id": "SEENIT-DATA-009",
+      "title": "Le statut de suivi ne contient jamais un statut de diffusion TMDB",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/mediaTrackingState.test.ts",
+          "contains": "SEENIT-DATA-009 un statut de diffusion TMDB dans status redevient un statut de suivi"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-IDENTITY-001",
       "title": "Identité média fondée uniquement sur des identifiants vérifiés",
       "targets": [

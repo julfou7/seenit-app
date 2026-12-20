@@ -153,10 +153,6 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
       statusText = 'À voir';
     } else if (show.status === 'dropped') {
       statusText = 'Abandonnée';
-    } else if (show.status === 'Ended' || show.status === 'Canceled') {
-      const isUpToDate = total > 0 && seenCount >= total;
-      statusText = (isUpToDate || !show.nextEpisodeToWatch) ? 'Terminée' : 'En cours';
-      trackingStatus = (isUpToDate || !show.nextEpisodeToWatch) ? 'completed' : 'watching';
     }
 
     return {
@@ -294,7 +290,7 @@ export function ShowNewsFeed({ onNavigateToShow, onShowClick }: ShowNewsFeedProp
     }
   };
 
-  const getSeasonText = (newsItem: ShowNews, showDetails: any) => {
+  const getSeasonText = (newsItem: ShowNews, showDetails: { totalSeasons?: number; numberOfSeasons?: number } | null | undefined) => {
     let seasons = showDetails?.totalSeasons || showDetails?.numberOfSeasons;
 
     if (!seasons) {

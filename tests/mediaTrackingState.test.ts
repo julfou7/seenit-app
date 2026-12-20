@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import type { Show } from '../src/types.ts';
 import {
+  coerceProviderAirStatus,
   hasRecordedMediaProgress,
+  isTrackingStatus,
   isExplicitPendingRewatch,
   normalizeTrackedMediaState,
   shouldNormalizeInitialTrackingState,
 } from '../src/features/shows/mediaTrackingState.ts';
 
 const useShowsSource = readFileSync(new URL('../src/hooks/useShows.ts', import.meta.url), 'utf8');
+const showsStoreSource = readFileSync(new URL('../src/store/showsStore.ts', import.meta.url), 'utf8');
 
 const base = {
   status: 'watching' as const,
@@ -66,4 +70,35 @@ test('#93 applique la même normalisation partagée aux créations, mises à jou
   assert.ok(normalizerUses.length >= 2, 'addShow et updateShow doivent partager le normaliseur');
   assert.match(useShowsSource, /shouldNormalizeInitialTrackingState/);
   assert.match(useShowsSource, /LEGACY_NORMALIZATION_BATCH_SIZE/);
+});
+
+test('SEENIT-DATA-009 un statut de diffusion TMDB dans status redevient un statut de suivi', () => {
+  const legacy = (status: string, extra: Record<string, unknown> = {}) =>
+    ({ ...base, seenEpisodes: ['1x1', '1x2'], totalEpisodes: 2, ...extra, status }) as unknown as Partial<Show> & Pick<Show, 'status'>;
+
+  const upToDate = coerceProviderAirStatus(legacy('Ended'));
+  assert.equal(upToDate.status, 'completed');
+  assert.equal(upToDate.tmdbStatus, 'Ended');
+
+  const behind = coerceProviderAirStatus(legacy('Canceled', { totalEpisodes: 10, nextEpisodeToWatch: { season_number: 1, episode_number: 3 } }));
+  assert.equal(behind.status, 'watching');
+  assert.equal(behind.tmdbStatus, 'Canceled');
+
+  const noNext = coerceProviderAirStatus(legacy('Ended', { totalEpisodes: 0 }));
+  assert.equal(noNext.status, 'completed');
+
+  const keepsTmdb = coerceProviderAirStatus(legacy('Ended', { tmdbStatus: 'Returning Series' }));
+  assert.equal(keepsTmdb.tmdbStatus, 'Returning Series');
+
+  for (const status of ['watching', 'completed', 'plan_to_watch', 'dropped'] as const) {
+    const media = { ...base, status };
+    assert.equal(coerceProviderAirStatus(media), media, `${status} reste inchangé`);
+    assert.equal(isTrackingStatus(status), true);
+  }
+  assert.equal(isTrackingStatus('Ended'), false);
+  assert.equal(normalizeTrackedMediaState(legacy('Ended')).status, 'completed');
+
+  // Lecture (fusion Firestore) et écriture (envoi groupé) passent toutes deux par la conversion.
+  assert.match(showsStoreSource, /finalShows\.push\(coerceProviderAirStatus\(/);
+  assert.match(showsStoreSource, /Object\.entries\(coerceProviderAirStatus\(show\)\)/);
 });

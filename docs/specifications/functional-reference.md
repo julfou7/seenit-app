@@ -843,6 +843,10 @@ swipes de suppression/abandon sur les cartes.
   l'actualité « ARCHIVÉE », action de la notification Android (série seule) et bouton principal / menu ⋮ de la fiche,
   à la place de « Revoir la série ». La progression est intacte, le toast propose « Annuler », et la série n'est pas
   réarchivée à la synchronisation suivante tant qu'aucun nouvel épisode n'a été vu puis délaissé 3 ans.
+- Le statut d'une série est toujours un statut de suivi (En cours, Terminée, À voir, Abandonnée). Une série
+  dont le statut contenait l'état de diffusion TMDB (« Ended », « Canceled », héritage d'un ancien import)
+  apparaît en Terminée si elle est à jour ou sans prochain épisode, sinon en En cours ; l'état de diffusion reste
+  affiché à part (`SEENIT-DATA-009`, #1163).
 - Lorsque Téléchargements est activé, Sonarr existe au niveau série, saison ou épisode et le détail
   affiche sa disponibilité par saison/épisode.
 - Lorsque Téléchargements est désactivé, le détail d'épisode ne montre ni « Télécharger », ni
