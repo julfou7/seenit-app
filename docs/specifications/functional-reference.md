@@ -222,6 +222,8 @@ exacte `mediaType + tmdbId`. Aucun titre, année ou texte du toast ne sert de fa
 (`unfollow`) reste non navigable ; ses actions internes comme **Annuler**, les actions Plex comme
 **Ignorer les suivants** et un swipe/drag de fermeture ne déclenchent pas la fiche. Le même contrat vaut
 en PWA et APK et un toast navigable s'active au clavier avec Entrée/Espace (`SEENIT-UX-006`).
+Depuis la fiche, **Annuler** après un Vu / Non vu (épisode, saison ou film) rétablit l'état complet d'avant le geste :
+épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et archivage (#804).
 Un toast se ferme en glissant vers le bas ou vers la droite, jamais vers le haut ou la gauche. Depuis la v1.4.302, les
 toasts vivent dans leur propre couche : un dialogue ouvert (panneau de synchro Plex, feuille de réglages) ne les rend
 jamais inertes, et ils restent fermables pendant qu'il est ouvert (`SEENIT-UX-004`).

@@ -3071,6 +3071,14 @@
       ],
       "tests": [
         {
+          "file": "tests/seenToggleUndo.test.ts",
+          "contains": "SEENIT-UX-006 #804 Annuler après le dernier épisode vu"
+        },
+        {
+          "file": "tests/seenToggleUndo.test.ts",
+          "contains": "SEENIT-UX-006 #804 Annuler un film vu"
+        },
+        {
           "file": "tests/toastNavigation.test.ts",
           "contains": "SEENIT-UX-006 les quatre toasts média À voir/Vu résolvent la cible exacte TMDB"
         },

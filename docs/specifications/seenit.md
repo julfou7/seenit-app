@@ -1737,6 +1737,9 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   `mediaType`) quel que soit son type, sauf `unfollow` : c'est le cas des toasts de Téléchargés (Retirer), de
   Programmés (annuler, changer la qualité) et de la fiche épisode (programmer, annuler), qui portent aussi
   l'affiche du titre.
+  « Annuler » après un Vu / Non vu depuis la fiche (épisode, saison ou film) rétablit l'état complet d'avant
+  le geste : épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et
+  archivage (#804).
 - **SEENIT-UX-007** — Le partage d'une fiche Film/Série produit toujours une URL HTTPS publique
   canonique sur `https://seenit.ai.studio/`, contenant uniquement l'identité `tmdbId` +
   `mediaType`. Le lien doit rouvrir la même fiche après démarrage et, si nécessaire, authentification,
