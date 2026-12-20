@@ -538,19 +538,19 @@ export function DownloadsScreen({ onShowClick, navigationShortcut }: Props) {
 
   if (showConfiguration) {
     return (
-      <div ref={screenRootRef} className="flex-1 min-h-0 flex flex-col bg-premium-ambient text-white overflow-hidden">
-        <div className="shrink-0 px-4 pt-4 pb-3 border-b border-white/5 bg-zinc-950/70 backdrop-blur-xl flex items-center gap-3">
+      <div ref={screenRootRef} className="flex-1 min-h-0 flex flex-col bg-[#0B0B0D] text-white overflow-hidden">
+        <div className="shrink-0 px-4 pt-4 pb-3 bg-[#0B0B0D] flex items-center gap-3">
           <button
             type="button"
             onClick={() => setShowConfiguration(false)}
-            className="w-11 h-11 rounded-xl bg-zinc-900 border border-white/10 flex items-center justify-center text-zinc-300"
+            className="w-11 h-11 shrink-0 rounded-full bg-[#1C1C1F] border border-white/10 flex items-center justify-center text-white"
             aria-label="Retour aux téléchargements"
           >
             <ArrowLeft size={18} />
           </button>
           <div>
-            <h1 className="text-lg font-black">Configuration téléchargements</h1>
-            <p className="text-[11px] text-zinc-400">C411 • Sonarr • Radarr • qBittorrent</p>
+            <h1 className="text-[24px] font-extrabold tracking-[-0.025em] leading-tight">Configuration</h1>
+            <p className="text-[12.5px] text-[#8b8b94]">C411 • Sonarr • Radarr • qBittorrent</p>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-4 pb-28">
