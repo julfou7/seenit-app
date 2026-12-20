@@ -3,7 +3,7 @@ const { execFileSync } = require('node:child_process');
 const { RELEASE_VERSION_FILES } = require('./prepare-release.cjs');
 const { prepareReleaseFiles, validateAlignedReleaseFiles } = require('./prepare-release-files.cjs');
 const { nextPatch, parseSemver } = require('./release-status.cjs');
-const { CONTROL_ISSUE, MAIN_BRANCH, createGitHubRequester } = require('./release-control.cjs');
+const { CONTROL_ISSUE, MAIN_BRANCH, createGitHubRequester, stripClaudeCodeFooter } = require('./release-control.cjs');
 
 const PREPARE_COMMAND = '/prepare-release-apk';
 const BOT_NAME = 'github-actions[bot]';
@@ -37,7 +37,7 @@ function validatePrepareControlEvent(event) {
   if (!actor || actor !== owner || association !== 'OWNER') {
     throw new Error('Auteur non autorisé : seul le propriétaire du dépôt peut préparer une release.');
   }
-  if (String(comment?.body || '') !== PREPARE_COMMAND) {
+  if (stripClaudeCodeFooter(comment?.body) !== PREPARE_COMMAND) {
     throw new Error(`Commande refusée : utiliser exactement ${PREPARE_COMMAND}.`);
   }
 
