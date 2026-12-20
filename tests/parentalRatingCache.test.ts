@@ -42,6 +42,9 @@ test('SEENIT-PARENTAL-001 persiste les preuves parentales sans transformer un in
   // #1166 : l'index backend porte un expireAt Timestamp pour la politique TTL Firestore.
   const server = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
   assert.match(server, /expireAt: Timestamp\.fromMillis\(updatedAt \+ PARENTAL_EVIDENCE_TTL_MS\)/);
+  // #1167 : une seule forme par version ; les preuves v1 (formes mélangées) sont ignorées.
+  assert.match(server, /const PARENTAL_EVIDENCE_SCHEMA_VERSION = 2;/);
+  assert.match(server, /data\?\.schemaVersion !== PARENTAL_EVIDENCE_SCHEMA_VERSION/);
 });
 
 test('issue #326 expire une preuve parentale avant de la réutiliser indéfiniment', () => {
