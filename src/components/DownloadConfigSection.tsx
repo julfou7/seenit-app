@@ -444,7 +444,7 @@ export function DownloadConfigSection({ defaultOpen = false, hideToggle = false 
             />
           </div>
 
-          <section className="rounded-2xl border border-[#E5A93D]/20 bg-[#E5A93D]/[0.06] p-3 space-y-3">
+          <section className="rounded-[20px] bg-[#141417] p-3.5 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h4 className="text-sm font-black text-white">Notifications automatiques</h4>
@@ -456,7 +456,7 @@ export function DownloadConfigSection({ defaultOpen = false, hideToggle = false 
                 type="button"
                 disabled={loadingWebhooks}
                 onClick={() => void loadWebhookConfig(true)}
-                className="min-h-11 min-w-11 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center disabled:opacity-50"
+                className="min-h-11 min-w-11 rounded-[14px] border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center disabled:opacity-50"
                 aria-label="Renouveler le secret des webhooks personnels"
                 title="Renouveler le secret"
               >
@@ -491,7 +491,7 @@ export function DownloadConfigSection({ defaultOpen = false, hideToggle = false 
                 const token = await requestNotificationPermission();
                 showToast(token ? 'Cet appareil recevra les notifications.' : 'Autorisation ou token de notification indisponible.', token ? 'success' : 'error');
               }}
-              className="w-full min-h-11 rounded-xl border border-[#E5A93D]/30 bg-zinc-950 text-sm font-bold text-[#E5A93D] flex items-center justify-center gap-2"
+              className="w-full min-h-[46px] rounded-[14px] border border-white/[0.14] bg-[#1C1C1F] text-[14.5px] font-bold text-white flex items-center justify-center gap-2"
             >
               <Bell size={16} />
               Activer les notifications sur cet appareil
@@ -557,7 +557,7 @@ function ConfigField({
           onChange={event => onChange(event.target.value)}
           placeholder={placeholder}
           autoComplete="off"
-          className={`w-full min-h-11 rounded-xl bg-zinc-900 border border-zinc-700 px-3 text-sm text-white outline-none focus:border-[#E5A93D] ${secret ? 'pr-12' : ''}`}
+          className={`w-full min-h-11 rounded-[14px] bg-[#1C1C1F] border border-transparent px-3 text-sm text-white outline-none focus:border-[#E5A93D] ${secret ? 'pr-12' : ''}`}
         />
         {secret && onToggleVisibility && (
           <button
@@ -591,14 +591,14 @@ function WebhookValue({
     <div className="space-y-1">
       <span className="block text-xs font-bold text-zinc-300">{label}</span>
       <div className="flex items-center gap-1.5">
-        <code className="min-w-0 flex-1 truncate rounded-xl border border-white/10 bg-zinc-950 px-3 py-3 text-xs text-zinc-300">
+        <code className="min-w-0 flex-1 truncate rounded-[14px] bg-[#1C1C1F] px-3 py-3 text-[12.5px] text-zinc-300">
           {secret ? '••••••••••••••••••••••••' : value}
         </code>
         {onToggle && (
           <button
             type="button"
             onClick={onToggle}
-            className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
+            className="w-11 h-11 shrink-0 rounded-[14px] border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
             aria-label={secret ? `Afficher ${label}` : `Masquer ${label}`}
           >
             {secret ? <Eye size={16} /> : <EyeOff size={16} />}
@@ -607,7 +607,7 @@ function WebhookValue({
         <button
           type="button"
           onClick={() => void onCopy(value, label)}
-          className="w-11 h-11 shrink-0 rounded-xl border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
+          className="w-11 h-11 shrink-0 rounded-[14px] border border-white/10 bg-[#1C1C1F] text-zinc-300 flex items-center justify-center"
           aria-label={`Copier ${label}`}
         >
           <Copy size={16} />
@@ -710,7 +710,7 @@ function ProfilePicker({
         ref={pickerButtonRef}
         type="button"
         onClick={() => setIsPickerOpen(true)}
-        className="w-full min-h-11 rounded-lg bg-zinc-950 border border-zinc-700 px-2.5 py-2 text-left text-xs text-zinc-200 outline-none flex items-center justify-between gap-2"
+        className="w-full min-h-11 rounded-[14px] bg-[#1C1C1F] border border-transparent px-2.5 py-2 text-left text-xs text-zinc-200 outline-none flex items-center justify-between gap-2"
         aria-haspopup="dialog"
         aria-expanded={isPickerOpen}
       >
@@ -729,7 +729,7 @@ function ProfilePicker({
 
             aria-label={`Choisir le profil ${label}`}
             tabIndex={-1}
-            className="w-full max-w-sm max-h-[76vh] overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl flex flex-col"
+            className="w-full max-w-sm max-h-[76vh] overflow-hidden rounded-[24px] border border-white/[0.08] bg-[#18181b] shadow-2xl flex flex-col"
             onClick={event => event.stopPropagation()}
           >
             <div className="shrink-0 flex items-center justify-between gap-3 px-3.5 py-3 border-b border-zinc-800">
@@ -757,7 +757,7 @@ function ProfilePicker({
                 className={`w-full rounded-xl border px-3 py-2.5 text-left flex items-center justify-between gap-3 ${
                   value == null
                     ? 'border-[#E5A93D]/40 bg-[#E5A93D]/10 text-white'
-                    : 'border-zinc-800 bg-zinc-950/70 text-zinc-200'
+                    : 'border-transparent bg-[#1C1C1F] text-zinc-200'
                 }`}
               >
                 <span className="min-w-0">
@@ -782,7 +782,7 @@ function ProfilePicker({
                     className={`w-full rounded-xl border px-3 py-2.5 text-left flex items-center justify-between gap-3 ${
                       selected
                         ? 'border-[#E5A93D]/40 bg-[#E5A93D]/10 text-white'
-                        : 'border-zinc-800 bg-zinc-950/70 text-zinc-200'
+                        : 'border-transparent bg-[#1C1C1F] text-zinc-200'
                     }`}
                   >
                     <span className="min-w-0 text-xs font-semibold truncate">{profile.name}</span>
