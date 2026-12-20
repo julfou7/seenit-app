@@ -84,7 +84,7 @@ test('SEENIT-SECURITY-006 le client ne lit ni n’écrit jamais lui-même les se
   assert.match(storeSource, /api\.selectDownloadSecretsToSeal\(api\.pickDownloadConfigSecrets\(dataToSave\), known\)/);
   assert.doesNotMatch(storeSource, /\bfresh\b/);
   const saveFlow = storeSource.slice(storeSource.indexOf('api.sealDownloadConfigSecrets(user.uid, secrets)'));
-  assert.match(saveFlow, /if \(known && revealedSecrets === known\) revealedSecrets = /, 'cache promu après le PUT accepté');
+  assert.match(saveFlow, /if \(known && revealedSecrets === known && requestEpoch === downloadConfigEpoch[^\n]*\n\s*revealedSecrets = \{ \.\.\.known, values: \{ \.\.\.known\.values, \.\.\.secrets \} \};\n\s*set\(\{ \.\.\.secrets \}\);/, 'cache et store promus après le PUT accepté');
   // Les règles refusent toute écriture client des champs secrets (anciens clients compris).
   const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
   assert.match(rules, /let secretFields = \['c411ApiKey', 'sonarrApiKey', 'radarrApiKey', 'qbittorrentPassword'\];/);
