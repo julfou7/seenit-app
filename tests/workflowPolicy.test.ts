@@ -160,3 +160,35 @@ test('SEENIT-QUALITY-014 #511 toute suppression GCS est précédée du préfligh
   assert.match(cleanup, /echo "::add-mask::\$\{token\}"/, 'jeton d’accès masqué dans le journal');
   assert.match(cleanup, /\[\[ "\$target" == 'gs:\/\/ai-studio-bucket-799043440232-us-west1\/services\/tv-track-offline\/' \]\]/);
 });
+
+test('#832 un commentaire du dépôt crée au plus un run : seul comment-control.yml écoute issue_comment', () => {
+  const directory = createFixture({ 'release-control.yml': 'name: Test\non:\n  issue_comment:\n    types: [created]\npermissions:\n  contents: read\njobs: {}\n' });
+  try {
+    assert.throws(() => validateWorkflowPolicy(directory), /release-control\.yml : seul comment-control\.yml peut s’abonner à issue_comment/);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+
+  const read = (file: string) => fs.readFileSync(path.join('.github/workflows', file), 'utf8');
+  const subscribers = fs.readdirSync('.github/workflows').filter(file => /^\s*issue_comment\s*:/m.test(read(file)));
+  assert.deepEqual(subscribers, ['comment-control.yml']);
+  const dispatcher = read('comment-control.yml');
+  // Chaque contrôleur n’est appelé que pour sa propre issue et sa commande ; il rejoue ses gardes (défense en profondeur).
+  for (const [file, issue, command] of [
+    ['release-control.yml', 102, "'/prepare-release-apk'"],
+    ['runtime-control.yml', 57, "'/deploy-pwa'"],
+    ['firestore-default-migration.yml', 23, "'/migrate-firestore-default '"],
+    ['cleanup-tv-track-offline.yml', 23, "'/cleanup-tv-track-offline '"]
+  ] as const) {
+    const job = dispatcher.split(/\n  [a-z_]+:\n/).find(block => block.includes(`uses: ./.github/workflows/${file}`));
+    assert.ok(job, `${file} appelé par le dispatcher`);
+    assert.match(job, new RegExp(`github\\.event\\.issue\\.number == ${issue}`));
+    assert.match(job, /author_association == 'OWNER'/);
+    assert.ok(job.includes(command), `${file} : commande ${command}`);
+    const controller = read(file);
+    assert.match(controller, /^on:\n {2}workflow_call:/m, `${file} n’écoute plus issue_comment directement`);
+    assert.match(controller, new RegExp(`github\\.event\\.issue\\.number == ${issue}`), `${file} garde sa propre garde d’issue`);
+    assert.ok(controller.includes(command), `${file} garde sa commande exacte`);
+  }
+  assert.doesNotMatch(dispatcher, /^\s+runs-on:/m, 'le dispatcher n’exécute aucun job lui-même');
+});

@@ -1,0 +1,68 @@
+name: SeenIt Comment Control
+
+# #832 : GitHub ne filtre pas `issue_comment` par issue ni par contenu dans `on:`. Chaque workflow abonné créait un
+# run par commentaire du dépôt (quatre runs « skipped » pour un commentaire ordinaire). Ce point d'entrée unique crée au
+# plus un run et n'appelle que le contrôleur visé ; chaque contrôleur rejoue ses propres gardes.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  release_control:
+    name: SeenIt Release Control
+    if: >-
+      github.event.issue.number == 102 &&
+      github.event.issue.pull_request == null &&
+      github.event.comment.author_association == 'OWNER' &&
+      (github.event.comment.body == '/prepare-release-apk' ||
+       github.event.comment.body == '/release-terrain' ||
+       github.event.comment.body == '/release-apk' ||
+       github.event.comment.body == '/release-apk android12_smoke=true')
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/release-control.yml
+
+  runtime_control:
+    name: SeenIt Runtime Control
+    if: >-
+      github.event.issue.number == 57 &&
+      github.event.issue.pull_request == null &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == '/deploy-pwa'
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    uses: ./.github/workflows/runtime-control.yml
+
+  firestore_default_migration:
+    name: Migrate Firestore Default Free Tier
+    if: >-
+      github.event.issue.number == 23 &&
+      github.event.issue.pull_request == null &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/migrate-firestore-default ')
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/firestore-default-migration.yml
+
+  cleanup_tv_track_offline:
+    name: Cleanup Orphaned tv-track-offline Storage
+    if: >-
+      github.event.issue.number == 23 &&
+      github.event.issue.pull_request == null &&
+      github.event.comment.author_association == 'OWNER' &&
+      startsWith(github.event.comment.body, '/cleanup-tv-track-offline ')
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ./.github/workflows/cleanup-tv-track-offline.yml

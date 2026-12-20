@@ -12,6 +12,8 @@ const WORKFLOW_WRITE_PERMISSIONS = Object.freeze({
   'build-apk.yml': new Set(['actions', 'contents']),
   'cleanup-tv-track-offline.yml': new Set(['id-token', 'issues']),
   'codex-review-triage.yml': new Set(['issues']),
+  // #832 : unique abonné `issue_comment`, il délègue aux contrôleurs (permissions plafonnées à leurs jobs).
+  'comment-control.yml': new Set(['actions', 'contents', 'id-token', 'issues', 'pull-requests']),
   'deploy-backend.yml': new Set(['id-token']),
   'discover-media-relations.yml': new Set([]),
   'firestore-default-migration.yml': new Set(['id-token', 'issues']),
@@ -19,6 +21,7 @@ const WORKFLOW_WRITE_PERMISSIONS = Object.freeze({
   'release-update-push.yml': new Set(['actions', 'contents', 'issues']),
   'runtime-control.yml': new Set(['actions', 'issues'])
 });
+const COMMENT_DISPATCHER = 'comment-control.yml';
 const ALLOWED_WORKFLOWS = new Set(Object.keys(WORKFLOW_WRITE_PERMISSIONS));
 const CONTENTS_WRITE_WORKFLOWS = new Set(
   Object.entries(WORKFLOW_WRITE_PERMISSIONS).filter(([, permissions]) => permissions.has('contents')).map(([file]) => file)
@@ -109,6 +112,10 @@ function validateWorkflowPolicy(workflowDir = DEFAULT_WORKFLOW_DIR) {
       if (!allowedWrites.has(permission)) {
         errors.push(`${file} : permission ${permission}: write non autorisée par le contrat canonique.`);
       }
+    }
+    // #832 : un seul run par commentaire du dépôt ; les contrôleurs sont appelés par `comment-control.yml`.
+    if (file !== COMMENT_DISPATCHER && /^\s*issue_comment\s*:/m.test(content)) {
+      errors.push(`${file} : seul ${COMMENT_DISPATCHER} peut s’abonner à issue_comment (appeler ce contrôleur via workflow_call).`);
     }
     if (file === 'agent-remote-validate.yml') {
       errors.push(...validateAgentRemoteWorkflowContract(content));

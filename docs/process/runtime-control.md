@@ -16,7 +16,7 @@ Seule la commande exacte suivante est reconnue :
 
 `/deploy-pwa`
 
-Le workflow `.github/workflows/runtime-control.yml` n'exécute son job que si :
+Le workflow `.github/workflows/runtime-control.yml`, appelé par `comment-control.yml` (seul abonné `issue_comment`, #832), n'exécute son job que si :
 
 - le commentaire est créé sur l'issue #57 ;
 - l'auteur est exactement le propriétaire du dépôt ;
