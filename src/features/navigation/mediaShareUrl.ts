@@ -1,4 +1,4 @@
-export const SEENIT_PUBLIC_APP_ORIGIN = 'https://seenit.ai.studio';
+export const SEENIT_PUBLIC_APP_ORIGIN = 'https://seenit.cloud.run';
 
 export type ShareableMediaType = 'movie' | 'tv';
 

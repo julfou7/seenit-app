@@ -56,7 +56,7 @@ test('SEENIT-QUALITY-006 refuse une URL ou une condition modifiée comme simple 
   assert.equal(
     isCopyOnlySourceChange(
       'src/lib/api.ts',
-      `export const endpoint = 'https://seenit.ai.studio/api';`,
+      `export const endpoint = 'https://seenit.cloud.run/api';`,
       `export const endpoint = 'https://example.test/api';`
     ),
     false

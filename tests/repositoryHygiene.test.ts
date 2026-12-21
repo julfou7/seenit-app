@@ -49,5 +49,5 @@ test('SEENIT-PLATFORM-001 centralise la configuration Firebase partageable sans 
   assert.match(capacitorConfig, /appId: 'com\.seenit\.app'/);
   assert.match(capacitorConfig, /appName: 'SeenIt'/);
   assert.match(firebaseAdmin, /getFirestore\('default'\)/);
-  assert.match(seenitApi, /SEENIT_API_ORIGIN = 'https:\/\/seenit\.ai\.studio'/);
+  assert.match(seenitApi, /SEENIT_API_ORIGIN = 'https:\/\/seenit\.cloud\.run'/);
 });

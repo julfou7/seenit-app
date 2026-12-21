@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 
-export const SEENIT_API_ORIGIN = 'https://seenit.ai.studio';
-export const SEENIT_API_FALLBACK_ORIGIN = 'https://seenit-app-799043440232.us-west1.run.app';
+export const SEENIT_API_ORIGIN = 'https://seenit.cloud.run';
+export const SEENIT_API_FALLBACK_ORIGIN = 'https://seenit-app-799043440232.europe-west1.run.app';
 
 export function isAiStudioPreviewHostname(hostname: string): boolean {
   const normalized = String(hostname || '').trim().toLowerCase().replace(/\.$/, '');
@@ -33,7 +33,7 @@ export function resolveSeenItApiUrl(
   if (!input.startsWith('/api/')) return input;
 
   // L'APK et le preview AI Studio utilisent le même backend canonique publié.
-  // La PWA canonique sur seenit.ai.studio reste en même origine avec des routes relatives.
+  // La PWA canonique sur seenit.cloud.run reste en même origine avec des routes relatives.
   if (native || isAiStudioPreviewHostname(hostname)) {
     return `${SEENIT_API_ORIGIN}${input}`;
   }

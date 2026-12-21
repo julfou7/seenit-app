@@ -57,7 +57,7 @@ const requestedWindow = {
   windowEnd: '2026-10-14T13:00:00.000Z'
 };
 
-function requestEntry(timestamp: string, requestUrl = 'https://seenit.ai.studio/api/health', responseSize = '512') {
+function requestEntry(timestamp: string, requestUrl = 'https://seenit.cloud.run/api/health', responseSize = '512') {
   return {
     timestamp,
     resource: { labels: { location: 'us-west1' } },
@@ -66,14 +66,14 @@ function requestEntry(timestamp: string, requestUrl = 'https://seenit.ai.studio/
 }
 
 test('SEENIT-COST-001 agrège le trafic récent par route sans conserver URL ni identifiant', () => {
-  assert.equal(normalizeRoute('https://seenit.ai.studio/assets/app-123.js?token=secret'), '/assets/*');
-  assert.equal(normalizeRoute('https://seenit.ai.studio/api/media/tmdb/tv/42?api_key=secret'), '/api/media/tmdb/*');
-  assert.equal(normalizeRoute('https://seenit.ai.studio/api/devices/private-installation'), '/api/devices/:installation');
-  assert.equal(normalizeRoute('https://seenit.ai.studio/api/webhook/sonarr/private-endpoint'), '/api/webhook/:source/:endpoint');
+  assert.equal(normalizeRoute('https://seenit.cloud.run/assets/app-123.js?token=secret'), '/assets/*');
+  assert.equal(normalizeRoute('https://seenit.cloud.run/api/media/tmdb/tv/42?api_key=secret'), '/api/media/tmdb/*');
+  assert.equal(normalizeRoute('https://seenit.cloud.run/api/devices/private-installation'), '/api/devices/:installation');
+  assert.equal(normalizeRoute('https://seenit.cloud.run/api/webhook/sonarr/private-endpoint'), '/api/webhook/:source/:endpoint');
 
   const report = analyzeCloudRunTraffic([
-    requestEntry('2026-10-14T10:00:00.000Z', 'https://seenit.ai.studio/assets/app-123.js?token=secret', '1048576'),
-    requestEntry('2026-10-14T10:01:00.000Z', 'https://seenit.ai.studio/api/media/tmdb/tv/42?api_key=secret'),
+    requestEntry('2026-10-14T10:00:00.000Z', 'https://seenit.cloud.run/assets/app-123.js?token=secret', '1048576'),
+    requestEntry('2026-10-14T10:01:00.000Z', 'https://seenit.cloud.run/api/media/tmdb/tv/42?api_key=secret'),
     { timestamp: '2026-10-14T10:02:00.000Z', textPayload: 'pas une requête' }
   ], requestedWindow);
 
@@ -100,7 +100,7 @@ test('SEENIT-COST-001 agrège le trafic récent par route sans conserver URL ni 
 
 test('SEENIT-COST-001 refuse comme stale une source hors de la fenêtre demandée', () => {
   const report = analyzeCloudRunTraffic([
-    requestEntry('2026-10-13T10:00:00.000Z', 'https://seenit.ai.studio/api/plex/history')
+    requestEntry('2026-10-13T10:00:00.000Z', 'https://seenit.cloud.run/api/plex/history')
   ], requestedWindow);
 
   assert.equal(report.quality.status, 'stale');

@@ -55,7 +55,7 @@ test('SEENIT-UPDATE-003 déclenche l’alerte seulement après un workflow de re
   assert.match(workflow, /RELEASE_WAIT_FOR_COMPLETION: 'true'/);
   assert.match(notifyScript, /const maxAttempts = retryDelaysMs\.length \+ 1/);
   assert.match(notifyScript, /runPollLimit = 30/);
-  assert.match(notifyScript, /https:\/\/seenit\.ai\.studio\/api\/releases\/notify/);
+  assert.match(notifyScript, /https:\/\/seenit\.cloud\.run\/api\/releases\/notify/);
   assert.match(server, /app\.post\('\/api\/releases\/notify'/);
   assert.match(server, /processReleaseUpdateNotificationRequest/);
 

@@ -26,12 +26,12 @@ concurrency:
 env:
   GCP_PROJECT_ID: gen-lang-client-0201895414
   GCP_PROJECT_NUMBER: '799043440232'
-  GCP_REGION: us-west1
+  GCP_REGION: europe-west1
   GCP_SERVICE: seenit-app
   GCP_ARTIFACT_REPOSITORY: cloud-run-source-deploy
   GCP_WORKLOAD_IDENTITY_PROVIDER: projects/799043440232/locations/global/workloadIdentityPools/seenit-github/providers/seenit-main
   GCP_DEPLOY_SERVICE_ACCOUNT: seenit-github-deployer@gen-lang-client-0201895414.iam.gserviceaccount.com
-  CANONICAL_ORIGIN: https://seenit.ai.studio
+  CANONICAL_ORIGIN: https://seenit.cloud.run
 
 jobs:
   deploy_backend:
@@ -139,7 +139,7 @@ jobs:
             --format='value(name)' >/dev/null
 
           # FinOps #23 : le bucket Cloud Build par défaut est multi-région US. Chaque archive source y
-          # payait réplication + lecture inter-région par le build us-west1. Le staging régional, dans la
+          # payait réplication + lecture inter-région par le build régional. Le staging régional, dans la
           # région du build et du quota gratuit Storage, supprime ces deux SKU. Repli explicite si indisponible.
           staging_bucket="gs://${GCP_PROJECT_ID}_cloudbuild_${GCP_REGION}"
           staging_args=()

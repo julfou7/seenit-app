@@ -174,6 +174,10 @@ test('SEENIT-COST-001 purge les artefacts de build régénérables seulement apr
   assert.ok(cleanupConfig > cleanupStep);
   assert.match(workflow, /Artefacts régénérables purgés/);
   assert.match(workflow, /cleanup_deadline=\$\(\(SECONDS \+ 900\)\)/);
+  // #23 : runtime en Europe, à côté de Firestore `default` (eur3), aucune ressource SeenIt aux États-Unis.
+  assert.match(workflow, /GCP_REGION: europe-west1/);
+  assert.match(workflow, /CANONICAL_ORIGIN: https:\/\/seenit\.cloud\.run/);
+  assert.doesNotMatch(workflow, /us-west1|seenit\.ai\.studio/);
 
   const cleanup = fs.readFileSync(path.join(rootDir, 'cloudbuild', 'cleanup-seenit-artifacts.yaml'), 'utf8');
   assert.match(cleanup, /gcloud artifacts packages delete/);

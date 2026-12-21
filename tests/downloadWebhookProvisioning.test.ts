@@ -31,7 +31,7 @@ test('SEENIT-NOTIFICATION-003 installe automatiquement le webhook Arr manquant',
     service: 'radarr',
     baseUrl: 'http://192.168.1.50:7878/',
     apiKey: 'radarr-key',
-    webhookUrl: 'https://seenit.ai.studio/api/webhook/radarr/endpoint-a',
+    webhookUrl: 'https://seenit.cloud.run/api/webhook/radarr/endpoint-a',
     headerName: 'x-seenit-webhook-secret',
     secret: 'secret-a',
     transport: {
@@ -53,7 +53,7 @@ test('SEENIT-NOTIFICATION-003 installe automatiquement le webhook Arr manquant',
   assert.equal(created.onDownload, true);
   assert.equal(created.onUpgrade, true);
   const fields = created.fields as Array<{ name: string; value: unknown }>;
-  assert.equal(fields.find(field => field.name === 'url')?.value, 'https://seenit.ai.studio/api/webhook/radarr/endpoint-a');
+  assert.equal(fields.find(field => field.name === 'url')?.value, 'https://seenit.cloud.run/api/webhook/radarr/endpoint-a');
   assert.equal(fields.find(field => field.name === 'method')?.value, 1);
   assert.deepEqual(fields.find(field => field.name === 'headers')?.value, [
     { key: 'x-seenit-webhook-secret', value: 'secret-a' }
@@ -73,7 +73,7 @@ test('SEENIT-NOTIFICATION-003 répare le webhook géré sans dupliquer ni touche
     implementation: 'Webhook',
     configContract: 'WebhookSettings',
     fields: [
-      { name: 'url', value: 'https://seenit.ai.studio/api/webhook/radarr/old' },
+      { name: 'url', value: 'https://seenit.cloud.run/api/webhook/radarr/old' },
       { name: 'method', value: 1 },
       { name: 'headers', value: [{ key: 'x-seenit-webhook-secret', value: 'old-secret' }] }
     ],
@@ -88,7 +88,7 @@ test('SEENIT-NOTIFICATION-003 répare le webhook géré sans dupliquer ni touche
     service: 'radarr',
     baseUrl: 'http://192.168.1.50:7878',
     apiKey: 'radarr-key',
-    webhookUrl: 'https://seenit.ai.studio/api/webhook/radarr/current',
+    webhookUrl: 'https://seenit.cloud.run/api/webhook/radarr/current',
     headerName: 'x-seenit-webhook-secret',
     secret: 'current-secret',
     transport: {
@@ -119,7 +119,7 @@ test('le provisioning Arr est idempotent quand le webhook SeenIt est déjà cour
     implementation: 'Webhook',
     configContract: 'WebhookSettings',
     fields: [
-      { name: 'url', value: 'https://seenit.ai.studio/api/webhook/sonarr/endpoint-a' },
+      { name: 'url', value: 'https://seenit.cloud.run/api/webhook/sonarr/endpoint-a' },
       { name: 'method', value: 1 },
       { name: 'headers', value: [{ key: 'x-seenit-webhook-secret', value: 'secret-a' }] }
     ],
@@ -133,7 +133,7 @@ test('le provisioning Arr est idempotent quand le webhook SeenIt est déjà cour
     service: 'sonarr',
     baseUrl: 'http://192.168.1.50:8989',
     apiKey: 'sonarr-key',
-    webhookUrl: 'https://seenit.ai.studio/api/webhook/sonarr/endpoint-a',
+    webhookUrl: 'https://seenit.cloud.run/api/webhook/sonarr/endpoint-a',
     headerName: 'x-seenit-webhook-secret',
     secret: 'secret-a',
     transport: {

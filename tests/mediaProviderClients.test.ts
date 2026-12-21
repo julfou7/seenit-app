@@ -33,13 +33,13 @@ async function loadClient(entry: string, handler: (url: URL) => Promise<Response
       },
     }],
   });
-  const location = { origin: native ? 'https://localhost' : 'https://seenit.ai.studio', hostname: native ? 'localhost' : 'seenit.ai.studio' };
+  const location = { origin: native ? 'https://localhost' : 'https://seenit.cloud.run', hostname: native ? 'localhost' : 'seenit.cloud.run' };
   const context = vm.createContext({
     module: { exports: {} }, require, URL, URLSearchParams, console, setTimeout, clearTimeout, AbortController,
     location, window: { location }, __native: native,
     __fetch: async (input: string) => {
       const url = new URL(input, location.origin);
-      assert.equal(url.origin, 'https://seenit.ai.studio');
+      assert.equal(url.origin, 'https://seenit.cloud.run');
       assert.equal(url.searchParams.has('api_key'), false);
       assert.equal(url.searchParams.has('apikey'), false);
       assert.equal(url.pathname.startsWith('/api/media/tmdb/'), true, url.pathname);

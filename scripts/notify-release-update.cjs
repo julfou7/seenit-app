@@ -1,4 +1,4 @@
-const endpoint = (process.env.RELEASE_NOTIFICATION_ENDPOINT || 'https://seenit.ai.studio/api/releases/notify').trim();
+const endpoint = (process.env.RELEASE_NOTIFICATION_ENDPOINT || 'https://seenit.cloud.run/api/releases/notify').trim();
 const repository = (process.env.RELEASE_REPOSITORY || '').trim();
 const runId = Number(process.env.RELEASE_RUN_ID || '');
 const headSha = (process.env.RELEASE_HEAD_SHA || '').trim();
@@ -22,7 +22,7 @@ function sleep(ms) {
 }
 
 function validateInputs() {
-  if (endpoint !== 'https://seenit.ai.studio/api/releases/notify') {
+  if (endpoint !== 'https://seenit.cloud.run/api/releases/notify') {
     throw new Error('Endpoint de notification de release non canonique');
   }
   if (repository !== 'julfou7/seenit-app') {
