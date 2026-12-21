@@ -54,7 +54,7 @@ jobs:
         run: node scripts/notify-release-update.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTIFICATION_ENDPOINT: https://seenit.ai.studio/api/releases/notify
+          RELEASE_NOTIFICATION_ENDPOINT: https://seenit.cloud.run/api/releases/notify
           RELEASE_REPOSITORY: ${{ github.repository }}
           RELEASE_RUN_ID: ${{ github.event.client_payload.release_run_id || inputs.release_run_id }}
           RELEASE_HEAD_SHA: ${{ github.event.client_payload.release_head_sha || inputs.release_head_sha }}
@@ -66,7 +66,7 @@ jobs:
         run: node scripts/notify-release-update.cjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_NOTIFICATION_ENDPOINT: https://seenit.ai.studio/api/releases/notify
+          RELEASE_NOTIFICATION_ENDPOINT: https://seenit.cloud.run/api/releases/notify
           RELEASE_REPOSITORY: ${{ github.repository }}
           RELEASE_CATCH_UP: 'true'
 

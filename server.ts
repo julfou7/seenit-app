@@ -879,8 +879,6 @@ async function startServer() {
             signal: AbortSignal.timeout(6000)
           });
 
-          console.log(`[Plex Resolve Backend] [Étape 1] ${guid} → ${response.status} ${response.statusText}`);
-
           if (!response.ok) return null;
 
           const data = await response.json();
@@ -2893,7 +2891,7 @@ async function startServer() {
 
   const getPublicAppBaseUrl = (req: Request) => (
     process.env.PUBLIC_APP_URL?.trim()
-    || (process.env.NODE_ENV === 'production' ? 'https://seenit.ai.studio' : '')
+    || (process.env.NODE_ENV === 'production' ? 'https://seenit.cloud.run' : '')
     || `${req.protocol}://${req.get('host')}`
   ).replace(/\/+$/, '');
 

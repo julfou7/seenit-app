@@ -3,7 +3,7 @@ set -euo pipefail
 
 PROJECT_ID="gen-lang-client-0201895414"
 PROJECT_NUMBER="799043440232"
-REGION="us-west1"
+REGION="europe-west1"
 SERVICE="seenit-app"
 POOL_ID="seenit-github"
 PROVIDER_ID="seenit-main"

@@ -46,7 +46,7 @@ export interface C411SearchParams {
   year?: string | number;
 }
 
-const SEENIT_API_ORIGIN = 'https://seenit.ai.studio';
+const SEENIT_API_ORIGIN = 'https://seenit.cloud.run';
 
 function getBackendEndpoints(path: string): string[] {
   if (Capacitor.isNativePlatform()) {
@@ -61,7 +61,7 @@ function getBackendEndpoints(path: string): string[] {
   return [path, `${SEENIT_API_ORIGIN}${path}`];
 }
 
-function parseResponseData(raw: unknown): any {
+function parseResponseData(raw: unknown): unknown {
   if (typeof raw !== 'string') return raw;
   try {
     return JSON.parse(raw);

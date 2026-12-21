@@ -24,9 +24,9 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
 
 ## 2. Règles de plateforme
 
-- **SEENIT-PLATFORM-001** — La PWA canonique servie depuis `seenit.ai.studio` conserve les routes
+- **SEENIT-PLATFORM-001** — La PWA canonique servie depuis `seenit.cloud.run` conserve les routes
   SeenIt relatives au même domaine. L'APK et tout preview AI Studio dont un label d'hôte commence
-  par `ais-dev-*` ciblent explicitement `https://seenit.ai.studio` pour les routes `/api/*` afin de
+  par `ais-dev-*` ciblent explicitement `https://seenit.cloud.run` pour les routes `/api/*` afin de
   partager le même backend canonique. Les requêtes authentifiées cross-origin de ces surfaces doivent
   réussir leur preflight CORS avec tous les en-têtes SeenIt effectivement émis.
   Un comportement commun partage la même logique métier, mais le transport et l'ouverture d'applications
@@ -1606,7 +1606,7 @@ pour le cache des sagas et univers.
 
 - **SEENIT-UPDATE-001** — La détection de mise à jour interroge d'abord la release GitHub puis le
   backend SeenIt. Dans l'APK, le fallback est obligatoirement
-  `https://seenit.ai.studio/api/update` et jamais `/api/update` sur la WebView locale. Seuls un tag
+  `https://seenit.cloud.run/api/update` et jamais `/api/update` sur la WebView locale. Seuls un tag
   sémantique `vX.Y.Z`, l'asset exact `SeenIt-vX.Y.Z.apk` et une URL HTTPS du dépôt officiel
   `julfou7/seenit-app` sont acceptés.
 - **SEENIT-UPDATE-002** — Lorsque GitHub fournit l'empreinte SHA-256 de l'asset, l'APK téléchargé
@@ -1660,7 +1660,7 @@ pour le cache des sagas et univers.
   empreinte, pas de secours. Les deux routes en panne donnent un message clair (« GitHub ne répond pas pour
   le moment… »), jamais l'erreur brute du plugin.
   Depuis le 01/12/2026, le dépôt `julfou7/seenit-app` est **privé** : les liens GitHub répondent 404 sans
-  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.ai.studio/api/update/apk/X.Y.Z`
+  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.cloud.run/api/update/apk/X.Y.Z`
   puis le même chemin sur l'origine Cloud Run de secours, avant les deux liens GitHub ci-dessus. Le backend
   n'accepte que la version exacte de `releases/latest`, lit l'asset `SeenIt-vX.Y.Z.apk` par l'API GitHub
   authentifiée (`GITHUB_PAT`) et redirige vers l'URL signée éphémère `https://*.githubusercontent.com`
@@ -1783,7 +1783,7 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   le geste : épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et
   archivage (#804).
 - **SEENIT-UX-007** — Le partage d'une fiche Film/Série produit toujours une URL HTTPS publique
-  canonique sur `https://seenit.ai.studio/`, contenant uniquement l'identité `tmdbId` +
+  canonique sur `https://seenit.cloud.run/`, contenant uniquement l'identité `tmdbId` +
   `mediaType`. Le lien doit rouvrir la même fiche après démarrage et, si nécessaire, authentification,
   depuis la PWA comme depuis l'APK ; il n'expose jamais UID, ID Firestore, secret ni URL locale WebView.
   Le Web Share et le fallback presse-papiers utilisent exactement cette même URL. Tant qu'aucun profil
@@ -2088,6 +2088,10 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   origine distante n'est interceptée par son cache. Les détails et justifications sont maintenus dans
   `docs/security/pwa-http-security.md`.
 - **SEENIT-COST-001** — Le runtime de production SeenIt vise une dépense GCP récurrente de 0,00 €.
+  Le runtime Cloud Run, ses images et son staging Cloud Build sont en `europe-west1`, à côté de
+  Firestore `default` (`eur3`) : aucune ressource SeenIt ne tourne aux États-Unis. L'origine canonique est
+  l'URL personnalisée `https://seenit.cloud.run` ; `seenit.ai.studio`, gérée par AI Studio et liée à
+  `us-west1`, ne peut pas suivre la migration.
   Firestore applicatif reste exclusivement sur la base `default`, seule base qui doit porter le quota gratuit ;
   aucune base nommée AI Studio n'est une dépendance applicative. Si le quota gratuit appartient à une base
   nommée, la remédiation conserve l’identité `default` : export complet, restauration de répétition et digests

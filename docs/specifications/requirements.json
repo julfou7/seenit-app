@@ -1893,7 +1893,7 @@
     },
     {
       "id": "SEENIT-COST-001",
-      "title": "Production GCP bornée pour viser 0,00 € récurrent",
+      "title": "Production GCP bornée en Europe pour viser 0,00 € récurrent",
       "targets": [
         "backend",
         "pwa",
