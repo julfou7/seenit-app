@@ -43,6 +43,9 @@ interface Grant {
   submission?: Promise<void>;
 }
 const grants = new WeakMap<ManualReleaseSearch, Grant>();
+// #1204 : un fichier déjà présent (« Not an upgrade for existing episode file(s) » compris) n'empêche pas de choisir
+// une autre version : le remplacement est explicite et l'ancien fichier reste lisible jusqu'à l'import du nouveau.
+const EXISTING_FILE_REJECTION = /existing (?:episode )?file|not an upgrade/i;
 const QUEUE_REJECTION = /release in queue|already in (?:the )?queue|in queue already meets cutoff/i;
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -129,10 +132,10 @@ export async function searchManualArrReleases(scope: ManualReleaseScope, config:
         || (release.mappedEpisodeNumbers.length === 1 && Number(release.mappedEpisodeNumbers[0]) === scope.episodeNumber))));
     // Retour terrain du 16/11 (« fichier beaucoup trop gros, je veux une version plus légère alors que le DL a
     // commencé ») : un refus dû uniquement au téléchargement déjà en file n'empêche pas de choisir — le choix remplace.
-    const queueOnly = rejections.length > 0 && rejections.every(reason => QUEUE_REJECTION.test(reason) || /existing file/i.test(reason))
+    const queueOnly = rejections.length > 0 && rejections.every(reason => QUEUE_REJECTION.test(reason) || EXISTING_FILE_REJECTION.test(reason))
       && rejections.some(reason => QUEUE_REJECTION.test(reason));
     const selectable = exactContext && (release.approved === true
-      || (rejections.length > 0 && rejections.every(reason => /existing file/i.test(reason))) || queueOnly);
+      || (rejections.length > 0 && rejections.every(reason => EXISTING_FILE_REJECTION.test(reason))) || queueOnly);
     payloads.set(key, { guid, indexerId, ...context });
     if (selectable) selectableKeys.add(key);
     const quality = record(record(release.quality).quality);

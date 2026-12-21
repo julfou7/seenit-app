@@ -382,6 +382,10 @@
           "contains": "SEENIT-DOWNLOAD-013 #1188 carte de saison compacte"
         },
         {
+          "file": "tests/plexVersionReplacement.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #1204 import forcé"
+        },
+        {
           "file": "tests/downloadPrototype.test.ts",
           "contains": "SEENIT-DOWNLOAD-013 le sélecteur reste utilisable après un terminé et bloque seulement le scope actif"
         },

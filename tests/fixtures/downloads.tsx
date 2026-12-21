@@ -6,6 +6,7 @@ import { DownloadModeBanner, DownloadModeBar } from '../../src/screens/mediaDeta
 import { MovieDownloadButton, MovieDownloadTrack } from '../../src/screens/mediaDetail/movieDownloadMode';
 import { DownloadModal } from '../../src/components/DownloadModal';
 import PreciseVersionPage from '../../src/screens/mediaDetail/PreciseVersionPage';
+import { EpisodePlexVersionCard } from '../../src/components/EpisodePlexVersionCard';
 import { fixtureItems, telemetry, toasts, useLiveDownloadStore } from './downloadsRuntime';
 import type { LiveDownloadItem } from '../../src/services/sonarrRadarrLive';
 
@@ -20,6 +21,9 @@ const mountPage = (page: string) => root.render(page === 'modal' || page === 'mo
   ? <DownloadModal isOpen title="L'Arène et un titre de série particulièrement long" mediaType={page === 'modal' ? 'tv' : 'movie'} tmdbId={99} initialSeason={1} initialEpisode={1} seasonsData={[{ season_number: 1, episode_count: 10 }]} onClose={() => mount()} />
   : page === 'downloads' || page === 'season-group' || page === 'programmed'
   ? <div key={page} className="h-[100dvh] max-w-md mx-auto flex flex-col"><DownloadsScreen onShowClick={id => telemetry.opened.push(String(id))} /></div>
+  : page === 'plex-version'
+  // #1204 : épisode déjà sur Plex (S1E4 présent dans Sonarr) — « Autre version » le remplace.
+  ? <div className="max-w-md mx-auto p-4"><EpisodePlexVersionCard title="L'Arène" tmdbId={77} season={1} episode={4} presence={{ episodesHasFile: { '1x4': true } } as never} /></div>
   : page === 'banner-long'
   ? <div className="max-w-md mx-auto p-4"><DownloadModeBanner season={1} states={Array.from({ length: 24 }, (_, index) => ({ episode: index + 1, state: index < 5 ? 'seen' as const : 'available' as const }))} progress={() => undefined} picked={new Set([6])} allPicked={false} canPick onToggleAll={() => {}} onSegment={episode => telemetry.requested.push(episode)} /></div>
   : page === 'precise' || page === 'precise-error'
