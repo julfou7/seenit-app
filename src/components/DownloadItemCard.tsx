@@ -9,12 +9,16 @@ import { downloadGroup, downloadProblem } from '../features/downloads/downloadGr
 import { availabilityHint } from '../features/downloads/downloadAvailability';
 import { getReleaseAudio } from '../features/downloads/releaseAudio';
 import { shownVariantLabel } from '../features/downloads/releaseQuality';
+import { isBlockedByExistingFile } from '../features/downloads/plexVersionReplacement';
 const AlternativeReleaseModal = lazy(() => import('./AlternativeReleaseModal').then(module => ({ default: module.AlternativeReleaseModal })));
 const DownloadModal = lazy(() => import('./DownloadModal').then(module => ({ default: module.DownloadModal })));
 
 export function DownloadItemCard({ item, onShowClick, onRemove, onRetry, onTestIndexers, testingIndexers = false, importDiskNote, onRetryImport, retryingImport = false, qbittorrentUnreachable = false }: { item: LiveDownloadItem; onShowClick?: (id: string | number, mediaType?: 'tv' | 'movie') => void; onRemove: () => void; onRetry?: () => void; onTestIndexers?: () => void; testingIndexers?: boolean; importDiskNote?: string; onRetryImport?: () => void; retryingImport?: boolean; qbittorrentUnreachable?: boolean }) {
   const [choosingRelease, setChoosingRelease] = useState(false);
   const [choosingQuality, setChoosingQuality] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  // #1204 : import refusé parce qu'une version est déjà sur Plex — l'importer à sa place, sur appui explicite.
+  const replacePlex = () => { setReplacing(true); void import('../features/downloads/plexReplacementRunner').then(module => module.replacePlexVersion(item)).finally(() => setReplacing(false)); };
   const [details, setDetails] = useState(false);
   const [posterFailed, setPosterFailed] = useState(false);
   const library = useShowsStore(state => findMatchingShowForDownload(item, state.shows));
@@ -71,6 +75,7 @@ export function DownloadItemCard({ item, onShowClick, onRemove, onRetry, onTestI
     {toFix && onRetry && <button type="button" className="download-card__retry" onClick={onRetry}><RotateCw size={15} aria-hidden="true" />Relancer la recherche</button>}
     {/* Retour terrain du 16/11 : téléchargement terminé mais import bloqué faute de place — le relancer après ménage. */}
     {toFix && onRetryImport && <button type="button" className="download-card__retry" disabled={retryingImport} onClick={onRetryImport}><RotateCw size={15} aria-hidden="true" />{retryingImport ? 'Import en cours…' : 'Relancer l’import'}</button>}
+    {toFix && isBlockedByExistingFile(item) && <button type="button" className="download-card__retry" disabled={replacing} onClick={replacePlex}><RotateCw size={15} aria-hidden="true" />{replacing ? 'Remplacement…' : 'Remplacer la version sur Plex'}</button>}
     {toFix && <div className="download-card__quick">
       {item.tmdbId && <button type="button" onClick={() => setChoosingRelease(true)}>Choisir une version</button>}
       <button type="button" onClick={onRemove} aria-label={`Retirer ${cleanTitle}`}>Retirer</button>

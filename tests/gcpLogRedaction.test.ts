@@ -16,7 +16,7 @@ test('SEENIT-SECURITY-003 redige les valeurs env Cloud Run avant tout export par
               containers: [{
                 env: [
                   { name: 'GITHUB_PAT', value: 'ghp_super_secret_value_123456789' },
-                  { name: 'PUBLIC_APP_URL', value: 'https://seenit.ai.studio' },
+                  { name: 'PUBLIC_APP_URL', value: 'https://seenit.cloud.run' },
                   { name: 'TMDB_API_KEY', valueFrom: { secretKeyRef: { name: 'TMDB_API_KEY', key: 'latest' } } },
                 ],
               }],

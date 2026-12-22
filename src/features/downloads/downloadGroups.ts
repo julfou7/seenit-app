@@ -44,7 +44,7 @@ export function downloadProblem(message: string, context: { qbittorrentUnreachab
   // #1077 : transfert sans aucune source depuis longtemps.
   if (/^Aucune source depuis/.test(message)) return { title: message, hint: NO_SOURCE_HINT };
   if (/manual import|import manuel/i.test(message)) return { title: 'Import manuel requis', hint: 'Le fichier est arrivé, mais le client n’a pas confirmé son import. Choisis une autre version ou vérifie l’import dans le client.' };
-  if (/not an upgrade|pas une amélioration/i.test(message)) return { title: 'Une version équivalente existe déjà', hint: 'Choisis une autre qualité pour chercher une amélioration. Aucun remplacement n’a été confirmé.' };
+  if (/not an upgrade|pas une amélioration/i.test(message)) return { title: 'Une version équivalente existe déjà', hint: 'Une version est déjà présente sur Plex. Pour un épisode, « Remplacer la version sur Plex » importe celle-ci à sa place.' };
   // Jamais d'anglais dans la carte (retour terrain du 08/11) : le message du client est traduit.
   return { title: 'Une intervention est nécessaire', hint: frenchArrMessage(message) || 'Vérifie le client de téléchargement ou cherche une autre version.' };
 }

@@ -100,6 +100,14 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
   const [isSplashClosing, setIsSplashClosing] = useState(false);
 
+  // #1204 : un remplacement demandé d'un épisode déjà sur Plex force l'import que Sonarr refuse (chargement différé).
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let cancelled = false;
+    void import('./features/downloads/plexReplacementRunner').then(module => { if (!cancelled) stop = module.startPlexReplacementWatch(); });
+    return () => { cancelled = true; stop?.(); };
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       activateLogUserScope(user?.uid);

@@ -43,7 +43,7 @@ function releasePayload(version: string, body = `Nouveautés ${version}`) {
 test('SEENIT-UPDATE-001 l’APK retente toujours le backend SeenIt de production', () => {
   assert.deepEqual(getUpdateMetadataEndpoints(true), [
     { url: 'https://api.github.com/repos/julfou7/seenit-app/releases/latest', kind: 'github' },
-    { url: 'https://seenit.ai.studio/api/update', kind: 'seenit' }
+    { url: 'https://seenit.cloud.run/api/update', kind: 'seenit' }
   ]);
   assert.equal(getUpdateMetadataEndpoints(false)[1].url, '/api/update');
 });

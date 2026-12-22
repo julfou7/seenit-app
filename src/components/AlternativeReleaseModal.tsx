@@ -22,6 +22,7 @@ import { changeProgrammedQuality } from '../features/downloads/programmedCalenda
 import { notifyArrWrite } from '../store/arrSyncStore';
 import { destinationDisk, spaceShortfall, useDiskStatus } from '../features/downloads/arrDiskStatus';
 import { planReplacement } from '../features/downloads/releaseReplacement';
+import { rememberReplacement } from '../features/downloads/plexVersionReplacement';
 
 type AlternativeRelease = ReleaseLike & { candidate: ManualReleaseCandidate & { current: boolean }; reasons: string[] };
 
@@ -39,7 +40,8 @@ const code = (season: number, episode?: number) => `S${String(season).padStart(2
  * raisons de refus traduites, une raison commune dite une seule fois, et « Passer en 4K / 1080p » quand le profil
  * refuse la qualité.
  */
-export function AlternativeReleaseModal({ item, onClose }: { item: LiveDownloadItem; onClose: () => void }) {
+/** `replaceOnPlex` (#1204) : l'épisode est déjà sur Plex ; la version choisie le remplacera une fois téléchargée. */
+export function AlternativeReleaseModal({ item, onClose, replaceOnPlex = false }: { item: LiveDownloadItem; onClose: () => void; replaceOnPlex?: boolean }) {
   const config = useDownloadConfigStore();
   const showToast = useToastStore(state => state.showToast);
   const [season, setSeason] = useState(item.seasonNumber ?? 1);
@@ -193,7 +195,11 @@ export function AlternativeReleaseModal({ item, onClose }: { item: LiveDownloadI
     try {
       await grabManualArrRelease(session, candidate.key, requestId);
       acceptDownloadRequest(requestId, 'Version choisie envoyée au client', 'queued');
-      showToast(withNote('Version choisie envoyée au client'), 'success');
+      // #1204 : la demande de remplacement est mémorisée ; l'import refusé « pas une amélioration » sera forcé.
+      if (replaceOnPlex && item.tmdbId && session.scope.seasonNumber != null && session.scope.episodeNumber != null) {
+        rememberReplacement({ tmdbId: Number(item.tmdbId), season: session.scope.seasonNumber, episode: session.scope.episodeNumber });
+      }
+      showToast(withNote(replaceOnPlex ? 'Nouvelle version demandée : elle remplacera celle de Plex une fois téléchargée' : 'Version choisie envoyée au client'), 'success');
       if (mounted.current) onClose();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Résultat du lancement inconnu.';
@@ -230,6 +236,10 @@ export function AlternativeReleaseModal({ item, onClose }: { item: LiveDownloadI
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pb-[calc(24px+env(safe-area-inset-bottom,0px))] flex flex-col gap-2.5" aria-busy={loading}>
       {/* Retour terrain du 16/11 (« un peu de place perdue en haut ») : un seul encadré compact — la version actuelle et,
           pendant un téléchargement, la règle de remplacement en une ligne (plus de second bandeau). */}
+      {replaceOnPlex && !activeInScope && <section data-replace-on-plex aria-label="Version sur Plex" className="shrink-0 rounded-[16px] bg-[#10221A] px-3.5 py-2.5 shadow-[inset_0_0_0_1.5px_rgba(134,239,172,0.5)]">
+        <p className="text-[13px] font-extrabold text-[#86EFAC]">Déjà sur Plex</p>
+        <p className="mt-0.5 text-[12.5px] text-zinc-300">La version choisie remplacera celle de Plex une fois téléchargée. D’ici là, l’actuelle reste disponible.</p>
+      </section>}
       {(item.releaseTitle || item.quality || activeInScope) && <section data-current-version aria-label="Version actuelle" className="shrink-0 rounded-[16px] bg-[#10221A] px-3.5 py-2.5 shadow-[inset_0_0_0_1.5px_rgba(134,239,172,0.5)]">
         <p className="text-[12px] font-extrabold uppercase tracking-wide text-[#86EFAC]">{currentGroup === 'active' ? `En cours · ${currentProgress} %` : currentGroup === 'completed' ? 'Version téléchargée' : 'Version actuelle'}{currentFacts && <span className="normal-case tracking-normal text-white"> · {currentFacts}</span>}</p>
         {currentBadges.length > 0 && <ul aria-label="Type de release" className="mt-1.5 flex flex-wrap gap-1.5">
@@ -256,7 +266,7 @@ export function AlternativeReleaseModal({ item, onClose }: { item: LiveDownloadI
           {own.length > 0 && <p data-rejection className="text-[13px] text-amber-300">{own.join(' · ')}</p>}
           {switchTo && !candidate.current && <p data-auto-switch className="text-[13px] text-zinc-300">Le titre passera en {switchLabel} pour l’accepter.</p>}
           <button type="button" disabled={(!candidate.selectable && !switchTo) || candidate.current || busy || submitted} onClick={() => void submit(candidate)} className="mt-1 h-12 rounded-[14px] bg-[#E5A93D] text-black text-[15px] font-extrabold flex items-center justify-center gap-2 active:scale-[0.98] disabled:opacity-40">
-            {sending && <Loader2 size={18} className="animate-spin" />}{candidate.current ? 'Version actuelle' : sending ? 'Envoi…' : activeInScope ? (tooBig ? 'Remplacer quand même' : 'Remplacer par cette version') : tooBig ? 'Télécharger quand même' : 'Télécharger cette version'}
+            {sending && <Loader2 size={18} className="animate-spin" />}{candidate.current ? 'Version actuelle' : sending ? 'Envoi…' : activeInScope || replaceOnPlex ? (tooBig ? 'Remplacer quand même' : 'Remplacer par cette version') : tooBig ? 'Télécharger quand même' : 'Télécharger cette version'}
           </button>
         </ReleaseVersionCard>;
       })}

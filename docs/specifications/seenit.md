@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.383**
+Version applicative : **1.4.384**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -24,9 +24,9 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
 
 ## 2. Règles de plateforme
 
-- **SEENIT-PLATFORM-001** — La PWA canonique servie depuis `seenit.ai.studio` conserve les routes
+- **SEENIT-PLATFORM-001** — La PWA canonique servie depuis `seenit.cloud.run` conserve les routes
   SeenIt relatives au même domaine. L'APK et tout preview AI Studio dont un label d'hôte commence
-  par `ais-dev-*` ciblent explicitement `https://seenit.ai.studio` pour les routes `/api/*` afin de
+  par `ais-dev-*` ciblent explicitement `https://seenit.cloud.run` pour les routes `/api/*` afin de
   partager le même backend canonique. Les requêtes authentifiées cross-origin de ces surfaces doivent
   réussir leur preflight CORS avec tous les en-têtes SeenIt effectivement émis.
   Un comportement commun partage la même logique métier, mais le transport et l'ouverture d'applications
@@ -1606,7 +1606,7 @@ pour le cache des sagas et univers.
 
 - **SEENIT-UPDATE-001** — La détection de mise à jour interroge d'abord la release GitHub puis le
   backend SeenIt. Dans l'APK, le fallback est obligatoirement
-  `https://seenit.ai.studio/api/update` et jamais `/api/update` sur la WebView locale. Seuls un tag
+  `https://seenit.cloud.run/api/update` et jamais `/api/update` sur la WebView locale. Seuls un tag
   sémantique `vX.Y.Z`, l'asset exact `SeenIt-vX.Y.Z.apk` et une URL HTTPS du dépôt officiel
   `julfou7/seenit-app` sont acceptés.
 - **SEENIT-UPDATE-002** — Lorsque GitHub fournit l'empreinte SHA-256 de l'asset, l'APK téléchargé
@@ -1660,7 +1660,7 @@ pour le cache des sagas et univers.
   empreinte, pas de secours. Les deux routes en panne donnent un message clair (« GitHub ne répond pas pour
   le moment… »), jamais l'erreur brute du plugin.
   Depuis le 01/12/2026, le dépôt `julfou7/seenit-app` est **privé** : les liens GitHub répondent 404 sans
-  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.ai.studio/api/update/apk/X.Y.Z`
+  jeton. Le téléchargement essaie donc d'abord le backend SeenIt, `https://seenit.cloud.run/api/update/apk/X.Y.Z`
   puis le même chemin sur l'origine Cloud Run de secours, avant les deux liens GitHub ci-dessus. Le backend
   n'accepte que la version exacte de `releases/latest`, lit l'asset `SeenIt-vX.Y.Z.apk` par l'API GitHub
   authentifiée (`GITHUB_PAT`) et redirige vers l'URL signée éphémère `https://*.githubusercontent.com`
@@ -1783,7 +1783,7 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   le geste : épisodes vus, dates, statut (`watching` / `completed` / `plan_to_watch`), prochain épisode et
   archivage (#804).
 - **SEENIT-UX-007** — Le partage d'une fiche Film/Série produit toujours une URL HTTPS publique
-  canonique sur `https://seenit.ai.studio/`, contenant uniquement l'identité `tmdbId` +
+  canonique sur `https://seenit.cloud.run/`, contenant uniquement l'identité `tmdbId` +
   `mediaType`. Le lien doit rouvrir la même fiche après démarrage et, si nécessaire, authentification,
   depuis la PWA comme depuis l'APK ; il n'expose jamais UID, ID Firestore, secret ni URL locale WebView.
   Le Web Share et le fallback presse-papiers utilisent exactement cette même URL. Tant qu'aucun profil
@@ -2088,6 +2088,10 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   origine distante n'est interceptée par son cache. Les détails et justifications sont maintenus dans
   `docs/security/pwa-http-security.md`.
 - **SEENIT-COST-001** — Le runtime de production SeenIt vise une dépense GCP récurrente de 0,00 €.
+  Le runtime Cloud Run, ses images et son staging Cloud Build sont en `europe-west1`, à côté de
+  Firestore `default` (`eur3`) : aucune ressource SeenIt ne tourne aux États-Unis. L'origine canonique est
+  l'URL personnalisée `https://seenit.cloud.run` ; `seenit.ai.studio`, gérée par AI Studio et liée à
+  `us-west1`, ne peut pas suivre la migration.
   Firestore applicatif reste exclusivement sur la base `default`, seule base qui doit porter le quota gratuit ;
   aucune base nommée AI Studio n'est une dépendance applicative. Si le quota gratuit appartient à une base
   nommée, la remédiation conserve l’identité `default` : export complet, restauration de répétition et digests
@@ -2674,7 +2678,7 @@ Le vidage du cache local écoute aussi appStateChange via Capacitor App : il ne 
 Retour terrain226 du26/10 (#729) : coche entièrement masquée avant son tracé normalisé ; splash à cadence commune160ms par cran, maintien final réduit200ms (3500ms puis fondu500ms). Ticket horizontal avec découpes symétriques ; en rail, acteurs alignés par rangées communes aux titres, Vu36px dans cible44px à droite du talon, fin/heure à gauche et année sous le titre. La dernière notification retirée ferme sa feuille avec retour de focus et Annuler conservé. Voir docs/design/marque-2026-10-25.md.
 ### Téléchargements — évolution du 5 novembre 2026
 
-**SEENIT-DOWNLOAD-013** — Le [contrat du prototype](../design/downloads-2026-11-05.md) (#861) complète SEENIT-UX-019 et les invariants DOWNLOAD existants : groupes exclusifs avec erreurs prioritaires, cartes compactes, numéros sur vignettes, commandes épisode de la fiche série sous feature gate ; depuis #879, ces commandes passent par le mode téléchargement de `SEENIT-DOWNLOAD-014` et plus aucune ligne n'en porte hors de ce mode. Aucune présence Plex ni réussite d'import n'est déduite du seul pourcentage. Les appels C411 portent le Referer dès la première tentative ; une panne ou une réponse invalide ne devient jamais un résultat vide. Les lancements automatiques utilisent les releases interactives déjà vérifiées, sans seconde recherche. Une saison emploie un pack confirmé ou des épisodes mappés sans doublon ; aucun fichier existant n'est remplacé sans choix manuel explicite. Light est filtré sur sa mention réelle, pas déduit de la taille. Dans l'onglet Télécharger, plusieurs épisodes d'une même saison (TMDB exact, sinon TVDB exact, jamais le titre) forment une seule carte avec une barre de saison et une ligne par épisode ; chaque épisode s'annule ou se retire seul par ✕, avec la même confirmation, et aucun geste n'annule la saison entière (#879). Dans « Programmés », un épisode que Sonarr connaît avec sa date mais pas encore avec son titre (« TBA »/« TBD » ou vide, retour terrain du 08/11, Harry Potter, `USR-2026-11-08-007` : les dates Sonarr sont les bonnes, TMDB ne les a pas encore) reste listé avec sa date ; son titre s'affiche « Titre à venir », jamais « TBA ». Sur la fiche série, sous le même réglage, ces épisodes datés de Sonarr complètent une saison dont TMDB n'a pas encore les épisodes, pour la série exacte seulement (TMDB ID, sinon TVDB du pont TMDB → TVDB, puis saison et numéro, jamais le titre) ; une saison que seul Sonarr connaît est annoncée, les épisodes de TMDB priment dès qu'il les publie et la progression reste comptée sur TMDB (#908). « Ajouter E6 » y propose le premier épisode sorti, ni vu, ni présent, ni déjà suivi (TMDB exact) ; la qualité est demandée en ligne (1080p, 4K, Plus tard, Autres… vers la Version précise) et l'ajout suit la voie et les gardes du mode téléchargement. La section « Programmés » liste, depuis les calendriers Sonarr/Radarr, les épisodes et films surveillés sans fichier (série surveillée), regroupés par identifiant Sonarr exact ; « Annuler » retire seulement la surveillance, et une source injoignable est signalée comme telle. Depuis la refonte demandée le 07/11/2026 (maquette DlOngletSuivi), l'onglet suit les cartes « billet » de l'accueil (affiche inclinée qui déborde, fond teinté par section, titre or) : un sous-titre « N en cours · P en attente · M à régler », puis « À régler » (échecs et attentes dont la surveillance n'est pas confirmée, avec « Choisir une version » et « Retirer » visibles), « En cours » (barre or, pourcentage et temps restant en bas du billet), « En attente » (recherche en cours, `SEENIT-DOWNLOAD-015`), « Programmés » (calendrier et demandes sans version surveillées), et la rangée « Téléchargés · 7 derniers jours » lue dans l'historique d'import réel de Sonarr/Radarr (`downloadFolderImported`, jamais un grab ni un pourcentage), une série regroupant ses épisodes sans doublon. Un téléchargement terminé déjà présent dans cette rangée (TMDB et épisode exacts, jamais le titre) n'est pas répété dans « Terminés » ; une source injoignable est signalée. La recherche avancée C411 s'ouvre par le bouton rond de l'en-tête.
+**SEENIT-DOWNLOAD-013** — Le [contrat du prototype](../design/downloads-2026-11-05.md) (#861) complète SEENIT-UX-019 et les invariants DOWNLOAD existants : groupes exclusifs avec erreurs prioritaires, cartes compactes, numéros sur vignettes, commandes épisode de la fiche série sous feature gate ; depuis #879, ces commandes passent par le mode téléchargement de `SEENIT-DOWNLOAD-014` et plus aucune ligne n'en porte hors de ce mode. Aucune présence Plex ni réussite d'import n'est déduite du seul pourcentage. Les appels C411 portent le Referer dès la première tentative ; une panne ou une réponse invalide ne devient jamais un résultat vide. Les lancements automatiques utilisent les releases interactives déjà vérifiées, sans seconde recherche. Une saison emploie un pack confirmé ou des épisodes mappés sans doublon ; aucun fichier existant n'est remplacé sans choix manuel explicite. Light est filtré sur sa mention réelle, pas déduit de la taille. Dans l'onglet Télécharger, plusieurs épisodes d'une même saison (TMDB exact, sinon TVDB exact, jamais le titre) forment une seule carte avec une barre de saison et une ligne par épisode ; chaque épisode s'annule ou se retire seul par ✕, avec la même confirmation, et aucun geste n'annule la saison entière (#879). Cette carte reste compacte (#1188, retour du 21/12/2026) : affiche dans la carte, état et « Autre version » sur une même ligne, barre de saison et légende seulement à partir de deux épisodes, « Ajouter E{n} » discret ; chaque épisode garde sa ligne, ses actions et son ✕. Un épisode déjà présent dans Sonarr se remplace depuis sa fiche épisode (« Autre version », #1204, `USR-2026-12-21-002`) : la recherche interactive Sonarr de cet épisode exact accepte une version refusée seulement pour fichier existant ; l'ancien fichier reste disponible jusqu'à l'arrivée du nouveau, puis l'import refusé « pas une amélioration » de ce seul transfert (TMDB, saison, épisode exacts, demande mémorisée 7 jours sur l'appareil, ou appui sur « Remplacer la version sur Plex » dans « À régler ») est forcé par l'import manuel Sonarr, limité aux fichiers de cet épisode refusés pour fichier existant. Dans « Programmés », un épisode que Sonarr connaît avec sa date mais pas encore avec son titre (« TBA »/« TBD » ou vide, retour terrain du 08/11, Harry Potter, `USR-2026-11-08-007` : les dates Sonarr sont les bonnes, TMDB ne les a pas encore) reste listé avec sa date ; son titre s'affiche « Titre à venir », jamais « TBA ». Sur la fiche série, sous le même réglage, ces épisodes datés de Sonarr complètent une saison dont TMDB n'a pas encore les épisodes, pour la série exacte seulement (TMDB ID, sinon TVDB du pont TMDB → TVDB, puis saison et numéro, jamais le titre) ; une saison que seul Sonarr connaît est annoncée, les épisodes de TMDB priment dès qu'il les publie et la progression reste comptée sur TMDB (#908). « Ajouter E6 » y propose le premier épisode sorti, ni vu, ni présent, ni déjà suivi (TMDB exact) ; la qualité est demandée en ligne (1080p, 4K, Plus tard, Autres… vers la Version précise) et l'ajout suit la voie et les gardes du mode téléchargement. La section « Programmés » liste, depuis les calendriers Sonarr/Radarr, les épisodes et films surveillés sans fichier (série surveillée), regroupés par identifiant Sonarr exact ; « Annuler » retire seulement la surveillance, et une source injoignable est signalée comme telle. Depuis la refonte demandée le 07/11/2026 (maquette DlOngletSuivi), l'onglet suit les cartes « billet » de l'accueil (affiche inclinée qui déborde, fond teinté par section, titre or) : un sous-titre « N en cours · P en attente · M à régler », puis « À régler » (échecs et attentes dont la surveillance n'est pas confirmée, avec « Choisir une version » et « Retirer » visibles), « En cours » (barre or, pourcentage et temps restant en bas du billet), « En attente » (recherche en cours, `SEENIT-DOWNLOAD-015`), « Programmés » (calendrier et demandes sans version surveillées), et la rangée « Téléchargés · 7 derniers jours » lue dans l'historique d'import réel de Sonarr/Radarr (`downloadFolderImported`, jamais un grab ni un pourcentage), une série regroupant ses épisodes sans doublon. Un téléchargement terminé déjà présent dans cette rangée (TMDB et épisode exacts, jamais le titre) n'est pas répété dans « Terminés » ; une source injoignable est signalée. La recherche avancée C411 s'ouvre par le bouton rond de l'en-tête.
 
   Choix de variante (#293) : le filtre des versions se lit « Toutes les versions », « HD Light · fichier plus léger » et « Standard · meilleure qualité » ; la carte de la file affiche la variante de la release envoyée (HD Light ou Standard), déduite de sa seule mention explicite, et rien quand la release est inconnue.
 

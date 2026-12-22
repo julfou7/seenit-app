@@ -9,7 +9,7 @@ import {
 
 test('reconnaît les erreurs DNS Android comme temporaires', () => {
   assert.equal(isRetryableBackendNetworkError(
-    new Error('Unable to resolve host "seenit.ai.studio": No address associated with hostname')
+    new Error('Unable to resolve host "seenit.cloud.run": No address associated with hostname')
   ), true);
   assert.equal(isRetryableBackendNetworkError(new Error('UnknownHostException')), true);
   assert.equal(isRetryableBackendNetworkError(new Error('Backend Plex indisponible (HTTP 401)')), false);
@@ -23,7 +23,7 @@ test('bascule du transport Android vers la WebView après une panne DNS', async 
         transport: 'natif Android',
         request: async () => {
           transports.push('natif');
-          throw new Error('Unable to resolve host "seenit.ai.studio"');
+          throw new Error('Unable to resolve host "seenit.cloud.run"');
         }
       },
       {
@@ -43,10 +43,10 @@ test('bascule du transport Android vers la WebView après une panne DNS', async 
 test('essaie chaque couple origine et transport une seule fois et privilégie le secours DNS natif', async () => {
   const calls: string[] = [];
   const attempts = buildNativeBackendAttempts({
-    urls: ['https://seenit.ai.studio/api/plex/history', 'https://seenit-app.run.app/api/plex/history'],
+    urls: ['https://seenit.cloud.run/api/plex/history', 'https://seenit-app.run.app/api/plex/history'],
     nativeRequest: async (url) => {
       calls.push(`natif:${url}`);
-      if (url.includes('seenit.ai.studio')) throw new Error('Unable to resolve host "seenit.ai.studio"');
+      if (url.includes('seenit.cloud.run')) throw new Error('Unable to resolve host "seenit.cloud.run"');
       return 'ok';
     },
     webViewRequest: async (url) => {
@@ -56,22 +56,22 @@ test('essaie chaque couple origine et transport une seule fois et privilégie le
   });
 
   assert.deepEqual(attempts.map(({ transport, endpoint }) => `${transport}:${endpoint}`), [
-    'natif Android:https://seenit.ai.studio/api/plex/history',
+    'natif Android:https://seenit.cloud.run/api/plex/history',
     'natif Android:https://seenit-app.run.app/api/plex/history',
-    'WebView:https://seenit.ai.studio/api/plex/history',
+    'WebView:https://seenit.cloud.run/api/plex/history',
     'WebView:https://seenit-app.run.app/api/plex/history'
   ]);
   assert.equal(new Set(attempts.map(({ transport, endpoint }) => `${transport}:${endpoint}`)).size, attempts.length);
   assert.equal(await executeBackendAttempts({ attempts }), 'ok');
   assert.deepEqual(calls, [
-    'natif:https://seenit.ai.studio/api/plex/history',
+    'natif:https://seenit.cloud.run/api/plex/history',
     'natif:https://seenit-app.run.app/api/plex/history'
   ]);
 });
 
 test('traduit un échec réseau total sans masquer une erreur fonctionnelle', () => {
   assert.equal(
-    describeBackendNetworkFailure(new Error('Unable to resolve host "seenit.ai.studio"')),
+    describeBackendNetworkFailure(new Error('Unable to resolve host "seenit.cloud.run"')),
     'Connexion au backend SeenIt impossible. Vérifiez la connexion réseau ou le DNS privé de cet appareil, puis réessayez.'
   );
   assert.equal(describeBackendNetworkFailure(new Error('Backend Plex indisponible (HTTP 401)')), 'Backend Plex indisponible (HTTP 401)');

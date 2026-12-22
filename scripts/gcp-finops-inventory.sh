@@ -2,7 +2,7 @@
 set -u
 
 PROJECT_ID="${GCP_PROJECT_ID:-gen-lang-client-0201895414}"
-REGION="${GCP_REGION:-us-west1}"
+REGION="${GCP_REGION:-europe-west1}"
 SERVICE="${GCP_SERVICE:-seenit-app}"
 ALLOWED_RUN_SERVICES="${FINOPS_ALLOWED_RUN_SERVICES:-${SERVICE},athia}"
 ARTIFACT_REPOSITORY="${GCP_ARTIFACT_REPOSITORY:-cloud-run-source-deploy}"

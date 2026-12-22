@@ -9,8 +9,8 @@ import { apkDownloadCandidates, getBackendApkDownloadUrls, getLatestRouteApkUrl,
 const TAG_URL = 'https://github.com/julfou7/seenit-app/releases/download/v1.4.273/SeenIt-v1.4.273.apk';
 const LATEST_URL = 'https://github.com/julfou7/seenit-app/releases/latest/download/SeenIt-v1.4.273.apk';
 // Dépôt privé (01/12/2026) : le backend SeenIt sert l'APK via le GITHUB_PAT, avant les liens GitHub.
-const BACKEND_URL = 'https://seenit.ai.studio/api/update/apk/1.4.273';
-const BACKEND_FALLBACK_URL = 'https://seenit-app-799043440232.us-west1.run.app/api/update/apk/1.4.273';
+const BACKEND_URL = 'https://seenit.cloud.run/api/update/apk/1.4.273';
+const BACKEND_FALLBACK_URL = 'https://seenit-app-799043440232.europe-west1.run.app/api/update/apk/1.4.273';
 const BACKENDS = [BACKEND_URL, BACKEND_FALLBACK_URL];
 const APK = Buffer.alloc(700 * 1024, 7);
 const DIGEST = createHash('sha256').update(APK).digest('hex');

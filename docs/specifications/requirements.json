@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.383",
+  "applicationVersion": "1.4.384",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -376,6 +376,14 @@
         {
           "file": "tests/downloadSeasonGroups.test.ts",
           "contains": "SEENIT-DOWNLOAD-013 #879 onglet Télécharger : une carte par saison, regroupée par identité exacte"
+        },
+        {
+          "file": "tests/downloadSeasonGroups.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #1188 carte de saison compacte"
+        },
+        {
+          "file": "tests/plexVersionReplacement.test.ts",
+          "contains": "SEENIT-DOWNLOAD-013 #1204 import forcé"
         },
         {
           "file": "tests/downloadPrototype.test.ts",
@@ -1893,7 +1901,7 @@
     },
     {
       "id": "SEENIT-COST-001",
-      "title": "Production GCP bornée pour viser 0,00 € récurrent",
+      "title": "Production GCP bornée en Europe pour viser 0,00 € récurrent",
       "targets": [
         "backend",
         "pwa",

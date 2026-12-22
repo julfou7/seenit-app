@@ -20,7 +20,7 @@ test('SEENIT-UX-007 construit un lien média public canonique sans identifiant p
   assert.deepEqual([...parsed.searchParams.keys()].sort(), ['mediaType', 'tmdbId']);
   assert.doesNotMatch(url, /uid|showId|firestore|localhost/i);
 
-  assert.equal(buildMediaShareUrl({ tmdbId: 550, mediaType: 'movie' }), 'https://seenit.ai.studio/?tmdbId=550&mediaType=movie');
+  assert.equal(buildMediaShareUrl({ tmdbId: 550, mediaType: 'movie' }), 'https://seenit.cloud.run/?tmdbId=550&mediaType=movie');
   assert.equal(buildMediaShareUrl({ tmdbId: 0, mediaType: 'movie' }), null);
 });
 

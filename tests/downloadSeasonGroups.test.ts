@@ -72,3 +72,18 @@ test('SEENIT-DOWNLOAD-013 #879 « Ajouter E6 » : premier épisode sorti, ni vu,
   assert.match(add, /shows\.find\(entry => entry\.mediaType === 'tv' && Number\(entry\.tmdbId\) === target\.tmdbId\)/);
   assert.match(card, /<button type="button" onClick=\{\(\) => setPicking\(false\)\}>Plus tard<\/button>/);
 });
+
+test('SEENIT-DOWNLOAD-013 #1188 carte de saison compacte : barre et légende de saison seulement à partir de deux épisodes', () => {
+  const card = readFileSync('src/components/SeasonDownloadCard.tsx', 'utf8');
+  const css = readFileSync('src/screens/downloads.css', 'utf8');
+  // Un seul épisode : la ligne porte déjà la barre et l'état, pas de doublon « 1 en cours » au-dessus.
+  assert.match(card, /const multi = rows\.length > 1;/);
+  assert.match(card, /\{multi && <div className="download-season__bar"/);
+  assert.match(card, /\{multi && <p className="download-season__legend"/);
+  assert.match(card, /\[`Saison \$\{seasonNumber\}`, multi \? `\$\{items\.length\} épisodes` : '',/, '« 1 épisode » ne se répète plus dans l’en-tête');
+  // L'état et « Autre version » partagent une ligne ; chaque épisode garde ses actions et son ✕ (multi-épisodes préservé).
+  assert.match(card, /<span className="download-season__meta">\s*<span className=\{`download-season__state is-\$\{kind\}`\}>[\s\S]*?<span className="download-season__actions">/);
+  // Affiche dans la carte (plus de débordement incliné) et cibles de 44 px conservées.
+  assert.match(css, /article\.download-season \.download-season__poster \{ position:static;[^}]*transform:none;/);
+  assert.match(css, /article\.download-season \.download-season__actions button \{ min-height:44px;/);
+});

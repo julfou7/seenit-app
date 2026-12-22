@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useRef, useState } from 'react';
-import { Tv, X } from 'lucide-react';
+import { Plus, Tv, X } from 'lucide-react';
 import { useShowsStore } from '../store/showsStore';
 import { formatCleanMediaInfo, type LiveDownloadItem } from '../services/sonarrRadarr';
 import { findMatchingShowForDownload } from '../features/downloads/downloadIdentity';
@@ -72,6 +72,8 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
   const rows = items.map(item => ({ item, kind: rowKind(item) }));
   const counts = rows.reduce<Partial<Record<RowKind, number>>>((acc, row) => ({ ...acc, [row.kind]: (acc[row.kind] || 0) + 1 }), {});
   const legend = LEGEND.filter(entry => counts[entry.kind]).map(entry => `${counts[entry.kind]} ${counts[entry.kind]! > 1 ? entry.many : entry.one}`);
+  // #1188 : avec un seul épisode, la ligne porte déjà la barre et l'état ; la barre de saison et sa légende ne viennent qu'à partir de deux.
+  const multi = rows.length > 1;
   const open = () => id && onShowClick?.(id, 'tv');
   // « Ajouter E6 » : le prochain épisode sorti, ni vu, ni présent, ni déjà dans la carte (TMDB exact requis).
   const target = Number(first.tmdbId) > 0 ? { tmdbId: Number(first.tmdbId), tvdbId: Number(first.tvdbId) || undefined, season: seasonNumber, title, posterPath: poster.current, tracked: items.map(item => Number(item.episodeNumber)) } : null;
@@ -97,13 +99,13 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
       </button>
       <div className="download-card__body">
         <button type="button" className="download-card__title" disabled={!id || !onShowClick} onClick={open}>{title}</button>
-        <p className="download-card__scope">{[`Saison ${seasonNumber}`, `${items.length} épisode${items.length > 1 ? 's' : ''}`, qualities.length === 1 ? qualities[0] : ''].filter(Boolean).join(' · ')}</p>
+        <p className="download-card__scope">{[`Saison ${seasonNumber}`, multi ? `${items.length} épisodes` : '', qualities.length === 1 ? qualities[0] : ''].filter(Boolean).join(' · ')}</p>
       </div>
     </div>
-    <div className="download-season__bar" role="img" aria-label={`Saison ${seasonNumber} : ${legend.join(', ')}`}>
+    {multi && <div className="download-season__bar" role="img" aria-label={`Saison ${seasonNumber} : ${legend.join(', ')}`}>
       {rows.map(({ item, kind }) => <span key={item.id} style={kind === 'active' ? { background: `linear-gradient(90deg,#F4F4F5 ${percent(item)}%,#3F3F46 ${percent(item)}%)` } : SEGMENT[kind]} />)}
-    </div>
-    <p className="download-season__legend" aria-hidden="true">{legend.join(' · ')}</p>
+    </div>}
+    {multi && <p className="download-season__legend" aria-hidden="true">{legend.join(' · ')}</p>}
     <ul className="download-season__rows">
       {rows.map(({ item, kind }) => {
         const code = `E${item.episodeNumber}`;
@@ -111,19 +113,22 @@ export function SeasonDownloadCard({ seasonNumber, items, onShowClick, onRemove,
           <span className="download-season__code">{code}</span>
           <span className="download-season__text">
             <span className="download-season__title">{item.episodeTitle || `Épisode ${item.episodeNumber}`}</span>
-            <span className={`download-season__state is-${kind}`}>{[rowState(item, kind, importDiskNote), shownVariantLabel(item.releaseTitle)].filter(Boolean).join(' · ')}</span>
+            {/* #1188 : état et actions sur une même ligne, la barre de progression dessous. */}
+            <span className="download-season__meta">
+              <span className={`download-season__state is-${kind}`}>{[rowState(item, kind, importDiskNote), shownVariantLabel(item.releaseTitle)].filter(Boolean).join(' · ')}</span>
+              {item.tmdbId && <span className="download-season__actions">
+                <button type="button" onClick={() => setChoosingRelease(item)} aria-label={`Autre version de ${code}`}>Autre version</button>
+                {needsFix(kind) && <button type="button" onClick={() => setChoosingQuality(item)} aria-label={`Changer la qualité de ${code}`}>Changer la qualité</button>}
+              </span>}
+            </span>
             {kind === 'active' && <span role="progressbar" aria-label={`Progression de ${code}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(item)} className="download-season__progress"><i style={{ width: `${percent(item)}%` }} /></span>}
-            {item.tmdbId && <span className="download-season__actions">
-              <button type="button" onClick={() => setChoosingRelease(item)} aria-label={`Autre version de ${code}`}>Autre version</button>
-              {needsFix(kind) && <button type="button" onClick={() => setChoosingQuality(item)} aria-label={`Changer la qualité de ${code}`}>Changer la qualité</button>}
-            </span>}
           </span>
           <button type="button" className="download-season__remove" onClick={() => onRemove(item)}
             aria-label={removalCancelsRemoteTransfer(item) || kind === 'waiting' ? `Annuler le téléchargement de ${code}` : `Retirer ${code} de la liste`}><X size={18} /></button>
         </li>;
       })}
     </ul>
-    {next && !picking && <button type="button" className="download-season__add" onClick={() => setPicking(true)}>Ajouter E{next.episode}</button>}
+    {next && !picking && <button type="button" className="download-season__add" onClick={() => setPicking(true)}><Plus size={16} aria-hidden="true" />Ajouter E{next.episode}</button>}
     {next && picking && <div className="download-season__pick" role="group" aria-label={`Ajouter E${next.episode} en quelle qualité ?`}>
       <p>Ajouter E{next.episode} en quelle qualité ?</p>
       <div>
