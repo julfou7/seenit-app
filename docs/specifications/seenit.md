@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.395**
+Version applicative : **1.4.396**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -308,6 +308,12 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   un appui long (550 ms) sur le bouton Actualités d'À voir le masque, avec un toast « Annuler » ; rien n'est plus
   chargé ni compté. L'interrupteur « Actualités » de Réglages → Application les remet (drapeau par compte
   `home_news_visible`, affiché par défaut).
+  Nouveau design du 22/12/2026 (maquette A « À la une » choisie par Julian) : sur « Tout », le scoop de moins de
+  7 jours le plus récent s'affiche en grand avec la photo jointe par le flux (`enclosure` AlloCiné, https et domaine
+  de la source ou CDN acsta.net seulement), puis une rangée « Bandes-annonces » (miniatures YouTube), une rangée
+  « Prochaines sorties » (affiche + pastille de date, la plus proche d'abord), puis une liste compacte avec image.
+  Plusieurs scoops sur la même fiche suivie (jamais par titre) forment une seule carte « +N » ; la lire ou la
+  retirer vaut pour tous ses articles, et son résumé liste les autres. Les filtres gardent la liste seule.
 
 ### 3.1 Amis
 
