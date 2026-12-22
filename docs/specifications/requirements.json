@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.393",
+  "applicationVersion": "1.4.394",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -1873,6 +1873,18 @@
         "apk"
       ],
       "tests": [
+        {
+          "file": "tests/plexProductionEntryPoint.test.ts",
+          "contains": "SEENIT-PLEX-012 #1220 une rapide n’attend un serveur éteint qu’une fois, lit l’état vu en parallèle et n’enrichit pas les lectures déjà connues"
+        },
+        {
+          "file": "tests/plexCollect.test.ts",
+          "contains": "SEENIT-PLEX-012 #1220 les pages d’une bibliothèque sont lues en parallèle et rendues dans l’ordre"
+        },
+        {
+          "file": "tests/plexCollect.test.ts",
+          "contains": "SEENIT-PLEX-012 #1220 les connexions sont sondées ensemble et toute réponse HTTP prouve un serveur joignable"
+        },
         {
           "file": "tests/autoSyncThrottle.test.ts",
           "contains": "SEENIT-PLEX-012 retour du 14/11 : les délais automatiques survivent au lancement et un serveur injoignable n’est pas une erreur"

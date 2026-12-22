@@ -1,6 +1,7 @@
 import type { Application, ErrorRequestHandler, Request, RequestHandler, Response } from 'express';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { PLEX_ABSENT_SERVER_PROBE_MS, probePlexConnections } from './plexCollect.ts';
 import { promisify } from 'node:util';
 import { constants as zlibConstants, gzip as gzipCallback } from 'node:zlib';
 import { emitOperationalEvent } from './operationalEvent.ts';
@@ -65,6 +66,7 @@ export const seenItCorsMiddleware: RequestHandler = (req, res, next) => {
 
 const PLEX_DELTA_SNAPSHOT_FIELD = 'deltaWatchedSnapshotV1';
 const MAX_PLEX_DELTA_SNAPSHOT_ITEMS = 5000;
+const PLEX_DELTA_PROBE_MS = 2_500;
 
 export function buildBackendHealthPayload() {
   return {
@@ -549,10 +551,14 @@ interface PlexDeltaSnapshotResult {
   missingUnwatchCandidates?: number;
   blockedUnwatchCandidates?: number;
   recheckedUnwatchCandidates?: number;
+  /** Enregistre l'état vu pour la prochaine delta. */
+  persist?: () => Promise<void>;
 }
 
 /** #1162 : signal d'arrêt de la collecte, par requête, transmis par le garde de réponse à l'enrichissement delta. */
 const plexDeltaCancels = new WeakMap<object, AbortSignal>();
+/** #1220 : état vu lu pendant la collecte delta ; rien n'est enregistré avant une réponse de collecte réussie. */
+const plexDeltaSnapshots = new WeakMap<object, Promise<PlexDeltaSnapshotResult>>();
 
 async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnapshotResult> {
   const cancel = plexDeltaCancels.get(req);
@@ -611,9 +617,16 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
 
     let sections: any[] | null = null;
     let baseUri: string | null = null;
-    for (const connection of orderedConnections) {
-      const safeUri = await validatePlexRemoteConnection(connection?.uri);
-      if (!safeUri) continue;
+    // #1220 : un serveur éteint coûte un seul délai court, quel que soit son nombre de connexions.
+    const safeUris = (await Promise.all(orderedConnections.map((connection: { uri?: unknown }) => validatePlexRemoteConnection(connection?.uri))))
+      .filter((uri): uri is string => Boolean(uri));
+    const probes = probePlexConnections(
+      safeUris,
+      (url, timeoutMs) => fetch(url, { headers: { 'Accept': 'application/json' }, signal: plexDeltaSignal(timeoutMs, cancel) }),
+      server?.presence === false ? PLEX_ABSENT_SERVER_PROBE_MS : PLEX_DELTA_PROBE_MS
+    );
+    for (const safeUri of safeUris) {
+      if (!(await probes.get(safeUri))) continue;
       try {
         const sectionsPayload = await fetchPlexJson(`${safeUri}/library/sections`, serverToken, clientId, 6000, undefined, cancel);
         sections = readPlexItems(sectionsPayload);
@@ -778,9 +791,6 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
     scannedServerIds: unwatchServerIds,
     confirmedUnwatched
   });
-  // #1162 : une collecte arrêtée pendant l'enrichissement ne remplace pas le snapshot connu.
-  cancel?.throwIfAborted();
-  await persistPlexDeltaWatchedSnapshot(uid, nextLocators);
 
   // Une copie toujours vue gagne sur une copie explicitement recontrôlée non vue.
   const currentTrueStates: PlexLibraryWatchState[] = [];
@@ -824,6 +834,11 @@ async function collectPlexDeltaWatchedSnapshot(req: any): Promise<PlexDeltaSnaps
   });
 
   return {
+    // #1162 : une collecte arrêtée pendant l'enrichissement ne remplace pas le snapshot connu.
+    persist: async () => {
+      cancel?.throwIfAborted();
+      await persistPlexDeltaWatchedSnapshot(uid, nextLocators);
+    },
     items: serverResults.flatMap(result => result.items),
     watchStates,
     scannedServers,
@@ -919,7 +934,8 @@ export function mergePlexDeltaWatchedSnapshot(payload: any, snapshot: PlexDeltaS
 async function enrichPlexDeltaResponse(req: any, body: any): Promise<any> {
   if (req.body?.delta === true) {
     try {
-      const snapshot = await collectPlexDeltaWatchedSnapshot(req);
+      const snapshot = await (plexDeltaSnapshots.get(req) ?? collectPlexDeltaWatchedSnapshot(req));
+      await snapshot.persist?.();
       return mergePlexDeltaWatchedSnapshot(body, snapshot);
     } catch (error: unknown) {
       const failure = error as { code?: unknown; name?: unknown } | null;
@@ -946,8 +962,9 @@ async function enrichPlexDeltaResponse(req: any, body: any): Promise<any> {
       await persistPlexDeltaWatchedSnapshot(uid, hydratedBaseline);
       console.log('[Plex Delta Snapshot]', { action: 'seed-full', items: hydratedBaseline.length });
     }
-  } catch (error: any) {
-    const code = String(error?.code ?? error?.name ?? 'PLEX_FULL_SNAPSHOT_SEED_FAILED').slice(0, 80);
+  } catch (error: unknown) {
+    const failure = error as { code?: unknown; name?: unknown } | null;
+    const code = String(failure?.code ?? failure?.name ?? 'PLEX_FULL_SNAPSHOT_SEED_FAILED').slice(0, 80);
     emitOperationalEvent({
       code: 'PLEX_FULL_SNAPSHOT_SEED_FAILED',
       context: { errorCode: code },
@@ -995,6 +1012,14 @@ function installPlexWatchEvidenceResponseGuard(app: Application): void {
     let responseScheduled = false;
     let connectionClosed = false;
     res.once('close', () => { connectionClosed = true; });
+    // Appelé par la route après authentification : le signal d'arrêt de la collecte coupe aussi cette lecture.
+    res.locals.startPlexDeltaSnapshot = () => {
+      const signal: unknown = res.locals.plexCollectSignal;
+      if (signal instanceof AbortSignal) plexDeltaCancels.set(req, signal);
+      const snapshot = collectPlexDeltaWatchedSnapshot(req);
+      snapshot.catch(() => undefined); // relevé par enrichPlexDeltaResponse, jamais en rejet orphelin
+      plexDeltaSnapshots.set(req, snapshot);
+    };
     (res as any).json = (body: any) => {
       if (responseScheduled) return res;
       responseScheduled = true;
