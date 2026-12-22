@@ -4879,6 +4879,10 @@
         {
           "file": "tests/newsFeedV2.test.ts",
           "contains": "SEENIT-NEWS-002 retour terrain 2 : sorties et bandes-annonces des films à voir"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 retour terrain 3 : rien en anglais, glisser à droite retire une actualité pour de bon"
         }
       ]
     }

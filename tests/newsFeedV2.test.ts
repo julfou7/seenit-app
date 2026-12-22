@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { articleSummary, decodeXmlEntities, parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
-import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
+import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, NEWS_SCOOP_SOURCES, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
 import { classifyScoop, matchScoopToShow } from '../src/features/news/newsScoopMatching.ts';
-import { accumulateScoops, buildNewsEntries, frenchMovieReleases, movieReleaseEntry, newsCandidateMovies, newsEntryGroup, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
+import { accumulateScoops, buildNewsEntries, frenchMovieReleases, movieReleaseEntry, newsCandidateMovies, newsEntryGroup, visibleNewsEntries, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
@@ -201,4 +201,22 @@ test('SEENIT-NEWS-002 retour terrain 2 : sorties et bandes-annonces des films à
   const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
   assert.match(screen, /\{ id: 'season', label: 'Sorties' \}/);
   assert.match(screen, /entry\.timeless \? entry\.meta/, 'pas d’âge pour une sortie à venir');
+});
+
+test('SEENIT-NEWS-002 retour terrain 3 : rien en anglais, glisser à droite retire une actualité pour de bon', () => {
+  assert.ok(NEWS_SCOOP_SOURCES.every(source => source.lang === 'fr'), 'TVLine retiré');
+  const silo = show('1', 'Silo');
+  const en: ScoopPayload = { id: 'tvline:1', source: 'tvline', sourceName: 'TVLine', lang: 'en', title: 'Silo season 3 first look', url: 'https://tvline.com/silo', publishedAt: NOW, categories: ['Silo'] };
+  const fr: ScoopPayload = { id: 'allocine:1', source: 'allocine', sourceName: 'AlloCiné', lang: 'fr', title: 'Silo : la saison 3 se dévoile', url: 'https://www.allocine.fr/silo', publishedAt: NOW };
+  assert.deepEqual(scoopEntries([en, fr], [silo]).map(entry => entry.id), ['scoop:allocine:1'], 'un scoop anglais encore en copie locale n’est plus montré');
+  const vo = { site: 'YouTube', key: 'voteaser123', name: 'Official Teaser', type: 'Teaser', iso_639_1: 'en', published_at: new Date(NOW - 60_000).toISOString() };
+  assert.deepEqual(videoEntries(silo, [vo], NOW), [], 'jamais de bande-annonce en VO');
+  const entries = scoopEntries([fr], [silo]);
+  assert.deepEqual(visibleNewsEntries(entries, ['scoop:allocine:1']), [], 'une carte retirée ne revient pas à l’actualisation');
+  const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
+  assert.match(screen, /<HomeNoticeSwipe key=\{entry\.id\} onDismiss=\{\(\) => dismiss\(entry\)\}>/, 'même geste que les notifications');
+  assert.match(screen, /\{ dismissedIds: next \}, \{ merge: true \}/, 'retrait partagé avec les autres appareils');
+  assert.match(screen, /snapshot\.data\(\)\?\.dismissedIds/, 'retraits faits ailleurs fusionnés à l’ouverture');
+  assert.match(screen, /showToast\('Actualité retirée'/, 'annulable comme une notification');
+  assert.match(readFileSync('src/features/news/newsFeedBadge.ts', 'utf8'), /visibleNewsEntries\(/, 'le compteur ignore les cartes retirées');
 });

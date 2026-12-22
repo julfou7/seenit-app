@@ -51,3 +51,7 @@
 .news-sheet__actions button { min-height:48px; display:flex; align-items:center; justify-content:center; gap:8px; border-radius:14px; font-size:15px; font-weight:800; cursor:pointer; }
 .news-sheet__primary { background:#e5a93d; color:#0b0b0d; }
 .news-sheet__secondary { background:#1c1c1f; color:#fafafa; }
+/* Glisser à droite pour retirer (même geste que les notifications, #876). */
+.news-screen .home-notice-swipe { margin:0; border-radius:18px; background:transparent; }
+.news-screen .home-notice-swipe__back { gap:8px; border-radius:18px; font-size:14px; font-weight:800; }
+.news-screen .home-notice-swipe__front { border-radius:18px; background:#0b0b0d; }

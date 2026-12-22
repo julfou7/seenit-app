@@ -388,7 +388,7 @@ annulation.
 - Depuis #1211 (`SEENIT-NEWS-002`), l'écran **Actualités** (bouton journal de l'en-tête d'À voir, page au contrat
   des Réglages) réunit trois sources, la plus récente d'abord, groupées Aujourd'hui / Cette semaine / Plus tôt, avec
   les filtres Tout, Scoops, Saisons et Vidéos : les faits SeenIt ci-dessus ; les **scoops presse** des flux RSS
-  publics d'AlloCiné (séries et actualités), Écran Large (séries) et TVLine (EN), lus par le backend (cache 20 min)
+  publics d'AlloCiné (séries et actualités) et d'Écran Large (séries), lus par le backend (cache 20 min)
   puis rattachés sur l'appareil à une série suivie, même terminée ou archivée, par un rapprochement de titre strict
   (catégorie du flux, titre d'article qui commence par la série, mention exacte d'un titre long, ou œuvre citée
   dans le résumé, y compris la franchise d'une série dérivée) et cumulés sur l'appareil pendant 7 jours ; et les **bandes-annonces et teasers** YouTube TMDB de moins de
@@ -404,6 +404,8 @@ annulation.
   bandes-annonces récentes et leur sortie en France (« Au cinéma le 31 mars 2027 », « Sur Netflix depuis le 18
   décembre 2026 »), dans le filtre **Sorties** (ex-Saisons). Une carte sans affiche montre la grande image ou les
   initiales du titre.
+  Depuis 1.4.390, tout est en français (AlloCiné et Écran Large, bandes-annonces en VF) et **glisser une carte vers
+  la droite la retire** comme une notification (toast « Annuler ») ; le retrait vaut sur tous les appareils.
 
 ## 6. Profil, statistiques et Ma Liste
 

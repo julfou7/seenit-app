@@ -297,6 +297,13 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   en France (cinéma, plateforme avec son nom, télé ; ni avant-première ni copie physique) : la sortie des 14
   derniers jours, sinon la prochaine annoncée, sans âge affiché. Le filtre « Saisons » devient « Sorties ». Une
   affiche absente (série annoncée sans affiche TMDB) laisse place à la grande image, sinon aux initiales.
+  Troisième retour terrain du 22/12/2026 (1.4.389 : « pas d'anglais », « un swipe à droite pour supprimer comme
+  pour les notifs ») : sources en français seulement (TVLine retiré, un scoop anglais en copie locale n'est plus
+  montré), bandes-annonces en VF seulement. Glisser une carte vers la droite la retire, avec le geste et le toast
+  « Annuler » des notifications (#876) ; la carte est aussi marquée lue. Les retraits (identifiants d'affichage,
+  400 derniers) sont gardés sur l'appareil (`dismissed_news_ids`) et dans `news_preferences.dismissedIds`,
+  fusionnés à l'ouverture : une carte retirée ne revient ni à l'actualisation ni sur un autre appareil, et ne
+  compte plus dans le badge.
 
 ### 3.1 Amis
 

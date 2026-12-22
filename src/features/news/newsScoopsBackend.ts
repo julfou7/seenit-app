@@ -15,11 +15,11 @@ export interface NewsScoopSource {
   lang: 'fr' | 'en';
 }
 
+/** Sources en français seulement (retour terrain 22/12 : « pas d'anglais », TVLine retiré en 1.4.390). */
 export const NEWS_SCOOP_SOURCES: readonly NewsScoopSource[] = [
   { id: 'allocine-series', name: 'AlloCiné', url: 'https://www.allocine.fr/rss/news-series.xml', host: 'allocine.fr', lang: 'fr' },
   { id: 'allocine', name: 'AlloCiné', url: 'https://www.allocine.fr/rss/news.xml', host: 'allocine.fr', lang: 'fr' },
   { id: 'ecranlarge', name: 'Écran Large', url: 'https://www.ecranlarge.com/series/feed', host: 'ecranlarge.com', lang: 'fr' },
-  { id: 'tvline', name: 'TVLine', url: 'https://www.tvline.com/feed/', host: 'tvline.com', lang: 'en' },
 ];
 
 export const NEWS_SCOOP_CACHE_MS = 20 * 60 * 1000;
