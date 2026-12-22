@@ -164,6 +164,8 @@ Le contrôleur exceptionnel `firestore-default-migration.yml` est borné à l’
 dépôt, au projet GCP canonique et au SHA `main` exact écrit dans la commande. Ses seules permissions GitHub
 en écriture sont `id-token` pour WIF et `issues` pour son checkpoint ; il ne peut ni écrire le dépôt ni se
 déclencher sur un push. Sa topologie préflight rend toute réexécution inopérante après la migration unique.
+Son lancement manuel (`workflow_dispatch`) n'exécute que le préflight en lecture seule (#504) : c'est lui, et
+jamais la migration réelle, qui sert à découvrir les préconditions manquantes.
 
 Le préflight conserve également le garde des imports ESM des TNR Node sans dépendances, qui inspecte uniquement les TNR
 `tests/**/*.test.ts` exécutés directement par `node --test`. Lorsqu'un import relatif local cible un

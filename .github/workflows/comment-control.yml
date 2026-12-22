@@ -48,6 +48,7 @@ jobs:
       github.event.comment.author_association == 'OWNER' &&
       startsWith(github.event.comment.body, '/migrate-firestore-default ')
     permissions:
+      actions: read
       contents: read
       id-token: write
       issues: write
