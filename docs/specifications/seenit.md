@@ -809,7 +809,9 @@ n'est rouverte que par une nouvelle décision produit explicite.
     Sur la fiche **épisode**, Plex n'est proposé que si cet épisode précis figure dans la liste ; liste
     inconnue (ancien cache, lecture échouée) = comportement antérieur, sans conclusion d'absence. La synchro
     Plex reconstruit les entrées sans couverture (une liste conservée pourrait masquer un épisode tout juste
-    importé) : l'ouverture d'une fiche relit alors une fois la couverture, jamais depuis une carte. Tous les
+    importé) : l'ouverture d'une fiche relit alors une fois la couverture, jamais depuis une carte. #1207 : de même,
+    quand Sonarr a le fichier d'un épisode que la couverture en cache (24 h) dit absent et que cette couverture a
+    plus de 2 minutes, la fiche la relit une fois avant de masquer Plex. Tous les
     serveurs sont interrogés en parallèle et un serveur **possédé par le compte** (`owned` de plex.tv) l'emporte
     toujours ; une copie partagée n'est retenue que si aucun serveur possédé ne l'a, et un serveur en échec ne
     masque jamais une copie accessible ailleurs. Sur la fiche épisode, **Lire** ouvre l'épisode précis par son

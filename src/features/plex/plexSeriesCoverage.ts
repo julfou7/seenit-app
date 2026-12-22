@@ -113,3 +113,25 @@ export function needsPlexSeriesCoverage(
 ): boolean {
   return networkAllowed && mediaType === 'tv' && Boolean(cached?.available) && !Number.isFinite(cached?.coverageCheckedAt);
 }
+
+/** #1207 : délai minimal avant de relire une couverture qui contredit Sonarr (Plex peut mettre un moment à scanner). */
+export const PLEX_COVERAGE_RECHECK_MS = 2 * 60 * 1000;
+
+/**
+ * #1207 : vrai quand Sonarr a le fichier d'un épisode que la couverture Plex en cache dit absent, et que cette
+ * couverture date de plus de {@link PLEX_COVERAGE_RECHECK_MS}. La fiche relit alors une fois la couverture
+ * au lieu de masquer Plex jusqu'à l'expiration du cache positif (24 h).
+ */
+export function hasStalePlexEpisodeCoverage(
+  info: { available?: boolean; episodes?: string[]; coverageCheckedAt?: number } | null | undefined,
+  episodesHasFile: Record<string, boolean> | undefined,
+  now: number,
+): boolean {
+  if (!info?.available || !Array.isArray(info.episodes) || !Number.isFinite(info.coverageCheckedAt)) return false;
+  if (now - (info.coverageCheckedAt as number) < PLEX_COVERAGE_RECHECK_MS) return false;
+  const onPlex = new Set(info.episodes);
+  return Object.entries(episodesHasFile ?? {}).some(([key, hasFile]) => {
+    const match = hasFile ? /^(\d+)x(\d+)$/.exec(key) : null;
+    return Boolean(match) && !onPlex.has(`${Number(match![1])}:${Number(match![2])}`);
+  });
+}
