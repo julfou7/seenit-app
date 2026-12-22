@@ -286,6 +286,17 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   dérivée suivie (« Prison Break » → « Prison Break: Black Creek »). Un scoop peut viser une série terminée ou
   archivée (reboot, suite), jamais une abandonnée. Chaque rafraîchissement ajoute les nouveaux scoops aux
   précédents sur l'appareil : 7 jours, 300 au plus.
+  Second retour terrain du 22/12/2026 (1.4.388 : « un résumé sans ouvrir le site », « plus d'infos ») : toucher un
+  scoop ouvre son résumé dans l'application (chapô puis accroche que l'éditeur publie dans son flux, entités
+  décodées, 700 caractères au plus, coupés sur un mot), avec « Lire l'article sur … » et « Voir la série » ; la page
+  de l'article n'est jamais lue. Le sujet d'un article est le premier nom entre guillemets du résumé et le premier
+  lien d'œuvre (un article sur la série Warcraft citant les producteurs de « Westworld » n'est plus rattaché à
+  Westworld). Mesure sur la liste réelle : Collider, ScreenRant, TV Insider, SpoilerTV, Écran Large films et
+  AlloCiné cinéma n'apportent presque aucun scoop rattachable (et du bruit), ils ne sont pas ajoutés. Les films à
+  voir (30 au plus, fiche TMDB en cache) ajoutent leurs bandes-annonces de moins de 21 jours et une carte de sortie
+  en France (cinéma, plateforme avec son nom, télé ; ni avant-première ni copie physique) : la sortie des 14
+  derniers jours, sinon la prochaine annoncée, sans âge affiché. Le filtre « Saisons » devient « Sorties ». Une
+  affiche absente (série annoncée sans affiche TMDB) laisse place à la grande image, sinon aux initiales.
 
 ### 3.1 Amis
 

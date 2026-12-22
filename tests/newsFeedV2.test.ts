@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
+import { articleSummary, decodeXmlEntities, parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
 import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
 import { classifyScoop, matchScoopToShow } from '../src/features/news/newsScoopMatching.ts';
-import { accumulateScoops, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
+import { accumulateScoops, buildNewsEntries, frenchMovieReleases, movieReleaseEntry, newsCandidateMovies, newsEntryGroup, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
@@ -105,7 +105,7 @@ test('SEENIT-NEWS-002 retour terrain : la série citée dans le résumé, une fr
 <content:encoded><![CDATA[<span class="bo-link">Frisco King</span> <span class="bo-link">Yellowstone</span>]]></content:encoded></item></channel></rss>`;
   const items = parseRssFeed(xml, 'allocine-series', 'allocine.fr', NOW);
   assert.deepEqual(items[0].subjects, ['Prison Break']);
-  assert.equal(items[0].summary, 'Le reboot de la série "Prison Break" sera diffusé sur Disney+ en France !', 'chapô du flux en texte brut');
+  assert.equal(items[0].summary, 'Le reboot de la série "Prison Break" sera diffusé sur Disney+ en France !\n\nLa série Prison Break, créée par Paul Scheuring…', 'chapô puis accroche du flux, en texte brut');
   assert.deepEqual(items[1].subjects, ['Frisco King'], 'seul le premier lien d’œuvre (le sujet) est gardé');
   const shows = [show('pb', 'Prison Break', { status: 'completed', isArchived: true }), show('bc', 'Prison Break: Black Creek', { status: 'plan_to_watch' }), show('y', 'Yellowstone', { status: 'completed', isArchived: true })];
   assert.equal(matchScoopToShow(items[0], shows)?.id, 'bc', 'le reboot suivi plutôt que la série terminée');
@@ -147,4 +147,58 @@ test('SEENIT-NEWS-002 câblage : route authentifiée, écran chargé à la deman
   const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
   assert.match(screen, /\{ readScoopIds: next \}, \{ merge: true \}/, 'jamais dans readNewsIds, que la cloche élague');
   assert.doesNotMatch(screen, /dangerouslySetInnerHTML/);
+});
+
+test('SEENIT-NEWS-002 retour terrain 2 : résumé lisible dans l’appli, sujet = premier nom cité, entités décodées', () => {
+  const xml = `<rss><channel><item><title>10 ans après l'échec de la première adaptation au cinéma, cette saga de jeux vidéos culte va revenir</title>
+<link>https://www.allocine.fr/article/3.html</link><pubDate>Mon, 21 Dec 2026 18:07:20 +0100</pubDate>
+<description><![CDATA[<p>Le jeu vidéo culte “Warcraft” va devenir une série et ce sont les producteurs de “Westworld” et “Fallout” qui sont aux commandes.</p>]]></description></item>
+<item><title>Daredevil Born Again saison 3 : Charlie Cox promet une fin digne de ce nom</title><link>https://www.ecranlarge.com/series/news/1</link>
+<pubDate>Wed, 16 Dec 2026 10:00:00 +0100</pubDate><description>La troisième et ultime saison de Daredevil : Born Again s&amp;rsquo;apprête à refermer le dossier [&amp;hellip;]</description></item></channel></rss>`;
+  const [warcraft, daredevil] = parseRssFeed(xml, 'allocine-series', 'allocine.fr', NOW).concat(parseRssFeed(xml, 'ecranlarge', 'ecranlarge.com', NOW));
+  assert.deepEqual(warcraft.subjects, ['Warcraft'], 'les producteurs cités ensuite ne sont pas le sujet');
+  assert.equal(matchScoopToShow(warcraft, [show('w', 'Westworld', { status: 'completed' })]), null, 'Warcraft n’est plus rattaché à Westworld');
+  assert.equal(daredevil.summary, 'La troisième et ultime saison de Daredevil : Born Again s’apprête à refermer le dossier…');
+  assert.equal(decodeXmlEntities('s&amp;rsquo;app&eacute;t &laquo; ok &raquo;'), 's’appét « ok »');
+  const long = articleSummary(`<p>${'Chapô court. '.repeat(10)}</p>`, `<p>${'Une phrase de l’accroche qui continue. '.repeat(30)}</p><p>Article original publié sur AlloCiné</p>`);
+  assert.ok(long.length <= 701 && long.endsWith('…') && long.includes('\n\n'), 'chapô + accroche, 700 caractères au plus, coupés sur un mot');
+  assert.doesNotMatch(long, /Article original/);
+  const entry = scoopEntries([{ id: 'a', source: 'allocine', sourceName: 'AlloCiné', lang: 'fr', title: 'Silo : saison 3', url: 'https://www.allocine.fr/a', publishedAt: NOW, summary: long }], [show('1', 'Silo')])[0];
+  assert.equal(entry.summary, long, 'le résumé complet va jusqu’à l’écran');
+  const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
+  assert.match(screen, /else if \(entry\.category === 'scoop'\) setScoop\(entry\);/, 'toucher un scoop ouvre le résumé, pas le site');
+  assert.match(screen, /Lire l’article sur \{sourceName\(entry\)\}/, 'l’article reste à un bouton');
+});
+
+test('SEENIT-NEWS-002 retour terrain 2 : sorties et bandes-annonces des films à voir', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const movie = (id: string, title: string, extra: Partial<Show> = {}) => show(id, title, { mediaType: 'movie', status: 'plan_to_watch', ...extra });
+  const details = { release_dates: { results: [
+    { iso_3166_1: 'US', release_dates: [{ release_date: '2026-12-25T00:00:00.000Z', type: 3 }] },
+    { iso_3166_1: 'FR', release_dates: [
+      { release_date: '2026-10-14T00:00:00.000Z', type: 1, note: 'Festival' },
+      { release_date: '2026-12-18T00:00:00.000Z', type: 4, note: 'Netflix' },
+      { release_date: '2027-03-01T00:00:00.000Z', type: 5 },
+    ] },
+  ] } };
+  const releases = frenchMovieReleases(details);
+  assert.deepEqual(releases, [{ date: '2026-12-18', type: 4, note: 'Netflix' }], 'France seulement, ni avant-première ni copie physique');
+  const rayGunn = movie('940009', 'Ray Gunn');
+  const recent = movieReleaseEntry(rayGunn, releases, NOW)!;
+  assert.equal(recent.title, 'Sur Netflix depuis le 18 décembre 2026');
+  assert.equal(recent.at, Date.parse('2026-12-18T00:00:00Z'));
+  const sonic = movieReleaseEntry(movie('1401586', 'Sonic 4'), [{ date: '2027-03-31', type: 3 }], NOW)!;
+  assert.equal(sonic.title, 'Au cinéma le 31 mars 2027');
+  assert.ok(sonic.timeless && sonic.at === Date.parse('2027-03-31T00:00:00Z'));
+  assert.equal(newsEntryGroup(sonic, NOW), 'upcoming', 'une sortie à venir ne se fait pas passer pour une nouvelle du jour');
+  assert.equal(newsEntryGroup(recent, NOW), 'week');
+  assert.equal(movieReleaseEntry(movie('1', 'Vieux'), [{ date: '2026-11-01', type: 3 }], NOW), null, 'une sortie de plus de 14 jours n’est plus une nouvelle');
+  assert.deepEqual(newsCandidateMovies([rayGunn, movie('2', 'Vu', { status: 'completed' }), show('3', 'Série')]).map(item => item.id), ['940009'], 'films à voir seulement');
+  const trailer = { site: 'YouTube', key: 'mvideo12345', name: 'Bande-annonce officielle', type: 'Trailer', iso_639_1: 'fr', published_at: new Date(NOW - day).toISOString() };
+  const entries = buildNewsEntries([], [rayGunn, show('940009', 'Série au même identifiant')], { scoops: [], videos: { 'movie:940009': [trailer] }, releases: { 940009: releases } }, NOW);
+  assert.deepEqual(entries.map(item => [item.id, item.show.title]), [['video:mvideo12345', 'Ray Gunn'], ['release:movie:940009:2026-12-18:4', 'Ray Gunn']],
+    'vidéos des films rangées à part des séries (identifiants TMDB recoupés)');
+  const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
+  assert.match(screen, /\{ id: 'season', label: 'Sorties' \}/);
+  assert.match(screen, /entry\.timeless \? entry\.meta/, 'pas d’âge pour une sortie à venir');
 });

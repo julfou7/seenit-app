@@ -4871,6 +4871,14 @@
         {
           "file": "tests/newsFeedV2.test.ts",
           "contains": "SEENIT-NEWS-002 retour terrain : la série citée dans le résumé, une franchise suivie, une semaine cumulée"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 retour terrain 2 : résumé lisible dans l’appli, sujet = premier nom cité, entités décodées"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 retour terrain 2 : sorties et bandes-annonces des films à voir"
         }
       ]
     }

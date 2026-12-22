@@ -6,7 +6,8 @@ import { classifyScoop, matchScoopToShow, type ScoopKind } from './newsScoopMatc
  * #1211 : actualités v2. Trois sources, une seule liste :
  *  - les faits SeenIt (Firestore `users/{uid}/news`, produits par la synchro, #437) ;
  *  - les scoops presse (flux RSS publics, rapprochés sur l'appareil) ;
- *  - les bandes-annonces et teasers TMDB récents des séries suivies.
+ *  - les bandes-annonces et teasers TMDB récents des séries suivies et des films à voir ;
+ *  - les sorties en France des films à voir (cinéma, plateforme, télé), d'après TMDB.
  */
 
 export type NewsCategory = 'scoop' | 'season' | 'video';
@@ -46,8 +47,10 @@ export interface NewsFeedEntry {
   badge: string;
   show: Show;
   title: string;
-  /** Chapô d'un scoop (le titre seul est souvent allusif). */
+  /** Résumé d'un scoop tel que le flux le donne (le titre seul est souvent allusif). */
   summary?: string;
+  /** Carte sans date de publication (sortie à venir) : on n'affiche pas d'âge. */
+  timeless?: boolean;
   /** Ligne de contexte : source et langue, plateforme, ou durée. */
   meta: string;
   at: number;
@@ -156,7 +159,7 @@ export function scoopEntries(scoops: readonly ScoopPayload[], shows: readonly Sh
       badge: SCOOP_BADGE[classifyScoop(scoop.title)],
       show,
       title: scoop.title,
-      summary: typeof scoop.summary === 'string' && scoop.summary.trim() ? scoop.summary.trim().slice(0, 220) : undefined,
+      summary: typeof scoop.summary === 'string' && scoop.summary.trim() ? scoop.summary.trim().slice(0, 700) : undefined,
       meta: scoop.lang === 'en' ? `${scoop.sourceName} · en anglais` : scoop.sourceName,
       at: scoop.publishedAt,
       url: scoop.url,
@@ -202,6 +205,93 @@ export function videoCandidateShows(shows: readonly Show[], max = 30): Show[] {
     .slice(0, Math.max(0, max));
 }
 
+/** Films dont on suit la sortie et les bandes-annonces : films à voir, connus de TMDB, bornés. */
+export function newsCandidateMovies(shows: readonly Show[], max = 30): Show[] {
+  return shows.filter(show => show.mediaType === 'movie' && show.status === 'plan_to_watch' && !show.isArchived && Number(show.tmdbId) > 0)
+    .slice(0, Math.max(0, max));
+}
+
+/** Clé des vidéos d'un film dans la copie locale (les identifiants TMDB des films et des séries se recoupent). */
+export const movieVideoKey = (tmdbId: number | string | undefined) => `movie:${tmdbId}`;
+
+/** Sortie française d'un film, telle que TMDB la donne (`release_dates`, pays FR). */
+export interface MovieRelease {
+  date: string;
+  /** 2 cinéma (limité), 3 cinéma, 4 numérique, 6 télévision. */
+  type: number;
+  note?: string;
+}
+
+const MOVIE_RELEASE_TYPES = new Set([2, 3, 4, 6]);
+/** Une sortie reste une nouvelle 14 jours. */
+export const MOVIE_RELEASE_RECENT_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Sorties françaises utiles d'une fiche TMDB : cinéma, numérique, télé ; ni avant-première ni copie physique. */
+export function frenchMovieReleases(details: unknown): MovieRelease[] {
+  const countries = (details as { release_dates?: { results?: Array<{ iso_3166_1?: string; release_dates?: Array<{ release_date?: string; type?: number; note?: string }> }> } } | null)?.release_dates?.results;
+  const france = Array.isArray(countries) ? countries.find(country => country?.iso_3166_1 === 'FR') : undefined;
+  return (france?.release_dates || [])
+    .filter(release => MOVIE_RELEASE_TYPES.has(Number(release?.type)) && typeof release?.release_date === 'string' && Number.isFinite(Date.parse(release.release_date)))
+    .map(release => ({ date: release.release_date!.slice(0, 10), type: Number(release.type), note: typeof release.note === 'string' && release.note.trim() ? release.note.trim().slice(0, 40) : undefined }))
+    .slice(0, 12);
+}
+
+function movieReleaseTitle(release: MovieRelease, past: boolean): { title: string; badge: string } {
+  const when = formatAirDate(release.date);
+  if (release.type === 2 || release.type === 3) return { badge: 'MOVIE_CINEMA', title: past ? `Au cinéma depuis le ${when}` : `Au cinéma le ${when}` };
+  if (release.type === 6) return { badge: 'MOVIE_TV', title: past ? `Diffusé à la télé le ${when}` : `À la télé le ${when}` };
+  const where = release.note ? `Sur ${release.note}` : 'En VOD';
+  return { badge: 'MOVIE_STREAMING', title: past ? `${where} depuis le ${when}` : `${where} le ${when}` };
+}
+
+/**
+ * Sortie d'un film à voir : la plus récente des 14 derniers jours (le film est là), sinon la prochaine annoncée.
+ * Une sortie à venir (`timeless`, `at` = date de sortie) n'a pas de date de publication : l'écran la range dans
+ * « Prochaines sorties », la plus proche d'abord, jamais dans « Aujourd'hui ».
+ */
+export function movieReleaseEntry(movie: Show, releases: readonly MovieRelease[] | undefined, now: number): NewsFeedEntry | null {
+  const dated = (releases || []).map(release => ({ release, time: Date.parse(`${release.date}T00:00:00Z`) })).filter(item => Number.isFinite(item.time));
+  const today = Date.parse(`${localDay(now)}T00:00:00Z`);
+  const recent = dated.filter(item => item.time <= today && today - item.time <= MOVIE_RELEASE_RECENT_MS).sort((a, b) => b.time - a.time)[0];
+  const next = dated.filter(item => item.time > today).sort((a, b) => a.time - b.time)[0];
+  const chosen = recent ?? next;
+  if (!chosen) return null;
+  const past = chosen === recent;
+  const { title, badge } = movieReleaseTitle(chosen.release, past);
+  return {
+    id: `release:movie:${movie.tmdbId}:${chosen.release.date}:${chosen.release.type}`,
+    category: 'season',
+    badge,
+    show: movie,
+    title,
+    meta: 'Source TMDB',
+    at: chosen.time,
+    timeless: !past,
+  };
+}
+
+/** Copie locale des scoops, vidéos et sorties de films (voir `newsFeedLoader`). */
+export interface NewsSourcesSnapshot {
+  scoops: readonly ScoopPayload[];
+  videos: Record<string, readonly TrailerVideo[] | undefined>;
+  releases?: Record<string, readonly MovieRelease[] | undefined>;
+}
+
+/** Toutes les cartes du fil : faits SeenIt, scoops, vidéos des séries et des films, sorties des films. */
+export function buildNewsEntries(news: readonly StructuredNews[], shows: readonly Show[], sources: NewsSourcesSnapshot, now: number): NewsFeedEntry[] {
+  const movies = newsCandidateMovies(shows);
+  return mergeNewsEntries(
+    structuredEntries(news, shows, now),
+    scoopEntries(sources.scoops, shows),
+    ...shows.filter(show => show.mediaType !== 'movie').map(show => videoEntries(show, sources.videos[String(show.tmdbId)], now)),
+    ...movies.map(movie => videoEntries(movie, sources.videos[movieVideoKey(movie.tmdbId)], now)),
+    movies.flatMap(movie => {
+      const entry = movieReleaseEntry(movie, sources.releases?.[String(movie.tmdbId)], now);
+      return entry ? [entry] : [];
+    }),
+  );
+}
+
 /** Liste finale : la plus récente d'abord, sans doublon d'identifiant. */
 export function mergeNewsEntries(...lists: NewsFeedEntry[][]): NewsFeedEntry[] {
   const byId = new Map<string, NewsFeedEntry>();
@@ -209,7 +299,12 @@ export function mergeNewsEntries(...lists: NewsFeedEntry[][]): NewsFeedEntry[] {
   return [...byId.values()].sort((a, b) => b.at - a.at);
 }
 
-/** Regroupement d'affichage : « Aujourd'hui », « Cette semaine », « Plus tôt ». */
+/** Regroupement d'affichage : « Aujourd'hui », « Cette semaine », « Plus tôt », puis « Prochaines sorties ». */
+export function newsEntryGroup(entry: Pick<NewsFeedEntry, 'at' | 'timeless'>, now: number): 'today' | 'week' | 'earlier' | 'upcoming' {
+  return entry.timeless ? 'upcoming' : newsDayGroup(entry.at, now);
+}
+
+/** Regroupement par date de publication : « Aujourd'hui », « Cette semaine », « Plus tôt ». */
 export function newsDayGroup(at: number, now: number): 'today' | 'week' | 'earlier' {
   const startOfToday = new Date(now); startOfToday.setHours(0, 0, 0, 0);
   if (at >= startOfToday.getTime()) return 'today';

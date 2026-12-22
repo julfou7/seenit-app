@@ -399,6 +399,11 @@ annulation.
   archivée sauf « Archivée », pas de « Terminée » pour une série vue jusqu'au bout, une seule carte de sortie par
   série, aucune date passée, dates en français, statuts gardés 60 jours. L'état lu des scoops et
   vidéos (`read_scoop_ids`, `news_preferences.readScoopIds`, 400 derniers) est distinct de `readNewsIds`.
+  Depuis 1.4.389, toucher un scoop ouvre son **résumé** dans l'application (chapô et accroche du flux, jusqu'à 700
+  caractères) avec les boutons « Lire l'article sur … » et « Voir la série » ; les **films à voir** ajoutent leurs
+  bandes-annonces récentes et leur sortie en France (« Au cinéma le 31 mars 2027 », « Sur Netflix depuis le 18
+  décembre 2026 »), dans le filtre **Sorties** (ex-Saisons). Une carte sans affiche montre la grande image ou les
+  initiales du titre.
 
 ## 6. Profil, statistiques et Ma Liste
 
