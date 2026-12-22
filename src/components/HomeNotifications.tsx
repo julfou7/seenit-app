@@ -18,6 +18,7 @@ import { canOfferPlexWatchedAction } from '../features/watchlist/homePresentatio
 import { getTodayStr } from '../lib/utils';
 import { receivedEpisode, releaseReminderAlreadyReceived } from '../features/notifications/notificationDedup';
 import { useToastStore } from '../store/toastStore';
+import { useNewsButtonVisible } from '../hooks/useAnimatedBadges';
 import type { Notice } from './HomeNotificationsPage';
 import { orphanReadNewsIds } from '../features/notifications/newsReadPruning';
 import { NOTICE_FIRST_SEEN_FIELD, isValidNoticeTime, reconcileFirstSeen } from '../features/notifications/notificationNoticeTime';
@@ -34,6 +35,18 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const collectingUid = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
+  const [newsVisible, setNewsVisible] = useNewsButtonVisible();
+  // Appui long (550 ms) sur le bouton Actualités : masqué, remis depuis Réglages ou par « Annuler ».
+  const newsPress = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const newsPressFired = useRef(false);
+  const cancelNewsPress = () => { if (newsPress.current) clearTimeout(newsPress.current); newsPress.current = null; };
+  const startNewsPress = () => {
+    cancelNewsPress(); newsPressFired.current = false;
+    newsPress.current = setTimeout(() => {
+      newsPressFired.current = true; setNewsVisible(false);
+      useToastStore.getState().showToast('Actualités masquées. Tu peux les remettre dans les Réglages.', 'info', undefined, () => setNewsVisible(true));
+    }, 550);
+  };
   const [newsUnread, setNewsUnread] = useState(0);
   const friendsEnabled = useFriendsStore(state => state.enabled);
   const friendOverview = useFriendsStore(state => state.overview);
@@ -177,7 +190,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   }, [uid, firstSeenIds]);
   const userShowsKey = userShows.map(show => `${show.id}:${show.status}:${show.isArchived ? 1 : 0}`).join(',');
   useEffect(() => {
-    if (!uid || newsOpen) return;
+    if (!uid || newsOpen || !newsVisible) return;
     let current = true;
     const timer = setTimeout(() => {
       if (document.visibilityState !== 'visible') return;
@@ -187,7 +200,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
         .catch(() => undefined);
     }, 3_000);
     return () => { current = false; clearTimeout(timer); };
-  }, [uid, news, readNews, userShowsKey, newsOpen]);
+  }, [uid, news, readNews, userShowsKey, newsOpen, newsVisible]);
   const isRead = (notice: Notice) => read.includes(notice.id) || Boolean(notice.newsId && readNews.includes(notice.newsId));
   const visibleNotices = notices.filter(notice => !dismissed.includes(notice.id))
     .map(notice => ({ ...notice, firstSeenAt: firstSeen.uid === uid ? firstSeen.times[notice.id] : undefined }));
@@ -243,7 +256,9 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     if (notice.update) useUpdateStore.getState().requestUpdateModal(); else if (notice.onOpen) notice.onOpen(); else if (notice.show) onOpen(notice.show.id, notice.show.mediaType);
   };
   return <>
-    <button type="button" className="home-news-button" aria-label={`Actualités${newsUnread ? `, ${newsUnread} nouvelles` : ''}`} aria-haspopup="dialog" onClick={() => setNewsOpen(true)}><Newspaper size={21} />{newsUnread > 0 && <span>{newsUnread > 99 ? '99+' : newsUnread}</span>}</button>
+    {newsVisible && <button type="button" className="home-news-button" aria-label={`Actualités${newsUnread ? `, ${newsUnread} nouvelles` : ''}. Appui long pour masquer`} aria-haspopup="dialog"
+      onPointerDown={startNewsPress} onPointerUp={cancelNewsPress} onPointerLeave={cancelNewsPress} onPointerCancel={cancelNewsPress} onContextMenu={event => event.preventDefault()}
+      onClick={() => { if (newsPressFired.current) { newsPressFired.current = false; return; } setNewsOpen(true); }}><Newspaper size={21} />{newsUnread > 0 && <span>{newsUnread > 99 ? '99+' : newsUnread}</span>}</button>}
     <button type="button" className="home-notification-bell" aria-label={`Notifications${unread.length ? `, ${unread.length} non lues` : ''}`} aria-haspopup="dialog" onClick={() => setOpen(true)}><Bell size={22} />{unread.length > 0 && <span>{unread.length > 99 ? '99+' : unread.length}</span>}</button>
     {open && <Suspense fallback={null}><HomeNotificationsPage notices={visibleNotices} unreadCount={unread.length} loading={loading} isRead={isRead}
       onClose={() => setOpen(false)} onMarkAll={markAllRead} onOpenNotice={openNotice} onDismiss={dismiss} /></Suspense>}
