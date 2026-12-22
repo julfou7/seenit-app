@@ -10,20 +10,26 @@ import { SettingsCard, SettingsConfirm, SettingsGroup, SettingsRow, type Setting
 
 const FRESH_MS = 24 * 60 * 60 * 1000;
 
-/** `undefined` : compte pas encore lu ; `null` : aucun serveur connecté. */
-export function useJellyfinAccount(uid: string | undefined): JellyfinAccount | null | undefined {
-  const [state, setState] = useState<{ uid?: string; account?: JellyfinAccount | null }>({});
+/** `account` : `undefined` tant que le compte n'est pas lu, `null` si aucun serveur n'est connecté. */
+export interface JellyfinAccountView { account: JellyfinAccount | null | undefined; unavailable: boolean; retry: () => void }
+
+export function useJellyfinAccount(uid: string | undefined): JellyfinAccountView {
+  const [state, setState] = useState<{ uid?: string; account?: JellyfinAccount | null; unavailable?: boolean }>({});
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!uid) return;
-    return watchJellyfinAccount(uid, account => setState({ uid, account }), () => setState({ uid, account: null }));
-  }, [uid]);
-  return state.uid === uid ? state.account : undefined;
+    setState({ uid });
+    return watchJellyfinAccount(uid, account => setState({ uid, account }), () => setState({ uid, unavailable: true }));
+  }, [uid, attempt]);
+  const own = state.uid === uid ? state : {};
+  return { account: own.account, unavailable: Boolean(own.unavailable), retry: () => setAttempt(value => value + 1) };
 }
 
-export function useJellyfinState(uid: string | undefined, account: JellyfinAccount | null | undefined, formatAgo: (time: number) => string | null): { text: string; tone?: SettingsTone; busy: boolean } {
+export function useJellyfinState(uid: string | undefined, { account, unavailable }: JellyfinAccountView, formatAgo: (time: number) => string | null): { text: string; tone?: SettingsTone; busy: boolean } {
   const status = useJellyfinSyncStatus(state => state.status);
   const own = status?.uid === uid ? status : null;
   if (!uid) return { text: 'Connecte-toi pour associer Jellyfin', busy: false };
+  if (unavailable) return { text: 'Compte non vérifié', tone: 'warn', busy: false };
   if (account === undefined) return { text: 'Vérification…', busy: false };
   if (!account) return { text: 'Non connecté', busy: false };
   if (own?.busy) return { text: own.message, tone: 'busy', busy: true };
@@ -79,13 +85,21 @@ function JellyfinSignIn({ uid }: { uid: string }) {
   );
 }
 
-export function JellyfinSettings({ uid, account, state }: {
+export function JellyfinSettings({ uid, view, state }: {
   uid: string | undefined;
-  account: JellyfinAccount | null | undefined;
+  view: JellyfinAccountView;
   state: ReturnType<typeof useJellyfinState>;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const { account, unavailable, retry } = view;
   if (!uid) return <SettingsCard tile="JF" title="Jellyfin" sub="Connecte-toi à ton compte SeenIt pour associer Jellyfin." />;
+  if (unavailable) {
+    return (
+      <SettingsCard tile="JF" tone="error" title="Vérification impossible" sub="Ton compte Jellyfin n’a pas pu être lu. Vérifie ta connexion, puis réessaie.">
+        <button type="button" className="reg-primary" onClick={retry}>Réessayer</button>
+      </SettingsCard>
+    );
+  }
   if (account === undefined) return <SettingsCard tile="JF" title="Jellyfin" sub="Vérification de ton compte…" spinning />;
   if (!account) return <JellyfinSignIn uid={uid} />;
 

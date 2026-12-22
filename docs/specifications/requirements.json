@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.391",
+  "applicationVersion": "1.4.392",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -1930,6 +1930,10 @@
         {
           "file": "tests/jellyfinSync.test.ts",
           "contains": "SEENIT-JELLYFIN-001 la connexion n’envoie le mot de passe qu’au serveur reconnu, sans suivre de redirection"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-001 la vérification du compte finit toujours : absence confirmée, ou échec après un délai"
         }
       ]
     },

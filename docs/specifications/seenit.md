@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.391**
+Version applicative : **1.4.392**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -1380,7 +1380,8 @@ pour le cache des sagas et univers.
   n'est jamais enregistré. Sans protocole saisi, le HTTP n'est essayé que pour une adresse locale ; une adresse
   publique est essayée en HTTPS. Aucune redirection n'est suivie. La PWA, servie en HTTPS, exige un serveur en HTTPS et
   le dit ; l'APK accepte aussi une adresse locale en HTTP. Déconnecter supprime le compte et révoque son jeton chez
-  Jellyfin quand le serveur répond ; l'historique SeenIt ne change pas.
+  Jellyfin quand le serveur répond ; l'historique SeenIt ne change pas. La vérification du compte finit toujours :
+  absence confirmée par Firestore, même déjà en cache, ou, après 10 s sans réponse, un message et « Réessayer ».
 - **SEENIT-JELLYFIN-002** — Une lecture Jellyfin suit les garde-fous de Plex :
   - **Identité exacte.** Un film ou la série parente d'un épisode est reconnu par ses identifiants TMDB, IMDb ou TVDB,
     jamais par son titre ni par l'identifiant de l'épisode. Un titre sans identifiant est compté « non reconnu » ; un

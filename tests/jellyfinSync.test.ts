@@ -90,6 +90,40 @@ test('SEENIT-JELLYFIN-001 la connexion n’envoie le mot de passe qu’au serveu
   assert.equal(web.requests[0].init.credentials, 'omit');
 });
 
+test('SEENIT-JELLYFIN-001 la vérification du compte finit toujours : absence confirmée, ou échec après un délai', async () => {
+  const { ports, jellyfin } = await jellyfinHarness();
+  const absent = (fromCache: boolean) => ({ exists: () => false, data: () => undefined, metadata: { fromCache } });
+  const seen: unknown[] = [];
+  const watch = (timeoutMs?: number) => jellyfin.watchJellyfinAccount('user-a', account => seen.push(account), () => seen.push('indisponible'), timeoutMs);
+  // Réouverture de la page : Firestore rend l'absence depuis son cache, puis ne change que sa provenance.
+  const stop = watch();
+  const listener = ports.listeners[0];
+  listener.next(absent(true));
+  assert.deepEqual(seen, [], 'un cache vide ne vaut pas déconnexion');
+  if (listener.meta) listener.next(absent(false));
+  assert.deepEqual(seen, [null], 'l’absence confirmée ouvre le formulaire de connexion');
+  stop();
+  assert.equal(listener.open, false);
+
+  // Hors ligne : la page le dit, puis se répare seule si la réponse arrive.
+  seen.length = 0;
+  const stopSlow = watch(5);
+  ports.listeners[1].next(absent(true));
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.deepEqual(seen, ['indisponible']);
+  ports.listeners[1].next(absent(false));
+  assert.deepEqual(seen, ['indisponible', null]);
+  stopSlow();
+  seen.length = 0;
+  watch(5)();
+  await new Promise(resolve => setTimeout(resolve, 25));
+  assert.deepEqual(seen, [], 'page fermée : plus aucun délai en attente');
+  watch();
+  ports.listeners[3].error();
+  assert.deepEqual(seen, ['indisponible'], 'une écoute refusée n’est pas « non connecté »');
+  assert.match(read('src/components/settings/JellyfinSettings.tsx'), /Vérification impossible[\s\S]*onClick=\{retry\}>Réessayer/);
+});
+
 test('SEENIT-JELLYFIN-002 synchro complète : films et épisodes vus importés avec leur date, par identifiants exacts', async () => {
   const at = NOW - 72 * HOUR;
   const { fetchImpl } = fakeServer([

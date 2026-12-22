@@ -15,6 +15,8 @@ export type JellyfinPorts = {
   tmdbCalls: string[];
   tmdb: { details: Record<string, Record<string, unknown>>; external: Record<string, Record<string, unknown>>; down?: boolean };
   storage: Map<string, string>;
+  /** Écoutes Firestore ouvertes ; `meta` : prévenues aussi quand seule la provenance (cache, serveur) change. */
+  listeners: Array<{ meta: boolean; open: boolean; next: (snapshot: unknown) => void; error: () => void }>;
   beforeCommit?: () => void;
 };
 
@@ -24,6 +26,7 @@ export type JellyfinModule = {
   signInToJellyfin: (server: { url: string; id: string; name: string }, username: string, password: string, uid: string) => Promise<{ accessToken: string; userId: string; username: string }>;
   disconnectJellyfin: (uid: string, account: unknown) => Promise<void>;
   loadJellyfinAccount: (uid: string) => Promise<unknown>;
+  watchJellyfinAccount: (uid: string, onChange: (account: unknown) => void, onUnavailable: () => void, timeoutMs?: number) => () => void;
   withLibraryImportLock: <T>(uid: string, task: () => Promise<T>) => Promise<T>;
 };
 
@@ -43,7 +46,7 @@ const PORTS = `
   const path=a=>a.filter(x=>typeof x==='string').join('/');
   export const collection=(...a)=>({path:path(a)}); export const doc=(...a)=>{const s=a.length===1&&a[0].path?a[0].path+'/new-'+(++next):path(a);return{path:s,id:s.split('/').pop()}};
   const snap=ref=>{const d=clone(p().docs[ref.path]);return{exists:()=>!!d,data:()=>d,metadata:{fromCache:false}}};
-  export const onSnapshot=()=>()=>{}; export const getDocFromServer=async r=>snap(r); export const deleteDoc=async r=>{delete p().docs[r.path]};
+  export const onSnapshot=(ref,...a)=>{const meta=typeof a[0]==='object'&&a.shift().includeMetadataChanges===true;const l={meta,next:a[0],error:a[1],open:true};p().listeners.push(l);return()=>{l.open=false}}; export const getDocFromServer=async r=>snap(r); export const deleteDoc=async r=>{delete p().docs[r.path]};
   export const runTransaction=async(_db,f)=>{p().beforeCommit&&p().beforeCommit();const w=[];const r=await f({get:async ref=>snap(ref),set:(ref,v)=>w.push([ref.path,clone(v)]),update:(ref,v)=>w.push([ref.path,{...p().docs[ref.path],...clone(v)}]),delete:ref=>w.push([ref.path,null])});for(const [k,v] of w){if(v===null)delete p().docs[k];else p().docs[k]=v;p().committed.push(k)}return r};
   export const setDoc=async()=>{}; export const updateDoc=async()=>{}; export const getDocs=async()=>({docs:[]}); export const writeBatch=()=>({}); export const deleteField=()=>undefined;
   export const fetchAuthoritativeShowsForUser=async uid=>{p().libraryReads++;const root='users/'+uid+'/shows/';return Object.entries(p().docs).filter(([k])=>k.startsWith(root)).map(([k,v])=>({...clone(v),id:k.slice(root.length)}))};
@@ -68,7 +71,7 @@ async function compile(): Promise<string> {
 
 export async function jellyfinHarness(overrides: Partial<JellyfinPorts> = {}): Promise<{ ports: JellyfinPorts; jellyfin: JellyfinModule }> {
   const ports: JellyfinPorts = {
-    user: { uid: 'user-a' }, native: true, fetch: globalThis.fetch, docs: {}, committed: [], libraryReads: 0, statuses: [], toasts: [], logs: [], tmdbCalls: [],
+    user: { uid: 'user-a' }, native: true, fetch: globalThis.fetch, docs: {}, committed: [], libraryReads: 0, statuses: [], toasts: [], logs: [], tmdbCalls: [], listeners: [],
     tmdb: { details: {}, external: {} }, storage: new Map(), ...overrides,
   };
   const module = { exports: {} as JellyfinModule };

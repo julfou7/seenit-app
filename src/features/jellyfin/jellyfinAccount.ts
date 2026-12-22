@@ -55,14 +55,24 @@ export async function loadJellyfinAccount(uid: string): Promise<JellyfinAccount 
   return account;
 }
 
-export function watchJellyfinAccount(uid: string, onChange: (account: JellyfinAccount | null) => void, onError: () => void): () => void {
-  return onSnapshot(accountRef(uid), snapshot => {
+const ACCOUNT_ANSWER_MS = 10_000;
+
+/**
+ * `onUnavailable` : écoute refusée, ou aucune réponse sûre à temps. L'écoute reste alors ouverte : une réponse tardive
+ * passe quand même par `onChange`.
+ */
+export function watchJellyfinAccount(uid: string, onChange: (account: JellyfinAccount | null) => void, onUnavailable: () => void, timeoutMs = ACCOUNT_ANSWER_MS): () => void {
+  const timer = setTimeout(onUnavailable, timeoutMs);
+  // Sans les métadonnées, Firestore rend une absence déjà en cache puis se tait quand le serveur la confirme.
+  const unsubscribe = onSnapshot(accountRef(uid), { includeMetadataChanges: true }, snapshot => {
     const account = readJellyfinAccount(snapshot.exists() ? snapshot.data() : undefined);
     // Un cache local vide ne vaut pas déconnexion.
     if (!account && snapshot.metadata.fromCache) return;
+    clearTimeout(timer);
     rememberAccount(uid, account);
     onChange(account);
-  }, onError);
+  }, () => { clearTimeout(timer); onUnavailable(); });
+  return () => { clearTimeout(timer); unsubscribe(); };
 }
 
 export async function saveJellyfinAccount(uid: string, server: JellyfinServer, session: { accessToken: string; userId: string; username: string }): Promise<void> {
