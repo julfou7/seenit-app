@@ -355,6 +355,13 @@ export function isExcludedAccountHistoryEntry(entry: { sourceKind?: unknown; acc
  * Retour v1.4.304 : la date d'un événement de l'historique du compte prime sur le `lastViewedAt` du provider, qui peut être
  * l'instant d'un marquage. Les autres sources gardent leur ordre de preuve.
  */
+/** #1220 : ligne d'historique serveur dont la date de lecture est connue et ne dépasse pas le curseur (ms). */
+export function isPlexHistoryEntryBefore(raw: { viewedAt?: unknown } | null | undefined, sinceMs: number): boolean {
+  const viewedAt = Number(raw?.viewedAt);
+  if (!Number.isFinite(viewedAt) || viewedAt <= 0) return false;
+  return (viewedAt < 10_000_000_000 ? viewedAt * 1000 : viewedAt) <= sinceMs;
+}
+
 export function pickPlexProvenViewedAt(
   entry: { sourceKind?: unknown; accountViewedAt?: unknown } | null | undefined,
   meta: Record<string, unknown>,

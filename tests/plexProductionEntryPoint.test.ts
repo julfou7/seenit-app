@@ -58,6 +58,7 @@ function plexRouter(input: RequestInfo | URL, init?: RequestInit): Promise<Respo
   }
   if (/^https:\/\/(?:discover|metadata)\.provider\.plex\.tv\/(?:library\/sections\/watchlist|activities|library\/metadata\/userState)/.test(url.href)) return Promise.resolve(page(url, []));
   if (url.origin === PMS) {
+    if (url.pathname === '/identity') return Promise.resolve(json({ MediaContainer: { machineIdentifier: 'srv-1' } }));
     if (url.pathname === '/status/sessions/history/all') return Promise.resolve(page(url, []));
     if (url.pathname === '/library/sections') return Promise.resolve(json({ MediaContainer: { Directory: [{ key: '1', type: 'show', title: 'Séries' }, { key: '2', type: 'movie', title: 'Films' }] } }));
     if (url.pathname === '/library/sections/1/all') return Promise.resolve(url.searchParams.get('X-Plex-Container-Size') === '0' ? container([], { totalSize: 2 }) : page(url, [show, otherShow]));
@@ -243,6 +244,55 @@ test('SEENIT-PLEX-004 #1158 la demande d’arrêt du compte ferme la collecte Pl
     assert.equal(pending.length, callsAfterCancel, 'aucun nouvel appel Plex après l’arrêt');
     assert.equal((await cancel('sync-1158-server')).cancelled, false, 'la collecte terminée n’est plus référencée');
 
+  } finally {
+    server.close();
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('SEENIT-PLEX-012 #1220 une rapide n’attend un serveur éteint qu’une fois, lit l’état vu en parallèle et n’enrichit pas les lectures déjà connues', async () => {
+  const OFF = ['https://203-0-113-8.off.plex.direct:32400', 'https://203-0-113-9.off.plex.direct:32400'];
+  const SINCE = Date.parse('2026-12-20T10:00:00Z');
+  const seconds = (ms: number) => Math.floor(ms / 1000);
+  const calls: Array<{ url: string; at: number }> = [];
+  let startedAt = 0;
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.hostname === '127.0.0.1') return realFetch(input, init);
+    calls.push({ url: url.href, at: Date.now() - startedAt });
+    if (OFF.includes(url.origin)) {
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout')), { once: true }));
+    }
+    if (url.href.startsWith('https://plex.tv/api/v2/resources')) return Promise.resolve(json([
+      { name: 'Éteint', clientIdentifier: 'srv-off', provides: 'server', owned: false, presence: false, accessToken: 't', connections: OFF.map(uri => ({ uri, local: false, relay: false })) },
+      { name: 'Salon', clientIdentifier: 'srv-1', provides: 'server', owned: true, presence: true, accessToken: 'srv-token', connections: [{ uri: PMS, local: false, relay: false }] }
+    ]));
+    if (url.origin === PMS && url.pathname === '/status/sessions/history/all') return Promise.resolve(page(url, [
+      { type: 'movie', title: 'Nouveau', ratingKey: '90', viewedAt: seconds(SINCE) + 60, accountID: 1 },
+      { type: 'movie', title: 'Déjà connu', ratingKey: '91', viewedAt: seconds(SINCE) - 60, accountID: 1 }
+    ]));
+    if (url.origin === PMS && url.pathname.startsWith('/library/metadata/')) return Promise.resolve(container([{ type: 'movie', ratingKey: '90', title: 'Nouveau', Guid: [{ id: 'tmdb://603' }] }]));
+    return plexRouter(input, init);
+  }) as typeof fetch;
+  const server = await startProductionServer();
+  try {
+    startedAt = Date.now();
+    const response = await realFetch(`http://127.0.0.1:${server.port}/api/plex/history`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer id-token-user-a', 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, since: SINCE }) });
+    const elapsed = Date.now() - startedAt;
+    const body = await response.json() as { history: Array<{ title: string }>; integrity: { collectionComplete: boolean; skippedServers: Array<{ name: string; reason: string }> } };
+
+    assert.deepEqual(body.history.map(item => item.title), ['Nouveau']);
+    assert.equal(body.integrity.collectionComplete, true);
+    assert.deepEqual(body.integrity.skippedServers.map(entry => [entry.name, entry.reason]), [['Éteint', 'hors ligne ou délai dépassé']]);
+    assert.ok(elapsed < 2_400, `un seul délai court pour le serveur éteint (${elapsed} ms)`);
+    const offCalls = calls.filter(call => OFF.some(uri => call.url.startsWith(uri)));
+    assert.ok(offCalls.length > 0 && offCalls.every(call => call.url.endsWith('/identity')), 'rien d’autre qu’une sonde vers le serveur éteint');
+    const metadata = calls.filter(call => call.url.startsWith(`${PMS}/library/metadata/`)).map(call => new URL(call.url).pathname);
+    assert.deepEqual(metadata, ['/library/metadata/90'], 'la lecture antérieure au curseur n’est jamais enrichie');
+    // La liste des serveurs est demandée deux fois dès le départ : par la collecte et par la lecture de l'état vu.
+    const resources = calls.filter(call => call.url.startsWith('https://plex.tv/api/v2/resources'));
+    assert.equal(resources.length, 2);
+    assert.ok(resources.every(call => call.at < 800), 'l’état vu part avec la collecte, pas après elle');
   } finally {
     server.close();
     globalThis.fetch = realFetch;

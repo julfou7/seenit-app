@@ -18,7 +18,6 @@ import { tmdb } from '../features/shows/tmdb';
 import { getNextEpisodeNumber, computeAutoArchiveStatus, getTodayStr } from '../lib/utils';
 import { useSyncStore } from '../store/syncStore';
 import { useShowsStore } from '../store/showsStore';
-import { performPlexSync } from '../features/plex/syncPlex';
 import { getPlexLastSyncTimestamp, getStoredPlexToken } from '../features/plex/plexStorage';
 import { PLEX_AUTO_SYNC_INTERVAL_MS, PLEX_AUTO_SYNC_RETRY_MS } from '../features/plex/plexAutoSync';
 import { buildNewsNotificationVisual } from '../features/notifications/newsNotificationVisual';
@@ -515,7 +514,8 @@ export function useDetailsSyncWorker() {
       if (lastAttempt !== undefined && now - lastAttempt < PLEX_AUTO_SYNC_RETRY_MS) return;
       lastPlexRunRef.current.set(uid, now);
       writeAutoSyncRun(uid, 'plex', now);
-      void performPlexSync({ delta: true, silent: false }).catch(logWorkerError);
+      // Chargé à part : le moteur Plex ne pèse pas sur le démarrage.
+      void import('../features/plex/syncPlex').then(plex => plex.performPlexSync({ delta: true, silent: false })).catch(logWorkerError);
     };
     // Chargé à part : le démarrage n'embarque rien de Jellyfin (SEENIT-JELLYFIN-002).
     const runJellyfinSync = () => {

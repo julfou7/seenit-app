@@ -14,6 +14,7 @@ import { plexTokenFingerprint } from './src/features/plex/plexTokenFingerprint.t
 import { parseJellyfinAccountInput } from './src/features/runtime/jellyfinAccountInput.ts';
 import { createPlexSyncProgressReporter } from "./src/features/runtime/plexSyncProgressReporter.ts";
 import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurrency.ts";
+import { createRequestLimiter, PLEX_ABSENT_SERVER_PROBE_MS, PLEX_SERVER_MAX_REQUESTS, probePlexConnections, readRemainingPlexPages, withoutUnusedPlexFields } from "./src/features/runtime/plexCollect.ts";
 
 // SEENIT-PLEX-012 : délais de collecte sous le timeout Cloud Run (900 s) et sous ceux de l'app (12 min / 45 s).
 const PLEX_FULL_COLLECT_DEADLINE_MS = 10 * 60_000;
@@ -22,7 +23,7 @@ const PMS_HISTORY_MAX_PAGES = 50;
 /** Élément Plex brut : forme ouverte, lue champ par champ. */
 type PlexRawItem = Record<string, unknown>;
 interface PlexConnectionResource { uri?: string; local?: boolean; relay?: boolean }
-interface PlexServerResource { name?: string; clientIdentifier?: string; accessToken?: string; owned?: unknown; connections?: PlexConnectionResource[] }
+interface PlexServerResource { name?: string; clientIdentifier?: string; accessToken?: string; owned?: unknown; presence?: unknown; connections?: PlexConnectionResource[] }
 interface PlexSectionResource { key?: string; type?: string; title?: string }
 interface PlexSyncEntry { raw: PlexRawItem; source: string; sourceKind: string; availableOnServer?: boolean; datingOnly?: boolean; accountActivityOnly?: boolean; serverName?: string; serverId?: string; serverUri?: string; serverToken?: string }
 const plexGuidValues = (value: unknown): string[] => Array.isArray(value) ? value.map((entry: unknown) => typeof entry === 'string' ? entry : String((entry as { id?: unknown } | null)?.id || '')).filter(Boolean) : [];
@@ -91,6 +92,7 @@ import {
   collectPlexActivityEvents,
   hydratePlexActivityEntry,
   isIdentitylessPlexHistoryRaw,
+  isPlexHistoryEntryBefore,
   type PlexActivityEvent,
   isExcludedAccountHistoryEntry,
   pickPlexProvenViewedAt,
@@ -723,7 +725,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.393',
+        'X-Plex-Version': '1.4.394',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -1164,6 +1166,9 @@ async function startServer() {
         activePlexCollects.set(collectKey, requestAbort);
         res.once('close', () => { if (activePlexCollects.get(collectKey) === requestAbort) activePlexCollects.delete(collectKey); });
       }
+      // #1220 : l'état vu des bibliothèques ne dépend pas de la collecte ; en rapide, il est lu en même temps qu'elle.
+      const startDeltaSnapshot: unknown = res.locals.startPlexDeltaSnapshot;
+      if (delta === true && typeof startDeltaSnapshot === 'function') startDeltaSnapshot();
       console.log(`[Plex Sync] Starting sync for user (${delta ? 'DELTA MODE' : 'FULL SCAN'})...`);
 
       const allRawItems: PlexSyncEntry[] = [];
@@ -1189,46 +1194,62 @@ async function startServer() {
         maxPages: number,
         stopAtTimestamp?: number,
         validatePage?: (payload: unknown) => boolean,
-        pageOptions: { pageSize?: number; onPage?: (count: number, totalSize?: number) => void } = {}
+        pageOptions: { pageSize?: number; onPage?: (count: number, totalSize?: number) => void; limit?: <T>(task: () => Promise<T>) => Promise<T> } = {}
       ): Promise<any[]> => {
         const pageSize = pageOptions.pageSize || 100;
         const collected: unknown[] = [];
         let previousFingerprint = '';
 
-        for (let page = 0; page < maxPages; page++) {
+        const readPage = async (page: number) => {
           const pageUrl = new URL(endpoint);
           pageUrl.searchParams.set('X-Plex-Container-Start', String(page * pageSize));
           pageUrl.searchParams.set('X-Plex-Container-Size', String(pageSize));
           pageUrl.searchParams.set('includeGuids', '1');
 
-          const response = await fetch(pageUrl, {
-            headers,
-            signal: routeSignal(timeoutMs)
-          });
-          if (!response.ok) {
-            throw new Error(`Pagination Plex incomplète (${pageUrl.pathname}, HTTP ${response.status}, page ${page + 1})`);
-          }
-
-          const data = await response.json();
+          // Le délai d'un appel ne court qu'une fois son tour venu dans la file du serveur.
+          const request = async () => {
+            const response = await fetch(pageUrl, { headers, signal: routeSignal(timeoutMs) });
+            if (!response.ok) {
+              throw new Error(`Pagination Plex incomplète (${pageUrl.pathname}, HTTP ${response.status}, page ${page + 1})`);
+            }
+            return response.json();
+          };
+          const data = await (pageOptions.limit ? pageOptions.limit(request) : request());
           if (validatePage && !validatePage(data)) {
             throw new Error(`Réponse Plex non reconnue (${pageUrl.pathname}, page ${page + 1})`);
           }
           const items = extractItems(data);
-          if (items.length === 0) break;
-
+          const pageContainer = data?.MediaContainer || {};
+          const pageTotal = Number(pageContainer.totalSize ?? pageContainer.total_size);
+          if (items.length > 0) pageOptions.onPage?.(items.length, page === 0 && Number.isFinite(pageTotal) ? pageTotal : undefined);
+          return { items, totalSize: Number.isFinite(pageTotal) ? pageTotal : undefined };
+        };
+        const collectPage = (items: Array<{ ratingKey?: unknown; key?: unknown; guid?: unknown }>, page: number): void => {
           const fingerprint = items
             .slice(0, 5)
-            .map((item: { ratingKey?: unknown; key?: unknown; guid?: unknown }) => item.ratingKey || item.key || item.guid || '')
+            .map(item => item.ratingKey || item.key || item.guid || '')
             .filter(Boolean)
             .join('|');
           if (page > 0 && fingerprint && fingerprint === previousFingerprint) {
-            throw new Error(`Pagination Plex répétée (${pageUrl.pathname}, page ${page + 1})`);
+            throw new Error(`Pagination Plex répétée (${new URL(endpoint).pathname}, page ${page + 1})`);
           }
           previousFingerprint = fingerprint;
           collected.push(...items);
-          const pageContainer = data?.MediaContainer || {};
-          const pageTotal = Number(pageContainer.totalSize ?? pageContainer.total_size);
-          pageOptions.onPage?.(items.length, page === 0 && Number.isFinite(pageTotal) ? pageTotal : undefined);
+        };
+
+        for (let page = 0; page < maxPages; page++) {
+          const { items, totalSize } = await readPage(page);
+          if (items.length === 0) break;
+          collectPage(items, page);
+
+          // #1220 : une bibliothèque au total connu lit ses pages suivantes en parallèle, rendues dans l'ordre.
+          if (page === 0 && pageOptions.limit && totalSize !== undefined && totalSize <= maxPages * pageSize) {
+            const rest = await readRemainingPlexPages({ first: { items, totalSize }, pageSize, concurrency: PLEX_SERVER_MAX_REQUESTS, readPage });
+            if (rest) {
+              rest.forEach((pageItems, index) => collectPage(pageItems, index + 1));
+              break;
+            }
+          }
 
           if (stopAtTimestamp) {
             const reachedCursor = items.some((item: Partial<Record<'lastViewedAt' | 'viewedAt' | 'date' | 'createdAt' | 'updatedAt', unknown>>) => {
@@ -1242,13 +1263,11 @@ async function startServer() {
             if (reachedCursor) break;
           }
 
-          const container = data?.MediaContainer || {};
-          const totalSize = Number(container.totalSize ?? container.total_size);
           const nextStart = (page + 1) * pageSize;
-          if (items.length < pageSize || (Number.isFinite(totalSize) && nextStart >= totalSize)) break;
+          if (items.length < pageSize || (totalSize !== undefined && nextStart >= totalSize)) break;
 
           if (page === maxPages - 1) {
-            throw new Error(`Pagination Plex plafonnée (${pageUrl.pathname}, ${maxPages * pageSize} éléments)`);
+            throw new Error(`Pagination Plex plafonnée (${new URL(endpoint).pathname}, ${maxPages * pageSize} éléments)`);
           }
         }
 
@@ -1604,7 +1623,7 @@ async function startServer() {
       };
 
       interface SectionScan { guids: string[]; availability: Array<{ raw: PlexRawItem; serverName: string; serverId: string }>; watchStates: PlexLibraryWatchState[]; rawItems: PlexSyncEntry[]; count: number; ok: boolean; failure?: unknown }
-      const scanSection = async (sec: PlexSectionResource, ctx: { uri: string; serverName: string; serverId: string; serverAccessToken: string; totalsKnown?: boolean }): Promise<SectionScan> => {
+      const scanSection = async (sec: PlexSectionResource, ctx: { uri: string; serverName: string; serverId: string; serverAccessToken: string; totalsKnown?: boolean; limit: <T>(task: () => Promise<T>) => Promise<T> }): Promise<SectionScan> => {
         const out: SectionScan = { guids: [], availability: [], watchStates: [], rawItems: [], count: 0, ok: true };
         const { uri, serverName, serverId, serverAccessToken } = ctx;
         const secKey = sec.key;
@@ -1616,7 +1635,7 @@ async function startServer() {
 
         if (secType === 'movie') {
           try {
-            const movies = await fetchPlexPages(`${uri}/library/sections/${secKey}/all?sort=lastViewedAt:desc&includeGuids=1`, headers, fullInventoryPageTimeout, 100, undefined, undefined, { pageSize: 300, onPage });
+            const movies = await fetchPlexPages(withoutUnusedPlexFields(`${uri}/library/sections/${secKey}/all?sort=lastViewedAt:desc&includeGuids=1`), headers, fullInventoryPageTimeout, 100, undefined, undefined, { pageSize: 300, onPage, limit: ctx.limit });
             for (const movie of movies) {
               if (typeof movie?.guid === 'string' && movie.guid) {
                 out.guids.push(movie.guid);
@@ -1639,9 +1658,12 @@ async function startServer() {
         if (secType === 'show') {
           const showTmdbByRatingKey = new Map<string, number>();
           const showTmdbByGuid = new Map<string, number>();
+          // #1220 : la liste des séries et celle des épisodes partent ensemble ; elles sont traitées dans l'ordre d'origine.
+          const episodesTask = fetchPlexPages(withoutUnusedPlexFields(`${uri}/library/sections/${secKey}/allLeaves?sort=lastViewedAt:desc&includeGuids=1`), headers, fullInventoryPageTimeout, 200, undefined, undefined, { pageSize: 300, onPage, limit: ctx.limit });
+          episodesTask.catch(() => undefined); // l'échec est relevé par l'await plus bas, pas en rejet orphelin
           // 1) Liste des séries = index de disponibilité Plex pour les fiches SeenIt.
           try {
-            const shows = await fetchPlexPages(`${uri}/library/sections/${secKey}/all?includeGuids=1`, headers, fullInventoryPageTimeout, 100, undefined, undefined, { pageSize: 300, onPage });
+            const shows = await fetchPlexPages(withoutUnusedPlexFields(`${uri}/library/sections/${secKey}/all?includeGuids=1`), headers, fullInventoryPageTimeout, 100, undefined, undefined, { pageSize: 300, onPage, limit: ctx.limit });
             for (const show of shows) {
               if (typeof show?.guid === 'string' && show.guid) out.guids.push(show.guid);
               out.availability.push({ raw: show, serverName, serverId });
@@ -1663,7 +1685,7 @@ async function startServer() {
           // 2) allLeaves = TOUS les épisodes. On filtre viewCount côté SeenIt,
           // sans dépendre d'une syntaxe de filtre URL non garantie.
           try {
-            const episodes = await fetchPlexPages(`${uri}/library/sections/${secKey}/allLeaves?sort=lastViewedAt:desc&includeGuids=1`, headers, fullInventoryPageTimeout, 200, undefined, undefined, { pageSize: 300, onPage });
+            const episodes = await episodesTask;
             for (const episode of episodes) {
               if (typeof episode?.guid === 'string' && episode.guid) out.guids.push(episode.guid);
               const parentIdentity = buildPlexParentShowIdentityItem(episode);
@@ -1714,16 +1736,21 @@ async function startServer() {
         const sortedConnections = [...(server.connections || [])].sort((a, b) => connectionRank(a) - connectionRank(b));
         const hasRemoteConnection = sortedConnections.some(c => c.uri && !isPrivateOrLocalUri(c.uri));
         let attemptedConnection = false;
+        // #1220 : toutes les connexions sont sondées ensemble ; un serveur éteint coûte un seul délai, pas un par appel.
+        const usableUris = sortedConnections.map(c => c.uri).filter((uri): uri is string => Boolean(uri) && !(isPrivateOrLocalUri(uri!) && hasRemoteConnection));
+        const probes = probePlexConnections(usableUris, (url, timeoutMs) => fetch(url, { headers: { 'Accept': 'application/json' }, signal: routeSignal(timeoutMs) }), server.presence === false ? Math.min(serverTimeout, PLEX_ABSENT_SERVER_PROBE_MS) : serverTimeout);
+        const limit = createRequestLimiter(PLEX_SERVER_MAX_REQUESTS);
 
         for (const conn of sortedConnections) {
           const uri = conn.uri;
           if (!uri) continue;
           if (isPrivateOrLocalUri(uri) && hasRemoteConnection) continue;
           if (requestAbort.signal.aborted || collectDeadline.aborted) { lastFailure = 'délai de collecte dépassé'; break; }
+          if (!(await probes.get(uri))) { lastFailure = 'délai dépassé'; continue; }
           if (attemptedConnection) syncProgress.serverRestart(serverId);
           attemptedConnection = true;
 
-          const connectionRawItems: any[] = [];
+          const connectionRawItems: PlexSyncEntry[] = [];
           const connectionAvailabilityItems: SectionScan['availability'] = [];
           const connectionWatchStateItems: PlexLibraryWatchState[] = [];
           const connectionLibraryGuids = new Set<string>();
@@ -1788,7 +1815,7 @@ async function startServer() {
               }));
               const totalsKnown = sizes.every(list => list.every(size => size > 0));
               if (totalsKnown) syncProgress.serverItems(serverId, 0, sizes.flat().reduce((sum, size) => sum + size, 0));
-              const sectionScans = await mapOrderedWithConcurrency(sections, 3, sec => scanSection(sec, { uri, serverName, serverId, serverAccessToken, totalsKnown }));
+              const sectionScans = await mapOrderedWithConcurrency(sections, 3, sec => scanSection(sec, { uri, serverName, serverId, serverAccessToken, totalsKnown, limit }));
               for (const scan of sectionScans) {
                 scan.guids.forEach(guid => connectionLibraryGuids.add(guid));
                 connectionAvailabilityItems.push(...scan.availability);
@@ -1902,6 +1929,14 @@ async function startServer() {
           allRawItems.splice(index, 1);
           sourceStats.pmsHistoryWithoutIdentity++;
         }
+      }
+      // #1220 : une lecture d'historique antérieure au curseur est déjà connue ; l'enrichir coûtait un appel Plex par ligne
+      // avant de l'écarter. Un média remarqué vu sans nouvelle lecture reste apporté par l'état vu des bibliothèques.
+      const deltaSince = delta ? Number(since) || 0 : 0;
+      if (deltaSince > 0) {
+        const recent = allRawItems.filter(entry => entry.sourceKind !== 'pms-history' || !isPlexHistoryEntryBefore(entry.raw, deltaSince));
+        allRawItems.length = 0;
+        allRawItems.push(...recent);
       }
       sourceStats.plexAccountHistoryRetained = Math.max(0, sourceStats.plexAccountHistoryItems - removedAccountDuplicates);
 
