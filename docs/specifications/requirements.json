@@ -1930,6 +1930,10 @@
         {
           "file": "tests/jellyfinSync.test.ts",
           "contains": "SEENIT-JELLYFIN-001 la connexion n’envoie le mot de passe qu’au serveur reconnu, sans suivre de redirection"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-001 la vérification du compte finit toujours : absence confirmée, ou échec après un délai"
         }
       ]
     },

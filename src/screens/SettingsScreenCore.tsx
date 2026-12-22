@@ -926,7 +926,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         </>
       ),
     },
-    jellyfin: { title: 'Jellyfin', content: <JellyfinSettings uid={user?.uid} account={jellyfinAccount} state={jellyfinState} /> },
+    jellyfin: { title: 'Jellyfin', content: <JellyfinSettings uid={user?.uid} view={jellyfinAccount} state={jellyfinState} /> },
     plex: {
       title: 'Plex',
       content: !user ? (
