@@ -1,6 +1,7 @@
 /**
  * #1211 : lecture bornée d'un flux RSS 2.0 public (scoops presse). Seules des métadonnées sont gardées :
- * titre, lien, date, catégories. Le corps de l'article n'est jamais repris (droit d'auteur) ; la carte ouvre l'article.
+ * titre, lien, date, catégories, chapô du flux et noms d'œuvres cités. Le corps de l'article n'est jamais repris ;
+ * la carte ouvre l'article.
  */
 
 export interface RssScoopItem {
@@ -11,6 +12,13 @@ export interface RssScoopItem {
   url: string;
   publishedAt: number;
   categories: string[];
+  /**
+   * #1211 (retour terrain) : noms d'œuvres que l'article désigne sans les mettre dans son titre (« cette série
+   * culte… ») : titres entre guillemets du résumé et premier lien d'œuvre du contenu AlloCiné. Noms seuls.
+   */
+  subjects: string[];
+  /** Chapô fourni par le flux pour les lecteurs RSS (texte brut, 220 caractères au plus). */
+  summary: string;
 }
 
 export const RSS_MAX_ITEMS_PER_FEED = 80;
@@ -54,6 +62,24 @@ export function safeArticleUrl(raw: string, allowedHost: string): string | null 
   }
 }
 
+const MAX_SUBJECTS = 6;
+const MAX_SUMMARY = 220;
+const MAX_SUBJECT_LENGTH = 80;
+
+/**
+ * Noms cités par un article : segments entre guillemets du résumé (« … », “ … ”, " … ") puis le premier lien
+ * d'œuvre AlloCiné (`bo-link`) du contenu, le sujet de l'article (les suivants citent souvent d'autres œuvres). Le texte de l'article lui-même n'est pas conservé.
+ */
+export function articleSubjects(description: string | undefined, content: string | undefined): string[] {
+  const summary = plainText(description);
+  const quoted = [...summary.matchAll(/[«“"]\s*([^«»“”"]{2,80}?)\s*[»”"]/g)].map(match => match[1]);
+  const unwrapped = (content || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  const raw = unwrapped.includes('&lt;') ? decodeXmlEntities(unwrapped) : unwrapped;
+  const linked = [...raw.matchAll(/class="[^"]*bo-link[^"]*"[^>]*>([^<]{2,80})</g)].slice(0, 1).map(match => plainText(match[1]));
+  return [...new Set([...quoted, ...linked].map(value => value.trim()).filter(value => value.length >= 2 && value.length <= MAX_SUBJECT_LENGTH))]
+    .slice(0, MAX_SUBJECTS);
+}
+
 /** Analyse un flux RSS 2.0 ; un élément incomplet (titre, lien sûr ou date manquants) est ignoré. */
 export function parseRssFeed(xml: string, source: string, allowedHost: string, now = Date.now()): RssScoopItem[] {
   const items: RssScoopItem[] = [];
@@ -73,6 +99,8 @@ export function parseRssFeed(xml: string, source: string, allowedHost: string, n
       url,
       publishedAt: Math.min(publishedAt, now),
       categories: tags(block, 'category').map(plainText).filter(Boolean).slice(0, 12),
+      subjects: articleSubjects(tag(block, 'description'), tag(block, 'content:encoded')),
+      summary: plainText(tag(block, 'description')).slice(0, MAX_SUMMARY),
     });
   }
   return items;

@@ -388,14 +388,16 @@ annulation.
 - Depuis #1211 (`SEENIT-NEWS-002`), l'écran **Actualités** (bouton journal de l'en-tête d'À voir, page au contrat
   des Réglages) réunit trois sources, la plus récente d'abord, groupées Aujourd'hui / Cette semaine / Plus tôt, avec
   les filtres Tout, Scoops, Saisons et Vidéos : les faits SeenIt ci-dessus ; les **scoops presse** des flux RSS
-  publics d'AlloCiné (FR) et TVLine (EN), lus par le backend (cache 20 min, 7 jours) puis rattachés sur l'appareil
-  à une série suivie par un rapprochement de titre strict (catégorie du flux, titre d'article qui commence par la
-  série, ou mention exacte d'un titre long) ; et les **bandes-annonces et teasers** YouTube TMDB de moins de
+  publics d'AlloCiné (séries et actualités), Écran Large (séries) et TVLine (EN), lus par le backend (cache 20 min)
+  puis rattachés sur l'appareil à une série suivie, même terminée ou archivée, par un rapprochement de titre strict
+  (catégorie du flux, titre d'article qui commence par la série, mention exacte d'un titre long, ou œuvre citée
+  dans le résumé, y compris la franchise d'une série dérivée) et cumulés sur l'appareil pendant 7 jours ; et les **bandes-annonces et teasers** YouTube TMDB de moins de
   21 jours des 30 séries les plus actives (VF d'abord). Chaque carte montre l'affiche de la série, un badge
   (Scoop, Casting, Bande-annonce, Nouvelle saison, Date annoncée, Annulée…), la source et l'heure. Toucher ouvre
   la fiche (fait SeenIt), l'article sur le site de la source (scoop) ou le lecteur (vidéo) et marque lu ; Tout lu
   et Actualiser sont en tête. Le fil reste sans bruit : rien pour une série abandonnée, rien pour une série
-  archivée sauf « Archivée », pas de « Terminée » pour une série vue jusqu'au bout. L'état lu des scoops et
+  archivée sauf « Archivée », pas de « Terminée » pour une série vue jusqu'au bout, une seule carte de sortie par
+  série, aucune date passée, dates en français, statuts gardés 60 jours. L'état lu des scoops et
   vidéos (`read_scoop_ids`, `news_preferences.readScoopIds`, 400 derniers) est distinct de `readNewsIds`.
 
 ## 6. Profil, statistiques et Ma Liste

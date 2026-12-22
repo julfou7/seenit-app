@@ -31,6 +31,7 @@
 .news-card__badge--muted { background:#ffffff12; color:#a1a1aa; }
 .news-card__show { color:#a1a1aa; font-size:12px; font-weight:700; }
 .news-card strong { color:#fafafa; font-size:15px; font-weight:800; line-height:1.3; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.news-card__summary { color:#d4d4d8; font-size:13px; line-height:1.4; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .news-card__meta { display:flex; align-items:center; gap:6px; color:#71717a; font-size:12px; }
 .news-card__source { width:6px; height:6px; border-radius:50%; flex-shrink:0; background:#71717a; }
 .news-card__source--scoop { background:#e5a93d; }
