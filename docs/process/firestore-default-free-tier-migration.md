@@ -3,6 +3,10 @@
 Ce runbook exécute la décision explicite de l’issue #23 sans changer l’identité applicative :
 `default` reste la base canonique, en édition Standard et dans la multi-région `eur3`.
 
+**État : migration réussie le 22 septembre 2026 (run 35699950625).** `default` est la seule base active ; le
+préflight refuse donc toute nouvelle exécution. Une autre migration exige d'abord d'adapter `PLAN` dans
+`scripts/firestore-migration-preflight.cjs`, les constantes du script Bash et les fixtures.
+
 ## Baseline vérifiée le 21 septembre 2026
 
 - `default` : Standard, `eur3`, `freeTier=false`, Delete Protection activée, PITR désactivé ;
@@ -46,6 +50,38 @@ Le contrôleur n’accepte qu’un commentaire du propriétaire sur #23, avec le
 La commande est idempotente côté orchestration : elle refuse une topologie déjà migrée, un SHA différent,
 une base inattendue, un trigger Firestore, un index/TTL non capturé ou un export existant incohérent.
 
+## Préflight en lecture seule (#504)
+
+Lancer le workflow `Migrate Firestore Default Free Tier` manuellement depuis `main` : il exécute uniquement
+`SEENIT_MIGRATION_MODE=preflight-only`. Le tableau du run donne chaque précondition en PASS, FAIL ou SKIP (SKIP :
+non applicable ou dépendante d'un FAIL). Les commandes `gcloud` passent par une allowlist de lectures et
+l'activation automatique d'API est désactivée. Coût : au plus une lecture Firestore par base sondée, sauf une
+éventuelle base `(default)` résiduelle, parcourue en entier pour prouver qu'elle est vide.
+
+Sont vérifiés ensemble : projet, SHA, dépôt, fichiers de règles et d'expiration, topologie et tombstones,
+métadonnées des bases, forme des requêtes du digest, index, TTL, triggers, noms et format des buckets, mode
+d'invocation Cloud Run, `/api/health` canonique et droits d'écriture (`testIamPermissions`). La migration rejoue le
+même préflight et s'arrête avant le premier bucket s'il échoue.
+
+Un service est considéré public par `invoker-iam-disabled`, par `allUsers`, ou par les deux. L'IAM de production
+n'est jamais assoupli pour satisfaire ce contrôle.
+
+## Phases et reprise
+
+`prepare → lock → export → rehearsal → cutover → restore → reopen → finalize`. Le verrou précède volontairement
+l'export : un export pris pendant des écritures n'aurait pas de digest source comparable.
+
+`migration-state.json`, conservé 30 jours comme les exports, enregistre la phase, l'export, le digest source et le
+mode public d'origine, sans contenu de document. Après `ROLLBACK INCOMPLET`, reprendre par :
+
+```text
+/migrate-firestore-default project=gen-lang-client-0201895414 sha=<SHA_MAIN> resume=<RUN_ID>
+```
+
+La reprise ne supprime rien et ne rejoue que `restore → reopen → finalize`. Elle refuse un service déjà rouvert,
+car réimporter l'export écraserait des écritures plus récentes. Après un rollback complet, repartir du début :
+les écritures ont repris et l'ancien export est périmé.
+
 ## Séquence de bascule
 
 1. Inventorier les bases actives, les triggers Eventarc/Cloud Functions, les index, les TTL et la liaison
@@ -57,7 +93,7 @@ une base inattendue, un trigger Firestore, un index/TTL non capturé ou un expor
    Refuser toute autre divergence de la baseline.
 2. Créer deux buckets privés dédiés : `EU` pour `default`, `us-west1` pour la base AI Studio. Ils restent en
    Standard, sans versioning, avec prévention d’accès public et suppression automatique après 30 jours.
-3. Retirer temporairement `allUsers/roles/run.invoker` de `seenit-app`, puis déployer les règles
+3. Suspendre le mode public constaté sur `seenit-app` (contrôle IAM désactivé, `allUsers` ou les deux), puis déployer les règles
    `firestore.migration-lockdown.rules`. Les SDK serveur contournant les règles, les deux barrières sont
    nécessaires. Le service ne revient jamais en ligne avant preuve d’intégrité.
 4. Attendre les requêtes en vol, calculer les digests sources, puis exporter intégralement les deux bases.

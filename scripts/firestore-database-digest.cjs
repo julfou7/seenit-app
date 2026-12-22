@@ -132,12 +132,33 @@ async function digestDatabase(databaseId, options = {}) {
   }
 }
 
-async function main() {
-  const databaseId = process.argv[2];
-  if (!databaseId || process.argv.length !== 3) {
-    throw new Error('Usage: node scripts/firestore-database-digest.cjs <database-id>');
+/** #504 : rejoue la forme exacte des requêtes du digest pour au plus une lecture facturée, avant toute mutation. */
+async function probeDatabase(databaseId, options = {}) {
+  const projectId = options.projectId || process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT;
+  if (!projectId) throw new Error('GOOGLE_CLOUD_PROJECT est requis.');
+  const parent = `projects/${projectId}/databases/${databaseId}/documents`;
+  const client = options.client || new v1.FirestoreClient({ projectId });
+  try {
+    const [collectionIds] = await client.listCollectionIds({ parent, pageSize: 1000 });
+    if (collectionIds.length > 0) {
+      await client.listDocuments(
+        { parent, collectionId: [...collectionIds].sort()[0], pageSize: 1, showMissing: true },
+        { autoPaginate: false }
+      );
+    }
+    return { databaseId, collectionCount: collectionIds.length };
+  } finally {
+    if (!options.client) await client.close();
   }
-  const report = await digestDatabase(databaseId);
+}
+
+async function main() {
+  const probe = process.argv[2] === '--probe';
+  const databaseId = process.argv[probe ? 3 : 2];
+  if (!databaseId || process.argv.length !== (probe ? 4 : 3)) {
+    throw new Error('Usage: node scripts/firestore-database-digest.cjs [--probe] <database-id>');
+  }
+  const report = await (probe ? probeDatabase(databaseId) : digestDatabase(databaseId));
   process.stdout.write(`${JSON.stringify(report)}\n`);
 }
 
@@ -145,6 +166,7 @@ module.exports = {
   canonicalDocumentLine,
   canonicalizeFirestoreValue,
   digestDatabase,
+  probeDatabase,
   normalizeRestFields
 };
 

@@ -24,6 +24,7 @@ const read = (path: string) => fs.readFileSync(path, 'utf8');
 
 test('SEENIT-DATA-006 borne la migration unique de default par export, répétition, maintenance et rollback', () => {
   const script = read('scripts/migrate-firestore-default.sh');
+  const preflight = read('scripts/firestore-migration-preflight.cjs');
   const workflow = read('.github/workflows/firestore-default-migration.yml');
   const lockdown = JSON.parse(read('firebase.migration-lockdown.json'));
   const lifecycle = JSON.parse(read('config/firestore-export-lifecycle.json'));
@@ -32,12 +33,14 @@ test('SEENIT-DATA-006 borne la migration unique de default par export, répétit
   assert.match(workflow, /github\.event\.issue\.number == 23/);
   assert.match(workflow, /github\.event\.comment\.author_association == 'OWNER'/);
   assert.match(workflow, /sha=\(\[0-9a-f\]\{40\}\)/);
-  assert.match(script, /SEENIT_MIGRATION_CONFIRMATION/);
+  assert.match(preflight, /SEENIT_MIGRATION_CONFIRMATION/);
+  // #504 : un lancement manuel ne peut que prévalider ; seul le commentaire propriétaire migre.
+  assert.match(script, /MODE="\$\{SEENIT_MIGRATION_MODE:-preflight-only\}"/);
+  const manualJob = workflow.slice(workflow.indexOf('\n  preflight:'), workflow.indexOf('\n  migrate:'));
+  assert.match(manualJob, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(manualJob, /SEENIT_MIGRATION_MODE: preflight-only/);
+  assert.equal((workflow.match(/SEENIT_MIGRATION_MODE:/g) ?? []).length, 2);
   assert.match(script, /readonly ROLLBACK_ARTIFACT_DATABASE='\(default\)'/);
-  assert.match(
-    script,
-    /write_digest "\$ROLLBACK_ARTIFACT_DATABASE"[\s\S]*\.documentCount == 0[\s\S]*delete_database_if_present "\$ROLLBACK_ARTIFACT_DATABASE"/
-  );
   assert.match(script, /readonly DEFAULT_DATABASE='default'/);
   assert.doesNotMatch(script, /readonly DEFAULT_DATABASE='\(default\)'/);
   assert.match(script, /lock_public_traffic[\s\S]*firebase\.migration-lockdown\.json/);
@@ -45,15 +48,7 @@ test('SEENIT-DATA-006 borne la migration unique de default par export, répétit
   assert.match(script, /write_digest "\$AI_DATABASE"[\s\S]*gcloud firestore export/);
   assert.match(script, /default-rehearsal-digest[\s\S]*compare_digests/);
   assert.match(script, /ai-rehearsal-digest[\s\S]*compare_digests/);
-  assert.match(script, /firestore indexes composite list/);
-  assert.match(script, /firestore indexes fields list/);
-  assert.match(script, /firestore fields ttls list/);
-  assert.equal(
-    (script.match(/select\(\(\.deleteTime \/\/ ""\) == ""\)/g) ?? []).length,
-    3,
-    'les tombstones Firestore doivent être ignorés dans les deux topologies de préflight et la topologie finale'
-  );
-  assert.match(script, /recover_on_failure[\s\S]*restore_default_after_cutover_failure/);
+  assert.match(script, /recover_on_failure[\s\S]*restore_default_from_export/);
   assert.match(script, /ROLLBACK INCOMPLET[\s\S]*maintenance conservée/);
   assert.match(script, /restore_rules_if_locked[\s\S]*restore_public_traffic/);
   assert.match(script, /RULES_LOCKED=true[\s\S]*deploy_rules firebase\.migration-lockdown\.json/);
@@ -92,7 +87,7 @@ test('SEENIT-DATA-006 borne la migration unique de default par export, répétit
 test('le verrou Cloud Run accepte les deux modes publics supportés et restaure le mode initial', () => {
   const script = read('scripts/migrate-firestore-default.sh');
 
-  assert.match(script, /readonly CANONICAL_ORIGIN='https:\/\/seenit\.ai\.studio'/);
+  assert.match(script, /readonly CANONICAL_ORIGIN='https:\/\/seenit\.cloud\.run'/);
   assert.match(script, /canonical_health_is_public[\s\S]*CANONICAL_ORIGIN[\s\S]*\/api\/health/);
   assert.match(script, /run\.googleapis\.com\/invoker-iam-disabled/);
   assert.match(script, /PUBLIC_ACCESS_VIA_DISABLED_CHECK=true/);

@@ -984,6 +984,14 @@
         {
           "file": "tests/firestoreMigration.test.ts",
           "contains": "SEENIT-DATA-006 borne la migration unique de default par export, répétition, maintenance et rollback"
+        },
+        {
+          "file": "tests/firestoreMigrationPreflight.test.ts",
+          "contains": "SEENIT-DATA-006 preflight-only évalue toutes les préconditions sans aucune mutation"
+        },
+        {
+          "file": "tests/firestoreMigrationPreflight.test.ts",
+          "contains": "SEENIT-DATA-006 sans preuve de restauration, la maintenance est conservée puis reprise depuis le checkpoint"
         }
       ]
     },

@@ -174,6 +174,10 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   digest exhaustif des documents sans journaliser leur contenu, refuse tout trigger Firestore non inventorié
   et recrée `default` en Standard `eur3` avec Delete Protection avant de rétablir le trafic. Une erreur après
   le début de la bascule conserve le service en maintenance tant que `default` n’est pas restaurée et vérifiée.
+  (#504) Un préflight en lecture seule évalue d’abord **toutes** les préconditions connues en une passe, dont le
+  mode d’invocation réel de Cloud Run et `/api/health` ; un seul échec bloque avant la première ressource créée.
+  Un lancement manuel ne peut exécuter que ce préflight. Une reprise ne rejoue que la restauration de `default`
+  depuis l’export et le digest du checkpoint, et refuse un service déjà rouvert.
 - **SEENIT-DATA-007** — Une date TMDB `YYYY-MM-DD` est une date calendaire, copiée telle quelle dans la
   bibliothèque : aucun décalage n’est déduit du réseau de diffusion (#407, MobLand sur Paramount+). Une
   série enregistrée avant la révision de dates 2 (`calendarDatesRevision` absent ou inférieur) est

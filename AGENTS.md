@@ -356,6 +356,8 @@ Depuis la baseline officielle 1.4.112, le smoke Android exige la **même signatu
 
 Toute modification de projet Firebase, databaseId, signature ou identité Android est une migration : validation utilisateur explicite, sauvegarde/inventaire, plan de migration, rollback et tests PWA+APK. Aucun agent ne décide seul de cette migration.
 
+**Un workflow destructif ne sert jamais de debugger (#504).** Une précondition testable en lecture seule est vérifiée par un préflight sans mutation, qui rapporte **tous** les blocages en une passe, puis couverte par une fixture. Pour Firestore, lancer `firestore-default-migration.yml` manuellement (`workflow_dispatch`, préflight seul) jusqu'au vert avant toute commande de migration. Après un échec réel, reproduire le cas dans `tests/firestoreMigrationPreflight.test.ts` avant de relancer.
+
 ## 5.1 Identité média des téléchargements
 
 - **TMDB ID est l’unique identité canonique** pour rattacher une fiche SeenIt à un téléchargement.
