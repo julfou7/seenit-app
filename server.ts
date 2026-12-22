@@ -68,6 +68,7 @@ import {
   normalizeClientOperationalSignalBatch
 } from "./src/features/logging/clientOperationalSignals.ts";
 import { assertMediaProviderSecrets, registerMediaProviderRoutes } from './src/features/providers/mediaProviderBackend.ts';
+import { registerNewsScoopRoutes } from './src/features/news/newsScoopsBackend.ts';
 import {
   buildPlexParentShowIdentityItem,
   extractPlexExternalIds,
@@ -527,7 +528,7 @@ function startCronJobs() {
 
       await batch.commit();
     } catch (error) {
-      console.error("[CRON] Erreur générale lors de l'exécution :", error);
+      emitOperationalEvent({ code: 'NOTIFICATION_CLIENT_FAILED', domain: 'notifications', level: 'error', context: { errorCode: operationalErrorCode(error, 'REMINDER_CRON_FAILED') } });
     }
   });
 }
@@ -633,6 +634,8 @@ async function startServer() {
       write: writePersistedParentalEvidence,
     },
   });
+  // #1211 : scoops presse (flux RSS publics, cache mémoire, aucune donnée utilisateur envoyée).
+  registerNewsScoopRoutes(app, { authenticate: requireAuth });
 
   const handleResolveSlug = async (req: express.Request, res: express.Response) => {
     try {

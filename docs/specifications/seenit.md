@@ -260,6 +260,21 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   identifiant de document stable (type, série, épisode annoncé), si bien que la PWA et l'APK du même compte ne la
   dupliquent pas et que son état « lu » la suit. Les articles de presse (casting, interviews) restent hors périmètre
   (API payantes, objectif 0 €).
+- **SEENIT-NEWS-002** — #1211, demande du 22/12/2026 (`USR-2026-12-22-003`, « Tout : TMDB + scoops presse ») :
+  l'écran Actualités ajoute aux faits SeenIt des scoops presse et les bandes-annonces récentes, toujours à 0 €.
+  Le backend lit uniquement les flux RSS publics AlloCiné et TVLine (Deadline refuse les lecteurs automatiques,
+  Google Actualités l'interdit), 3 Mo et 8 s au plus par flux, cache 20 min par source, liste connue gardée en
+  cas de panne avec nouvel essai à 5 min, articles de 7 jours au plus ; seuls les liens https du domaine de la
+  source sont gardés et le texte est réduit à du texte brut. `GET /api/news/scoops` exige l'authentification et
+  ne reçoit aucune donnée de la bibliothèque : le rattachement à une série suivie (hors abandonnées et archivées)
+  se fait sur l'appareil, par titre, **à titre de lien éditorial uniquement** (aucune donnée de série, Plex ou
+  téléchargement n'en dépend, §5.1 inchangé) : catégorie du flux égale au titre, titre d'article commençant par
+  la série suivi de « : », « - » ou « saison », ou mention exacte en mots entiers d'un titre d'au moins deux mots
+  et huit caractères ; la série dérivée plus précise l'emporte. Les vidéos sont les Trailer/Teaser YouTube de la
+  fiche TMDB déjà mise en cache, publiées depuis 21 jours au plus, pour 30 séries au plus. Scoops et vidéos sont
+  rafraîchis au plus toutes les 30 minutes (copie locale par compte). Leur état lu est borné aux 400 derniers
+  identifiants, hors `readNewsIds` (élagué par la cloche). Pas de « Terminée » pour une série vue en entier, rien
+  pour une série abandonnée ou archivée (sauf « Archivée », qui propose de la ressortir).
 
 ### 3.1 Amis
 

@@ -38,7 +38,8 @@ test('SEENIT-UX-018 #876 la page se ferme seule après la dernière notification
   // Changer d'onglet (navigation visible sous la page) la ferme : À voir reste monté et ne la rouvre pas au retour.
   assert.match(source, /window\.addEventListener\('app-close-modals', reset\);/);
   assert.match(source, /window\.removeEventListener\('app-close-modals', reset\);/);
-  assert.match(source, /const reset = \(\) => setOpen\(false\);/);
+  // #1211 : l'écran Actualités se ferme de la même façon.
+  assert.match(source, /const reset = \(\) => \{ setOpen\(false\); setNewsOpen\(false\); \};/);
   // Toucher une notification la marque lue, ferme la page et ouvre la fiche exacte.
   const openNotice = source.slice(source.indexOf('const openNotice'), source.indexOf('return <>'));
   assert.match(openNotice, /void markRead\(\[notice\]\); setOpen\(false\);/);

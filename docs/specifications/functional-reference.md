@@ -268,10 +268,11 @@ raison (sans date Plex prouvée, Vu SeenIt, déjà daté).
 
 L’écran comporte trois panneaux indépendants **À regarder**, **À venir** et **Historique**. Le scroll
 ne change jamais d’onglet ; aucun swipe ne navigue entre panneaux. Le header `seenit●` conserve l’état
-de synchronisation et ouvre les Notifications avec une cloche et un point or si non lu. Depuis #876,
+de synchronisation, ouvre l'écran **Actualités** (icône journal, compteur des nouveautés non lues, #1211) et
+ouvre les Notifications avec une cloche et un point or si non lu. Depuis #876,
 c’est une page plein écran au contrat des Réglages (navigation conservée, Retour) qui réunit les
-preuves Plex en cache, rappels du jour, téléchargements terminés, dates films confirmées, actualités
-et mise à jour. Titres de films/séries en or ; une notification non lue a un fond plein et un point or
+preuves Plex en cache, rappels du jour, téléchargements terminés, dates films confirmées, amis
+et mise à jour (les actualités ont leur écran depuis #1211). Titres de films/séries en or ; une notification non lue a un fond plein et un point or
 sur son image. Chaque carte porte sous son message une date et une heure locales : « Reçue le »
 pour la notification système conservée dans l'inbox, « Repérée le » pour la première apparition
 locale d'une carte calculée (Plex, rappel, téléchargement, news ou version). La première apparition
@@ -384,6 +385,18 @@ annulation.
   relirait pas avant des jours et ne resynchronise que celles qui ont changé : une annulation ou une nouvelle
   saison arrive dans le fil en quelques heures, sans doublon entre téléphone et PC.
 - Une actualité lue est retirée et son état est partagé entre appareils.
+- Depuis #1211 (`SEENIT-NEWS-002`), l'écran **Actualités** (bouton journal de l'en-tête d'À voir, page au contrat
+  des Réglages) réunit trois sources, la plus récente d'abord, groupées Aujourd'hui / Cette semaine / Plus tôt, avec
+  les filtres Tout, Scoops, Saisons et Vidéos : les faits SeenIt ci-dessus ; les **scoops presse** des flux RSS
+  publics d'AlloCiné (FR) et TVLine (EN), lus par le backend (cache 20 min, 7 jours) puis rattachés sur l'appareil
+  à une série suivie par un rapprochement de titre strict (catégorie du flux, titre d'article qui commence par la
+  série, ou mention exacte d'un titre long) ; et les **bandes-annonces et teasers** YouTube TMDB de moins de
+  21 jours des 30 séries les plus actives (VF d'abord). Chaque carte montre l'affiche de la série, un badge
+  (Scoop, Casting, Bande-annonce, Nouvelle saison, Date annoncée, Annulée…), la source et l'heure. Toucher ouvre
+  la fiche (fait SeenIt), l'article sur le site de la source (scoop) ou le lecteur (vidéo) et marque lu ; Tout lu
+  et Actualiser sont en tête. Le fil reste sans bruit : rien pour une série abandonnée, rien pour une série
+  archivée sauf « Archivée », pas de « Terminée » pour une série vue jusqu'au bout. L'état lu des scoops et
+  vidéos (`read_scoop_ids`, `news_preferences.readScoopIds`, 400 derniers) est distinct de `readNewsIds`.
 
 ## 6. Profil, statistiques et Ma Liste
 

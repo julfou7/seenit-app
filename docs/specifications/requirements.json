@@ -4831,6 +4831,40 @@
           "contains": "SEENIT-NEWS-001 #437 une même actualité garde le même document sur PWA et APK, et les contrôles locaux restent bornés"
         }
       ]
+    },
+    {
+      "id": "SEENIT-NEWS-002",
+      "title": "Écran Actualités : faits SeenIt, scoops presse gratuits et bandes-annonces récentes, sans bruit",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 flux RSS : texte propre, liens https du seul site source, date jamais future"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 backend : cache 20 min par source, panne = liste connue gardée, 7 jours au plus"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 rapprochement éditorial strict par titre (jamais une identité média)"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 fil sans bruit : séries abandonnées ou archivées muettes, « terminée » tue pour une série vue"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 vidéos TMDB : bandes-annonces et teasers YouTube de moins de 21 jours, VF d’abord"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 câblage : route authentifiée, écran chargé à la demande, lu à part de readNewsIds"
+        }
+      ]
     }
   ]
 }

@@ -2,7 +2,7 @@ import { useFriendsStore } from '../features/friends/friendsStore';
 import { FRIEND_OPEN_MEDIA_EVENT } from '../features/friends/friendPresentation';
 import { collectDeliveredNotifications, formatNotificationEpisodeCodes, NOTIFICATION_INBOX_FIELD, type InboxNotification } from '../features/notifications/notificationInbox';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Bell } from 'lucide-react';
+import { Bell, Newspaper } from 'lucide-react';
 import { collection, query, orderBy, limit, onSnapshot, getDoc, doc, setDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import type { Show } from '../types';
 import { auth, db } from '../lib/firebase';
@@ -22,15 +22,19 @@ import type { Notice } from './HomeNotificationsPage';
 import { orphanReadNewsIds } from '../features/notifications/newsReadPruning';
 import { NOTICE_FIRST_SEEN_FIELD, isValidNoticeTime, reconcileFirstSeen } from '../features/notifications/notificationNoticeTime';
 
-interface News { id: string; showId: string; message: string; description?: string }
+interface News { id: string; type: string; showId: string; message: string; description?: string; createdAt: number }
 // Chargée à la première ouverture : la page (cadre Réglages, cartes, glissement) reste hors du chargement d'À voir.
 const HomeNotificationsPage = lazy(() => import('./HomeNotificationsPage').then(module => ({ default: module.HomeNotificationsPage })));
+// #1211 : écran Actualités (faits SeenIt, scoops presse, bandes-annonces), chargé à la première ouverture.
+const NewsScreen = lazy(() => import('./NewsScreen').then(module => ({ default: module.NewsScreen })));
 /** #876 — Page Notifications : aucune action par carte ; toucher ouvre, glisser à droite retire, la page se ferme seule une fois vide. */
 export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (id: string, type?: 'tv' | 'movie') => void }) {
   const uid = auth.currentUser?.uid;
   const showsRef = useRef(shows); showsRef.current = shows;
   const collectingUid = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [newsOpen, setNewsOpen] = useState(false);
+  const [newsUnread, setNewsUnread] = useState(0);
   const friendsEnabled = useFriendsStore(state => state.enabled);
   const friendOverview = useFriendsStore(state => state.overview);
   const friendsLoadedAt = useFriendsStore(state => state.loadedAt);
@@ -49,7 +53,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
   const hasUpdate = useUpdateStore(state => state.hasUpdate);
   useEffect(() => {
     const timer = setInterval(() => setClock(Date.now()), 60_000);
-    const reset = () => setOpen(false);
+    const reset = () => { setOpen(false); setNewsOpen(false); };
     // La navigation reste visible sous la page : changer d'onglet la ferme comme toute superposition.
     window.addEventListener('watchlist-reset-all', reset);
     window.addEventListener('app-close-modals', reset);
@@ -138,10 +142,7 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     const show = userShows.find(item => item.tmdbId === download.tmdbId && item.mediaType === download.mediaType);
     if (show) notices.push({ id: `download:${download.requestId || download.id}`, title: show.title, detail: 'Téléchargement terminé', show });
   }
-  for (const item of news) {
-    const show = userShows.find(show => show.id === item.showId || String(show.tmdbId) === String(item.showId));
-    if (show) notices.push({ id: `news:${item.id}`, newsId: item.id, title: show.title, detail: item.message, show });
-  }
+  // #1211 : les actualités ont leur écran (bouton Actualités) ; la cloche garde sorties, imports et amis.
   // SEENIT-SOCIAL-001 : recommandations et demandes d'ami, lues avec les amis (aucune lecture en plus). Leur push,
   // s'il a été reçu, n'est pas recompté.
   if (friendsEnabled) {
@@ -174,6 +175,19 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     if (changed) writeUserScopedJson(uid, NOTICE_FIRST_SEEN_FIELD, times);
     setFirstSeen({ uid, times });
   }, [uid, firstSeenIds]);
+  const userShowsKey = userShows.map(show => `${show.id}:${show.status}:${show.isArchived ? 1 : 0}`).join(',');
+  useEffect(() => {
+    if (!uid || newsOpen) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      if (document.visibilityState !== 'visible') return;
+      void import('../features/news/newsFeedBadge')
+        .then(({ countUnreadNews }) => countUnreadNews(uid, showsRef.current.filter(show => show.userId === uid), news, readNews))
+        .then(count => { if (current && auth.currentUser?.uid === uid) setNewsUnread(count); })
+        .catch(() => undefined);
+    }, 3_000);
+    return () => { current = false; clearTimeout(timer); };
+  }, [uid, news, readNews, userShowsKey, newsOpen]);
   const isRead = (notice: Notice) => read.includes(notice.id) || Boolean(notice.newsId && readNews.includes(notice.newsId));
   const visibleNotices = notices.filter(notice => !dismissed.includes(notice.id))
     .map(notice => ({ ...notice, firstSeenAt: firstSeen.uid === uid ? firstSeen.times[notice.id] : undefined }));
@@ -206,6 +220,13 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
       catch { useToastStore.getState().showToast('Lecture enregistrée sur cet appareil. Synchronisation à réessayer.', 'info'); }
     }
   };
+  const readNewsFromScreen = (ids: string[]) => {
+    if (!uid || auth.currentUser?.uid !== uid || !ids.length) return;
+    const nextNews = [...new Set([...readUserScopedJson<string[]>(uid, 'read_news_ids', []), ...ids])];
+    setReadNews(nextNews); writeUserScopedJson(uid, 'read_news_ids', nextNews);
+    void setDoc(doc(db, 'users', uid, 'settings', 'news_preferences'), { readNewsIds: arrayUnion(...ids) }, { merge: true })
+      .catch(() => useToastStore.getState().showToast('Lecture enregistrée sur cet appareil. Synchronisation à réessayer.', 'info'));
+  };
   const markAllRead = () => {
     if (!uid || auth.currentUser?.uid !== uid || !visibleNotices.length) return;
     const nextDismissed = [...new Set([
@@ -222,8 +243,11 @@ export function HomeNotifications({ shows, onOpen }: { shows: Show[]; onOpen: (i
     if (notice.update) useUpdateStore.getState().requestUpdateModal(); else if (notice.onOpen) notice.onOpen(); else if (notice.show) onOpen(notice.show.id, notice.show.mediaType);
   };
   return <>
+    <button type="button" className="home-news-button" aria-label={`Actualités${newsUnread ? `, ${newsUnread} nouvelles` : ''}`} aria-haspopup="dialog" onClick={() => setNewsOpen(true)}><Newspaper size={21} />{newsUnread > 0 && <span>{newsUnread > 99 ? '99+' : newsUnread}</span>}</button>
     <button type="button" className="home-notification-bell" aria-label={`Notifications${unread.length ? `, ${unread.length} non lues` : ''}`} aria-haspopup="dialog" onClick={() => setOpen(true)}><Bell size={22} />{unread.length > 0 && <span>{unread.length > 99 ? '99+' : unread.length}</span>}</button>
     {open && <Suspense fallback={null}><HomeNotificationsPage notices={visibleNotices} unreadCount={unread.length} loading={loading} isRead={isRead}
       onClose={() => setOpen(false)} onMarkAll={markAllRead} onOpenNotice={openNotice} onDismiss={dismiss} /></Suspense>}
+    {newsOpen && <Suspense fallback={null}><NewsScreen shows={userShows} news={news} readNewsIds={readNews} onReadNews={readNewsFromScreen}
+      onClose={() => setNewsOpen(false)} onOpenShow={show => { setNewsOpen(false); onOpen(show.id, show.mediaType); }} /></Suspense>}
   </>;
 }
