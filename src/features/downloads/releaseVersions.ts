@@ -26,6 +26,8 @@ export interface DescribedRelease<T extends ReleaseLike = ReleaseLike> {
   speedLevel: 1 | 2 | 3;
   speedLabel: 'Rapide' | 'Moyen' | 'Lent';
   light: boolean;
+  /** #1201 : vidéo AV1, mal lue par beaucoup de TV (Plex la transcode sans tone mapping : image délavée). */
+  av1: boolean;
   /** Jours depuis la mise en ligne, si la date est connue. */
   ageDays?: number;
   recommended: boolean;
@@ -56,13 +58,17 @@ export function releaseLanguage(release: Pick<ReleaseLike, 'name' | 'language'>)
 const speedOf = (seeders: number): Pick<DescribedRelease, 'speedLevel' | 'speedLabel'> =>
   seeders >= 50 ? { speedLevel: 3, speedLabel: 'Rapide' } : seeders >= 10 ? { speedLevel: 2, speedLabel: 'Moyen' } : { speedLevel: 1, speedLabel: 'Lent' };
 
+/** #1201 : codec vidéo AV1 annoncé dans le nom de la release. */
+export const isAv1Release = (name: string) => token(name, /\bAV1\b/i);
+
 /** Une version s'entend en français si sa piste française est prouvée (Français ou Multi). */
 export const hasFrenchAudio = (language: ReleaseLanguage) => language === 'Français' || language === 'Multi';
 
 /**
  * #879 — Décrit et classe les versions : la « Conseillée » est la mieux partagée parmi celles qui
  * ont une piste française, dans la qualité préférée et hors Light ; à défaut, la mieux partagée.
- * Les autres suivent par nombre de sources décroissant. Aucune version n'est masquée ici.
+ * Les autres suivent par nombre de sources décroissant. Aucune version n'est masquée ici ; une AV1 n'est conseillée
+ * qu'en dernier recours (#1201).
  */
 export function describeReleases<T extends ReleaseLike>(releases: readonly T[], preferred: '1080p' | '4k' = '1080p', now = Date.now(), fits?: (release: T) => boolean): DescribedRelease<T>[] {
   const described = releases.map(release => {
@@ -73,15 +79,18 @@ export function describeReleases<T extends ReleaseLike>(releases: readonly T[], 
       language: releaseLanguage(release),
       ...speedOf(Number(release.seeders) || 0),
       light: !matchesLightFilter(release.name, 'standard'),
+      av1: isAv1Release(release.name),
       ageDays: Number.isFinite(created) ? Math.max(0, Math.floor((now - created) / 86_400_000)) : undefined,
       recommended: false
     };
   }).sort((a, b) => (Number(b.release.seeders) || 0) - (Number(a.release.seeders) || 0));
   const target = preferred === '4k' ? '4K' : '1080p';
-  const ideal = (entry: typeof described[number]) => entry.quality === target && hasFrenchAudio(entry.language) && !entry.light;
+  const ideal = (entry: typeof described[number]) => entry.quality === target && hasFrenchAudio(entry.language) && !entry.light && !entry.av1;
   // #1076 : la conseillée tient sur le disque de destination quand une telle version existe.
   const fitting = fits ? described.filter(entry => fits(entry.release)) : described;
-  const best = fitting.find(ideal) ?? fitting[0] ?? described.find(ideal) ?? described[0];
+  // #1201 : une AV1 n'est conseillée que s'il n'existe aucune autre version.
+  const readable = (entry: typeof described[number]) => !entry.av1;
+  const best = fitting.find(ideal) ?? fitting.find(readable) ?? described.find(ideal) ?? described.find(readable) ?? fitting[0] ?? described[0];
   if (best) best.recommended = true;
   return best ? [best, ...described.filter(entry => entry !== best)] : described;
 }

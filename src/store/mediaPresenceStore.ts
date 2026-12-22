@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { useDownloadConfigStore } from './downloadConfigStore';
 import { executeGet, cleanUrl } from '../services/sonarrRadarr';
 import { checkPlexAvailability, PlexMediaInfo } from '../features/plex/plexAvailability';
+import { hasStalePlexEpisodeCoverage } from '../features/plex/plexSeriesCoverage';
 import { isDownloadFeatureEnabled } from '../features/downloads/downloadFeatureVisibility';
 import { episodePresenceKey } from '../features/downloads/episodePresenceKey';
 
@@ -250,7 +251,14 @@ export const useMediaPresenceStore = create<MediaPresenceStore>((set, get) => ({
       }
     }
 
-    const plexInfo = await plexPromise;
+    let plexInfo = await plexPromise;
+    // #1207 : un épisode arrivé après la dernière lecture de couverture ne doit pas masquer Plex pendant 24 h.
+    if (downloadsEnabled && mediaType === 'tv' && !forceRefresh && hasStalePlexEpisodeCoverage(plexInfo, episodesHasFile, Date.now())) {
+      const staleInfo = plexInfo;
+      plexInfo = await checkPlexAvailability({
+        tmdbId, tvdbId, imdbId, title, originalTitle, year, mediaType, forceRefresh: true, networkMode: 'active'
+      }).catch(() => staleInfo);
+    }
 
     const finalData: MediaPresenceData = {
       loading: false,

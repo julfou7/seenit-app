@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { findPlexAvailabilityOnServers, type PlexServerResource } from '../src/backend/plexAvailabilityBackend.ts';
-import { countAiredEpisodes, describePlexSeriesCoverage, getPlexEpisodeUrl, isPlexEpisodePresent, needsPlexSeriesCoverage, readPlexEpisodeCoverage } from '../src/features/plex/plexSeriesCoverage.ts';
+import { countAiredEpisodes, describePlexSeriesCoverage, getPlexEpisodeUrl, hasStalePlexEpisodeCoverage, isPlexEpisodePresent, needsPlexSeriesCoverage, readPlexEpisodeCoverage } from '../src/features/plex/plexSeriesCoverage.ts';
 
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const server: PlexServerResource = { name: 'PC-Julian', clientIdentifier: 'pms-1', accessToken: 'server-token', provides: 'server', connections: [{ uri: 'https://pms.example.test', local: false }] };
@@ -152,4 +152,20 @@ test('SEENIT-PLEX-013 « Lire » ouvre l’épisode précis par son ratingKey, j
   assert.deepEqual(readPlexEpisodeCoverage({ episodeCount: 1, episodes: ['1:1'], episodeKeys: { '1:2': '5' } }), { episodeCount: 1, episodes: ['1:1'] }, 'clé hors liste rejetée');
   const source = readFileSync('src/screens/EpisodeDetailModalCore.tsx', 'utf8');
   assert.match(source, /const episodeUrl = getPlexEpisodeUrl\(presence\.plexInfo, currentSeason, Number\(currentEpisode\?\.episode_number\)\);/);
+});
+
+test('SEENIT-PLEX-013 #1207 un épisode importé après la lecture de couverture relance une lecture, sans boucle', () => {
+  const now = 1_000_000_000;
+  const coverage = { available: true, episodes: ['2:6', '2:7'], coverageCheckedAt: now - 3 * 60 * 1000 };
+  // Dexter S2E8 : Sonarr a le fichier, la couverture lue avant l'import ne le connaît pas.
+  assert.equal(hasStalePlexEpisodeCoverage(coverage, { '2x7': true, '2x8': true }, now), true);
+  // Couverture toute fraîche : on laisse à Plex le temps de scanner, pas de relecture en rafale.
+  assert.equal(hasStalePlexEpisodeCoverage({ ...coverage, coverageCheckedAt: now - 30 * 1000 }, { '2x8': true }, now), false);
+  // Tous les fichiers Sonarr sont connus de Plex, ou l'épisode manquant n'a pas de fichier : rien à relire.
+  assert.equal(hasStalePlexEpisodeCoverage(coverage, { '2x7': true, '2x8': false }, now), false);
+  // Sans couverture exacte ni disponibilité, aucune conclusion (le parcours #255 s'en charge).
+  assert.equal(hasStalePlexEpisodeCoverage({ available: true, coverageCheckedAt: now - 3_600_000 }, { '2x8': true }, now), false);
+  assert.equal(hasStalePlexEpisodeCoverage({ available: false }, { '2x8': true }, now), false);
+  const store = readFileSync(new URL('../src/store/mediaPresenceStore.ts', import.meta.url), 'utf8');
+  assert.match(store, /hasStalePlexEpisodeCoverage\(plexInfo, episodesHasFile, Date\.now\(\)\)[\s\S]{0,200}forceRefresh: true/);
 });

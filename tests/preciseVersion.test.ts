@@ -73,3 +73,19 @@ test('SEENIT-DOWNLOAD-014 #879 version précise : une page, la même voie d’en
   // Une panne C411 reste une panne, distincte d'une absence de version.
   assert.match(page, /\{state === 'error' && <p role="alert"/);
 });
+
+test('SEENIT-DOWNLOAD-014 #1201 une release AV1 est signalée et jamais conseillée s’il existe une autre version', () => {
+  const described = describeReleases([
+    release(1, 'Dexter.Resurrection.S02E06.MULTi.2160p.WEB.AV1-WHY7726', 900),
+    release(2, 'Dexter.Resurrection.S02E06.MULTi.2160p.WEB.x265.DV.HDR10Plus-Amen', 40),
+    release(3, 'Dexter.Resurrection.S02E06.FRENCH.1080p.WEB-AV1', 500)
+  ], '4k', now);
+  assert.equal(described[0].release.id, 2, 'la x265 passe devant une AV1 mieux partagée');
+  assert.deepEqual(described.map(entry => [entry.release.id, entry.av1]), [[2, false], [1, true], [3, true]]);
+  // Faux positifs évités : « AV1 » doit être un mot du nom, pas un morceau (ex. « NAV10 », « SAV1E »).
+  assert.equal(describeReleases([release(4, 'Show.NAV1.S01E01.1080p', 5)], '1080p', now)[0].av1, false);
+  // Seulement des AV1 : la mieux placée reste conseillée, avec son avertissement.
+  const only = describeReleases([release(5, 'Show.S01E01.1080p.AV1', 10)], '1080p', now);
+  assert.deepEqual([only[0].recommended, only[0].av1], [true, true]);
+  assert.match(readFileSync('src/components/ReleaseVersionCard.tsx', 'utf8'), /\{entry\.av1 && <span data-av1-warning[^>]*>AV1 : souvent mal lue par la TV \(image délavée\)<\/span>\}/);
+});

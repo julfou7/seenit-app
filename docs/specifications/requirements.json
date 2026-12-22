@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.384",
+  "applicationVersion": "1.4.385",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -255,6 +255,10 @@
         "apk"
       ],
       "tests": [
+        {
+          "file": "tests/preciseVersion.test.ts",
+          "contains": "SEENIT-DOWNLOAD-014 #1201 une release AV1 est signalée et jamais conseillée s’il existe une autre version"
+        },
         {
           "file": "tests/movieProgramming.test.ts",
           "contains": "DlFilm programmer un film à venir : surveillé dans la qualité choisie, sans aucune recherche"
@@ -1845,6 +1849,10 @@
         {
           "file": "tests/plexSeriesCoverage.test.ts",
           "contains": "SEENIT-PLEX-013 « Lire » ouvre l’épisode précis par son ratingKey, jamais la série à sa place"
+        },
+        {
+          "file": "tests/plexSeriesCoverage.test.ts",
+          "contains": "SEENIT-PLEX-013 #1207 un épisode importé après la lecture de couverture relance une lecture, sans boucle"
         }
       ]
     },
