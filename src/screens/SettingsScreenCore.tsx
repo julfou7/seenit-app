@@ -38,6 +38,7 @@ import { performPlexSync } from '../features/plex/syncPlex';
 import { isPlexSyncTerminal } from '../features/plex/plexSyncPresentation';
 import { serverStatusLabel } from '../features/plex/plexSyncProgressModel';
 import { ReleaseHistoryViewer } from '../components/ChangelogViewer';
+import { JellyfinSettings, useJellyfinAccount, useJellyfinState } from '../components/settings/JellyfinSettings';
 import { DownloadFeatureSettingsRow } from '../components/DownloadFeatureSettingsCard';
 import {
   SettingsCard,
@@ -95,7 +96,7 @@ const ANDROID_ALERTS = [
   { channelId: 'seenit_updates', icon: Package, label: 'Mise à jour de SeenIt', sub: 'Nouvelle version disponible ou téléchargée' },
 ] as const;
 
-type SettingsPage = 'plats' | 'notifs' | 'amis' | 'plex' | 'devices' | 'compte' | 'app';
+type SettingsPage = 'plats' | 'notifs' | 'amis' | 'plex' | 'jellyfin' | 'devices' | 'compte' | 'app';
 type NotificationPermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 const PLEX_FRESH_MS = 24 * 60 * 60 * 1000;
 
@@ -700,6 +701,8 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
               tone: Date.now() - plexLastSync < PLEX_FRESH_MS ? 'ok' : 'warn',
             }
             : { text: 'Connecté · jamais synchronisé', tone: 'warn' };
+  const jellyfinAccount = useJellyfinAccount(user?.uid);
+  const jellyfinState = useJellyfinState(user?.uid, jellyfinAccount, formatSettingsAgo);
   const plexServers = plexReport?.progress?.uid === user?.uid ? plexReport?.progress?.servers || [] : [];
   const plexLinkedCount = shows.filter(show => Boolean(show.plexGuid || show.plexSlug)).length;
   const accountCounts = {
@@ -923,6 +926,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         </>
       ),
     },
+    jellyfin: { title: 'Jellyfin', content: <JellyfinSettings uid={user?.uid} account={jellyfinAccount} state={jellyfinState} /> },
     plex: {
       title: 'Plex',
       content: !user ? (
@@ -1072,6 +1076,7 @@ export function SettingsScreen({ onClose }: { onClose?: () => void } = {}) {
         <SettingsGroup title="Connexions" foot="État vérifié à l’ouverture des Réglages.">
           {/* #403 (retour du 15/11) : les intégrations elles-mêmes, pas le serveur SeenIt. */}
           <SettingsRow icon={Server} label="Plex" sub={plexState.text} tone={plexState.tone} dot={Boolean(plexState.tone)} onClick={() => setPage('plex')} />
+          <SettingsRow icon={Server} label="Jellyfin" sub={jellyfinState.text} tone={jellyfinState.tone} dot={Boolean(jellyfinState.tone)} onClick={() => setPage('jellyfin')} />
           {integrationHealth.map(result => { const state = describeIntegration(result); return <SettingsRow key={result.key} icon={Download} label={result.label} sub={state.text} tone={state.tone} dot />; })}
           {/* Retour du 15/11 : espace libre des disques de Sonarr/Radarr, relu à chaque ouverture des Réglages. */}
           {diskStatus?.map(disk => <SettingsRow key={disk.label} icon={HardDrive} label={`Disque ${disk.label}`} sub={describeDisk(disk)} tone={diskTone(disk)} dot />)}

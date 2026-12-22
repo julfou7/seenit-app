@@ -33,8 +33,9 @@ export interface ProfileViewing {
   platform: string;
   watchedAt: number;
   timeKnown: boolean;
-  /** L'heure vient d'une lecture Plex (heure réelle), pas d'un Vu marqué dans l'app (heure du geste). */
+  /** L'heure vient d'une lecture Plex ou Jellyfin (heure réelle), pas d'un Vu marqué dans l'app (heure du geste). */
   plexTime?: boolean;
+  jellyfin?: boolean;
   minutes: number;
   /** Retour v1.4.294 : marqué d'un coup avec d'autres épisodes de la série ; compté comme vu, jamais comme soirée. */
   catchUp?: boolean;
@@ -85,6 +86,11 @@ export function formatProfileUndatedNote(undated: number): string | null {
   return `${undated.toLocaleString('fr-FR')} ${undated > 1 ? 'visionnages sans date ne sont pas comptés' : 'visionnage sans date n’est pas compté'} (import sans date de visionnage).`;
 }
 
+const playerNameOf = (record: unknown): 'Plex' | 'Jellyfin' | null => {
+  const source = viewingSourceOf(record);
+  return source === 'plex' ? 'Plex' : source === 'jellyfin' ? 'Jellyfin' : null;
+};
+
 /** Un visionnage daté par épisode ou film vu, uniquement sur preuve de date. */
 export function collectProfileViewings(shows: readonly Show[]): ProfileViewing[] {
   const viewings: ProfileViewing[] = [];
@@ -101,9 +107,10 @@ export function collectProfileViewings(shows: readonly Show[]): ProfileViewing[]
         ...base,
         mediaType: 'movie',
         season: 0,
-        platform: viewingSourceOf(record) === 'plex' ? 'Plex' : platform,
+        platform: playerNameOf(record) ?? platform,
         ...timing,
-        plexTime: viewingSourceOf(record) === 'plex',
+        plexTime: playerNameOf(record) !== null,
+        ...(viewingSourceOf(record) === 'jellyfin' ? { jellyfin: true } : {}),
         ...(viewingSourceOf(record) === 'tvtime' ? { imported: true } : {}),
         minutes: asPositiveNumber(record?.runtime) || MOVIE_MINUTES,
       });
@@ -117,9 +124,10 @@ export function collectProfileViewings(shows: readonly Show[]): ProfileViewing[]
         ...base,
         mediaType: 'tv',
         season,
-        platform: viewingSourceOf(record) === 'plex' ? 'Plex' : platform,
+        platform: playerNameOf(record) ?? platform,
         ...timing,
-        plexTime: viewingSourceOf(record) === 'plex',
+        plexTime: playerNameOf(record) !== null,
+        ...(viewingSourceOf(record) === 'jellyfin' ? { jellyfin: true } : {}),
         ...(viewingSourceOf(record) === 'tvtime' ? { imported: true } : {}),
         minutes: asPositiveNumber(record?.runtime) || EPISODE_MINUTES,
       });
@@ -292,8 +300,10 @@ export function defaultProfileYear(viewings: readonly ProfileViewing[], now = Da
 export interface ProfilePunchCard {
   /** Début de chaque tranche de trois heures : 0, 3, … 21. */
   hours: number[];
-  /** `plex` : heures réelles de lecture Plex ; `mark` : heure à laquelle les Vu ont été marqués. */
+  /** `plex` : heures réelles de lecture (Plex, Jellyfin) ; `mark` : heure à laquelle les Vu ont été marqués. */
   source: 'plex' | 'mark';
+  /** Lecteurs dont viennent ces heures, pour la légende. */
+  players: string;
   rows: number[][];
   slot: { day: number; fromHour: number; toHour: number } | null;
 }
@@ -325,6 +335,7 @@ function buildPunchCard(all: readonly ProfileViewing[]): ProfilePunchCard {
   const plex = timed.filter(viewing => viewing.plexTime);
   const source = plex.length >= PROFILE_PUNCH_PLEX_MIN ? 'plex' : 'mark';
   const viewings = source === 'plex' ? plex : timed;
+  const players = [plex.some(viewing => !viewing.jellyfin) ? 'Plex' : '', plex.some(viewing => viewing.jellyfin) ? 'Jellyfin' : ''].filter(Boolean).join(' et ');
   const grid = Array.from({ length: 7 }, () => new Array<number>(PUNCH_SLOTS).fill(0));
   for (const viewing of viewings) {
     const date = new Date(viewing.watchedAt);
@@ -339,7 +350,7 @@ function buildPunchCard(all: readonly ProfileViewing[]): ProfilePunchCard {
     grid.forEach((row, day) => row.forEach((value, index) => { if (value > grid[bestDay][bestSlot]) { bestDay = day; bestSlot = index; } }));
     slot = { day: bestDay, fromHour: hours[bestSlot], toHour: (hours[bestSlot] + PUNCH_SLOT_HOURS) % 24 };
   }
-  return { hours, source, rows, slot };
+  return { hours, source, players, rows, slot };
 }
 
 const hourLabel = (hour: number) => hour === 0 ? 'minuit' : `${hour} h`;

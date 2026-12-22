@@ -248,9 +248,9 @@ export function ProAnalyticsDashboard({
       {/* 5. Quand tu regardes */}
       {level >= 3 && <Reveal label="Quand tu regardes">
         {() => <>
-          <Head title="Quand tu regardes" note={stats.punch.source === 'plex' ? 'heures de lecture Plex' : 'heure des Vu'} />
+          <Head title="Quand tu regardes" note={stats.punch.source === 'plex' ? `heures de lecture ${stats.punch.players}` : 'heure des Vu'} />
           <p className="moi-note">{stats.punch.slot ? <>Ton créneau : <b className="moi-glow-text">{formatProfilePunchSlot(stats.punch.slot)}</b></> : 'Les heures apparaissent dès qu’un visionnage est daté à la minute.'}</p>
-          {stats.punch.slot && stats.punch.source === 'mark' && <p className="moi-aside">Calculé à l’heure où tu marques Vu dans l’app, qui peut être bien après le visionnage. Les lectures Plex donnent l’heure réelle et prennent le relais dès qu’elles sont assez nombreuses.</p>}
+          {stats.punch.slot && stats.punch.source === 'mark' && <p className="moi-aside">Calculé à l’heure où tu marques Vu dans l’app, qui peut être bien après le visionnage. Les lectures Plex ou Jellyfin donnent l’heure réelle et prennent le relais dès qu’elles sont assez nombreuses.</p>}
           <div className="moi-punch" role="img" aria-label={stats.punch.slot ? `Créneau le plus regardé : ${formatProfilePunchSlot(stats.punch.slot)}` : 'Aucune heure de visionnage connue'}>
             <span />
             {stats.punch.hours.map(hour => <span key={hour} className="moi-punch-hour">{hour} h</span>)}

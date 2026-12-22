@@ -11,6 +11,7 @@ test('SEENIT-PROFILE-007 trois origines de visionnage : TV Time, SeenIt, Plex, a
   assert.equal(viewingSourceOf({ source: 'tvtime' }), 'tvtime');
   assert.equal(viewingSourceOf({ source: 'seenit' }), 'seenit');
   assert.equal(viewingSourceOf({ source: 'plex' }), 'plex');
+  assert.equal(viewingSourceOf({ source: 'jellyfin' }), 'jellyfin');
   assert.equal(viewingSourceOf({ plexImported: true }), 'plex', 'ancienne étiquette Plex');
   assert.equal(viewingSourceOf({ importedFrom: 'tvtime' }), 'tvtime', 'étiquette de la v1.4.295');
   assert.equal(viewingSourceOf({ watchedAt: 1 }), null, 'ancien Vu sans étiquette : origine inconnue');
@@ -20,6 +21,13 @@ test('SEENIT-PROFILE-007 trois origines de visionnage : TV Time, SeenIt, Plex, a
   } } as unknown as Show;
   const viewings = collectProfileViewings([show]);
   assert.deepEqual(viewings.map(viewing => [viewing.plexTime, viewing.imported === true]), [[true, false], [false, true], [false, false]]);
+});
+
+test('SEENIT-PROFILE-007 une lecture Jellyfin porte son nom et compte comme une heure réelle', () => {
+  const show = { id: 's', title: 'S', mediaType: 'tv', seenEpisodes: ['1x1'], episodeRecords: { '1x1': { watchedAt: 1_700_000_000_000, source: 'jellyfin' } } } as unknown as Show;
+  const [viewing] = collectProfileViewings([show]);
+  assert.deepEqual([viewing.platform, viewing.plexTime, viewing.jellyfin], ['Jellyfin', true, true]);
+  assert.match(read('src/components/HistoryFeed.tsx'), / · lu sur \$\{item\.player\}/);
 });
 
 test('SEENIT-PROFILE-007 chaque écriture de Vu pose son origine', () => {

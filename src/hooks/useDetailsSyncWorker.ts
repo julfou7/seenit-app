@@ -517,9 +517,15 @@ export function useDetailsSyncWorker() {
       writeAutoSyncRun(uid, 'plex', now);
       void performPlexSync({ delta: true, silent: false }).catch(logWorkerError);
     };
+    // Chargé à part : le démarrage n'embarque rien de Jellyfin (SEENIT-JELLYFIN-002).
+    const runJellyfinSync = () => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !visible() || isFirestoreReadBrakeEngaged(uid)) return;
+      void import('../features/jellyfin/jellyfinAutoSync').then(jellyfin => jellyfin.runDueJellyfinSync(uid)).catch(logWorkerError);
+    };
     const schedule = () => {
       if (!visible() || !auth.currentUser) { cancelPending(); return; }
-      if (plexTimer === null) plexTimer = setTimeout(() => { plexTimer = null; runPlexSync(); }, 2000);
+      if (plexTimer === null) plexTimer = setTimeout(() => { plexTimer = null; runPlexSync(); runJellyfinSync(); }, 2000);
       if (detailsTimer === null) detailsTimer = setTimeout(() => { detailsTimer = null; runSync(); }, 5000);
     };
     const unsubscribe = auth.onAuthStateChanged(() => { cancelPending(); schedule(); });

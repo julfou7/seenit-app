@@ -82,3 +82,7 @@
 @keyframes regFade{from{opacity:0}to{opacity:1}}
 @keyframes regSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.reg-page,.reg-confirm{animation:none}.reg-spin{animation-duration:2.4s}}
+.reg-form{display:flex;flex-direction:column;gap:12px}
+.reg-field{display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600;color:#A1A1AA}
+.reg-field input{min-height:46px;padding:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:#1C1C1F;color:#fff;font-size:16px;font-weight:500}
+.reg-field input:focus-visible{outline:2px solid #E5A93D;outline-offset:1px}

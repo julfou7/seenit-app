@@ -1916,6 +1916,70 @@
       ]
     },
     {
+      "id": "SEENIT-JELLYFIN-001",
+      "title": "Connexion directe de l’appareil au serveur Jellyfin",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-001 l’adresse saisie devient une base sûre : jamais de HTTP implicite sur Internet"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-001 la connexion n’envoie le mot de passe qu’au serveur reconnu, sans suivre de redirection"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-JELLYFIN-002",
+      "title": "Lectures Jellyfin importées avec les garde-fous de Plex",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 synchro complète : films et épisodes vus importés avec leur date, par identifiants exacts"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 un Vu SeenIt ou Plex n’est jamais réécrit ; seule une date non prouvée est complétée"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 un « non vu » ne retire que ce que ce compte Jellyfin a importé, jamais une lecture relancée"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 synchro rapide : lit la suite, ne relit pas la bibliothèque sans nouveauté et respecte un retrait SeenIt"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 une panne ou une déconnexion n’enregistre rien et garde le curseur"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 lit une grande bibliothèque par pages"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 Plex et Jellyfin écrivent la bibliothèque l’un après l’autre"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 synchro automatique : 6 h après une réussite, 1 h après un essai, une découverte par jour"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 dates .NET et identifiants externes mal formés"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-COST-001",
       "title": "Production GCP bornée en Europe pour viser 0,00 € récurrent",
       "targets": [
@@ -2138,6 +2202,21 @@
         {
           "file": "tests/plexTokenSealing.test.ts",
           "contains": "SEENIT-SECURITY-007 le jeton Plex n’est écrit et lu que par le backend, la révocation compare l’empreinte"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-SECURITY-008",
+      "title": "Le jeton Jellyfin est scellé côté serveur et jamais gardé sur l’appareil",
+      "targets": [
+        "pwa",
+        "apk",
+        "backend"
+      ],
+      "tests": [
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-SECURITY-008 le jeton Jellyfin est scellé par le backend, qui n’appelle jamais le serveur de l’utilisateur"
         }
       ]
     },

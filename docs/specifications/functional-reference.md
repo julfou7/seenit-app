@@ -58,6 +58,7 @@ Les routes backend produit sont :
 - `POST /api/plex/history` (`/api/plex-sync` alias) : full/delta Plex ;
 - `POST /api/plex/history/cancel` : arrête la collecte Plex en cours du compte pour un `syncId` (APK, #1158) ;
 - `POST /api/plex/availability` et `GET|POST /api/plex/resolve-slug` : disponibilité et ouverture ;
+- `GET|PUT /api/settings/jellyfin/token` : jeton Jellyfin scellé du compte ; le serveur Jellyfin est appelé par l'appareil seul ;
 - `POST /api/c411/test` et `POST /api/c411/search` : test/recherche C411 ;
 - `POST /api/service-proxy` : allowlist Sonarr/Radarr/qBittorrent ;
 - `POST /api/devices/register` et `DELETE /api/devices/:installationId` : appareil de notification ;
@@ -120,6 +121,11 @@ servent que des releases officielles, avec un débit borné.
   commencée y figure avec « N à rattraper » après la date ; huit cartes au plus (`SEENIT-UX-025`).
   Une section « Bientôt disponible » non vide compte comme du contenu : À voir n'affiche pas « Rien à regarder pour
   le moment » à côté, même si « Pas vu depuis un moment » est masquée et qu'il n'y a ni film ni autre série (#1140).
+- **Jellyfin** (`SEENIT-JELLYFIN-001`, `-002`) : Réglages → Connexions → Jellyfin associe un serveur (adresse, identifiant,
+  mot de passe non enregistré), puis importe les films et épisodes vus avec leur date. « Synchroniser maintenant » lit
+  les nouveautés, « Synchro complète » relit tout, titres démarqués compris ; une rapide part seule toutes les 6 h. Un
+  serveur local en HTTP se synchronise depuis l'APK sur le réseau de la maison ; la PWA demande un serveur en HTTPS. Le
+  menu d'un visionnage de l'historique dit « lu sur Plex » ou « lu sur Jellyfin ».
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.
@@ -140,7 +146,7 @@ servent que des releases officielles, avec un débit borné.
 | Bibliothèque, progression, note, favori média, archive | Compte, partagée PWA/APK |
 | Plateformes de streaming et préférences de notification | Compte, partagées PWA/APK |
 | Corrections personnelles d’âge conseillé (`mediaType + TMDB ID`) | Compte, partagées PWA/APK |
-| Jeton/curseur Plex et réglages C411/Arr/qBit | Compte, partagés PWA/APK, isolés par UID |
+| Jeton/curseur Plex, compte/curseur Jellyfin et réglages C411/Arr/qBit | Compte, partagés PWA/APK, isolés par UID |
 | Activation de la fonctionnalité Téléchargements | Compte, partagée PWA/APK, désactivée par défaut et isolée par UID |
 | Intentions de téléchargement | Compte, partagées PWA/APK |
 | News lues et rappels métier | Compte, partagés PWA/APK |
@@ -457,7 +463,7 @@ période (mois, semaines, rythme, jours d'affilée, records, marathons, année e
 les visionnages depuis le jour de l'inscription à SeenIt (ou du premier import, s'il est postérieur), sans les rattrapages : trois épisodes ou plus d'une
 même série marqués à moins de cinq minutes d'écart) : ceux-là restent comptés comme vus mais ne font ni marathon,
 ni journée record, ni heure de soirée. « Tes rendez-vous » met en valeur les séries suivies semaine après semaine
-(« MobLand, chaque vendredi soir · 8 semaines d'affilée »). Chaque Vu porte son origine (TV Time, SeenIt ou Plex, `SEENIT-PROFILE-007`) : l'import
+(« MobLand, chaque vendredi soir · 8 semaines d'affilée »). Chaque Vu porte son origine (TV Time, SeenIt, Plex ou Jellyfin, `SEENIT-PROFILE-007`) : l'import
 TV Time reste hors des chiffres par période ; les anciens Vu sans origine ne sont pas réétiquetés. Le panneau de synchro Plex affiche l'état de chaque serveur et de l'historique du compte (ok, en cours, hors ligne,
 inaccessible), puis un seul résultat pour la bibliothèque SeenIt : « N changements · N Vus datés · N erreurs », en rouge
 s'il y a une erreur (v1.4.307) ; les compteurs détaillés restent dans le journal de diagnostic. Un film regardé puis supprimé du serveur

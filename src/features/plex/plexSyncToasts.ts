@@ -16,14 +16,14 @@ export function summarizePlexSyncedItems(items: readonly PlexSyncedToastItem[]):
   return [watched ? `${watched} vu${watched > 1 ? 's' : ''}` : '', added ? `${added} ajouté${added > 1 ? 's' : ''} à voir` : '', removed ? `${removed} retiré${removed > 1 ? 's' : ''} du suivi` : ''].filter(Boolean).join(' · ');
 }
 
-export function announcePlexSyncedItems(items: readonly PlexSyncedToastItem[]): void {
+export function announcePlexSyncedItems(items: readonly PlexSyncedToastItem[], source: 'Plex' | 'Jellyfin' = 'Plex'): void {
   const { showToast } = useToastStore.getState();
   if (items.length > PLEX_ITEM_TOAST_LIMIT) {
-    showToast({ title: 'Plex', subtitle: summarizePlexSyncedItems(items), action: 'Synchronisation Plex • Bilan' }, 'success', undefined, undefined, 6000);
+    showToast({ title: source, subtitle: summarizePlexSyncedItems(items), action: `Synchronisation ${source} • Bilan` }, 'success', undefined, undefined, 6000);
     return;
   }
   for (const item of items) {
-    const action = item.isWatchlistRemoval ? 'Watchlist Plex • Retiré du suivi' : item.isWatchlist ? 'Watchlist Plex • Ajouté à voir' : 'Vu sur Plex • Synchronisé';
+    const action = item.isWatchlistRemoval ? 'Watchlist Plex • Retiré du suivi' : item.isWatchlist ? 'Watchlist Plex • Ajouté à voir' : `Vu sur ${source} • Synchronisé`;
     showToast({ title: item.title, subtitle: item.subtitle, action, posterPath: item.posterPath }, 'success', item.show, undefined, 5000);
   }
 }

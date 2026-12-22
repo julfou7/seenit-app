@@ -164,6 +164,7 @@ test('SEENIT-PROFILE-003 retour terrain v1.4.291 : grille sur les heures Plex, t
   const plexEvenings = Array.from({ length: PROFILE_PUNCH_PLEX_MIN }, (_, index) => ({ ...view('b', at(2026, 2, 1 + index, 22)), plexTime: true }));
   const withPlex = buildProfileYearStats([...morningMarks, ...plexEvenings], 2026, NOW).punch;
   assert.equal(withPlex.source, 'plex');
+  assert.equal(withPlex.players, 'Plex');
   assert.equal(withPlex.slot?.fromHour, 21, 'les Vu marqués le matin ne déplacent plus le créneau');
   const marksOnly = buildProfileYearStats([...morningMarks, ...plexEvenings.slice(1)], 2026, NOW).punch;
   assert.equal(marksOnly.source, 'mark', 'sous vingt lectures Plex, la grille dit qu’elle montre l’heure des Vu');
@@ -177,7 +178,7 @@ test('SEENIT-PROFILE-003 retour terrain v1.4.291 : grille sur les heures Plex, t
   const dashboard = read('src/components/ProAnalyticsDashboard.tsx');
   assert.match(dashboard, /<div key=\{badge\.id\} className="moi-badge">/);
   assert.doesNotMatch(dashboard, /closestBadge/);
-  assert.match(dashboard, /stats\.punch\.source === 'plex' \? 'heures de lecture Plex' : 'heure des Vu'/);
+  assert.match(dashboard, /stats\.punch\.source === 'plex' \? `heures de lecture \$\{stats\.punch\.players\}` : 'heure des Vu'/);
   assert.match(read('src/screens/moi.css'), /\.moi-root \.home-load-more:last-child\{margin-bottom:8px\}/);
 });
 
