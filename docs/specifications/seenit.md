@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.392**
+Version applicative : **1.4.393**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -304,6 +304,10 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   400 derniers) sont gardés sur l'appareil (`dismissed_news_ids`) et dans `news_preferences.dismissedIds`,
   fusionnés à l'ouverture : une carte retirée ne revient ni à l'actualisation ni sur un autre appareil, et ne
   compte plus dans le badge.
+  Quatrième retour terrain du 22/12/2026 (« appui long sur l'icône pour masquer les actualités, Ludo n'aime pas ») :
+  un appui long (550 ms) sur le bouton Actualités d'À voir le masque, avec un toast « Annuler » ; rien n'est plus
+  chargé ni compté. L'interrupteur « Actualités » de Réglages → Application les remet (drapeau par compte
+  `home_news_visible`, affiché par défaut).
 
 ### 3.1 Amis
 

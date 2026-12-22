@@ -22,3 +22,8 @@ export function useAnimatedBadges() {
 export function useStaleSeriesSection() {
   return useUserScopedFlag('home_stale_series_visible', true);
 }
+
+/** Bouton Actualités d'À voir : affiché par défaut ; un appui long le masque, les Réglages le remettent. */
+export function useNewsButtonVisible() {
+  return useUserScopedFlag('home_news_visible', true);
+}

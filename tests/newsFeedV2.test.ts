@@ -220,3 +220,14 @@ test('SEENIT-NEWS-002 retour terrain 3 : rien en anglais, glisser à droite reti
   assert.match(screen, /showToast\('Actualité retirée'/, 'annulable comme une notification');
   assert.match(readFileSync('src/features/news/newsFeedBadge.ts', 'utf8'), /visibleNewsEntries\(/, 'le compteur ignore les cartes retirées');
 });
+
+test('SEENIT-NEWS-002 retour terrain 4 : appui long sur le bouton Actualités pour les masquer, remises depuis les Réglages', () => {
+  const bell = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
+  assert.match(bell, /\{newsVisible && <button type="button" className="home-news-button"/, 'bouton absent une fois masqué');
+  assert.match(bell, /setTimeout\(\(\) => \{\s*newsPressFired\.current = true; setNewsVisible\(false\);/, 'appui long = masquer');
+  assert.match(bell, /if \(newsPressFired\.current\) \{ newsPressFired\.current = false; return; \}/, 'l’appui long n’ouvre pas l’écran');
+  assert.match(bell, /showToast\('Actualités masquées\. Tu peux les remettre dans les Réglages\.', 'info', undefined, \(\) => setNewsVisible\(true\)\)/);
+  assert.match(bell, /if \(!uid \|\| newsOpen \|\| !newsVisible\) return;/, 'rien n’est chargé quand elles sont masquées');
+  assert.match(readFileSync('src/hooks/useAnimatedBadges.ts', 'utf8'), /useUserScopedFlag\('home_news_visible', true\)/, 'affichées par défaut, par compte');
+  assert.match(readFileSync('src/screens/SettingsScreenCore.tsx', 'utf8'), /label="Actualités" sub=\{newsButtonVisible \? /, 'interrupteur dans les Réglages');
+});
