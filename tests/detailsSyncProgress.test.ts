@@ -10,7 +10,7 @@ test('SEENIT-UX-014 les deux synchronisations conservent la finale avant de supp
   const bundle = await build({
     entryPoints: ['src/hooks/useDetailsSyncWorker.ts'], bundle: true, write: false, platform: 'node', format: 'cjs',
     plugins: [{ name: 'details-sync-ports', setup(builder) {
-      builder.onResolve({ filter: /^(?:react|firebase\/firestore)$|\/(?:firebase|tmdb|utils|syncStore|showsStore|syncPlex|plexStorage|logStore)$/ }, args => ({ path: args.path.split('/').at(-1)!, namespace: 'ports' }));
+      builder.onResolve({ filter: /^(?:react|firebase\/firestore)$|\/(?:firebase|tmdb|utils|syncStore|showsStore|syncPlex|jellyfinSyncEngine|plexStorage|logStore)$/ }, args => ({ path: args.path.split('/').at(-1)!, namespace: 'ports' }));
       builder.onLoad({ filter: /.*/, namespace: 'ports' }, () => ({ contents: `
         const p=()=>globalThis.__ports;
         export const appLogger={warn:()=>{},info:()=>{},error:()=>{}}; export const useEffect=()=>{}; export const useRef=()=>({current:null});
@@ -22,6 +22,7 @@ test('SEENIT-UX-014 les deux synchronisations conservent la finale avant de supp
         export const tmdb={getShowDetails:async()=>({ok:true,value:p().details}),getMediaDetails:async()=>({ok:true,value:p().details}),getSeasonDetails:async()=>p().seasonFailure?({ok:false,error:new Error("503")}):({ok:true,value:p().season})};
         export const useSyncStore={getState:()=>({setSyncStatus:()=>{},setQuotaExceeded:()=>{},resetQuotaError:()=>{},isQuotaExceeded:false})};
         export const useShowsStore={getState:()=>({shows:[p().show],updateShowOptimistic:()=>{}})};
+        export const performJellyfinSync=async()=>{};
         export const performPlexSync=async()=>{}; export const getPlexLastSyncTimestamp=()=>0;export const getStoredPlexToken=()=>null;
         export const getTodayStr=()=>'2026-10-21';export const computeAutoArchiveStatus=()=>false;
         export const getNextEpisodeNumber=()=>({season:1,episode:1,episodeData:p().season.episodes[0]});

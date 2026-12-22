@@ -1,12 +1,13 @@
-import { VIEWING_SOURCE_PLEX, viewingSourceOf } from '../history/viewingSource.ts';
+import { VIEWING_SOURCE_PLEX, viewingSourceOf, type ViewingSource } from '../history/viewingSource.ts';
 
 /**
  * SEENIT-PLEX-005 (#954) : un film ou épisode déjà vu dans SeenIt mais sans date de visionnage prouvée
  * (import TV Time, film importé sans enregistrement `movie`, heure inconnue) reçoit la date réelle de sa lecture
  * Plex. Un Vu marqué dans SeenIt ou déjà daté par Plex n'est jamais réécrit, et cette date ne donne pas à Plex la
- * propriété de la progression (`plexImported` n'est pas posé).
+ * propriété de la progression (`plexImported` n'est pas posé). Une lecture Jellyfin suit la même règle
+ * (SEENIT-JELLYFIN-002).
  */
-export function datePlexWatchedRecord(record: unknown, viewedAt: number | null): Record<string, unknown> | null {
+export function datePlexWatchedRecord(record: unknown, viewedAt: number | null, playbackSource: ViewingSource = VIEWING_SOURCE_PLEX): Record<string, unknown> | null {
   if (viewedAt === null || !Number.isFinite(viewedAt) || viewedAt <= 0) return null;
   const current = record && typeof record === 'object' ? record as Record<string, unknown> : null;
   const source = viewingSourceOf(current);
@@ -16,12 +17,12 @@ export function datePlexWatchedRecord(record: unknown, viewedAt: number | null):
   // l'import ou du marquage — reçoit la date prouvée de sa lecture Plex, puis ne bouge plus. Un import TV Time est
   // toujours daté par Plex ; un Vu marqué dans SeenIt ne l'est jamais.
   if (current?.watchedTimeKnown === true && source !== 'tvtime') return null;
-  return { ...(current || {}), watchedAt: viewedAt, watchedTimeKnown: true, source: VIEWING_SOURCE_PLEX };
+  return { ...(current || {}), watchedAt: viewedAt, watchedTimeKnown: true, source: playbackSource };
 }
 
 /** Le même titre avec l'enregistrement `key` daté par Plex, ou null s'il n'y a rien à dater. */
-export function withPlexDate<T extends { episodeRecords?: Record<string, unknown>; lastWatchedAt?: number; updatedAt?: number }>(show: T, key: string, viewedAt: number | null): T | null {
-  const dated = datePlexWatchedRecord(show.episodeRecords?.[key], viewedAt);
+export function withPlexDate<T extends { episodeRecords?: Record<string, unknown>; lastWatchedAt?: number; updatedAt?: number }>(show: T, key: string, viewedAt: number | null, playbackSource: ViewingSource = VIEWING_SOURCE_PLEX): T | null {
+  const dated = datePlexWatchedRecord(show.episodeRecords?.[key], viewedAt, playbackSource);
   if (!dated || viewedAt === null) return null;
   return { ...show, episodeRecords: { ...(show.episodeRecords || {}), [key]: dated }, lastWatchedAt: Math.max(Number(show.lastWatchedAt) || 0, viewedAt), updatedAt: Date.now() };
 }

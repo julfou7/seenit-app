@@ -1,0 +1,35 @@
+import { PLEX_AUTO_SYNC_INTERVAL_MS, PLEX_AUTO_SYNC_RETRY_MS } from '../plex/plexAutoSync.ts';
+import { lastAutoSyncRun, writeAutoSyncRun } from '../../lib/autoSyncThrottle.ts';
+import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation.ts';
+
+/** Ce que l'appareil retient du compte, pour ne pas relire Firestore à chaque ouverture. */
+export interface JellyfinHint { connected: boolean; checkedAt: number; lastSync: number | null }
+
+const HINT_FIELD = 'jellyfin_account_v1';
+export const readJellyfinHint = (uid: string): JellyfinHint | null => readUserScopedJson<JellyfinHint | null>(uid, HINT_FIELD, null);
+export const writeJellyfinHint = (uid: string, hint: JellyfinHint): void => { writeUserScopedJson(uid, HINT_FIELD, hint); };
+
+const DISCOVERY_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * SEENIT-JELLYFIN-002 : même rythme que Plex (6 h après une réussite, 1 h après un échec). Sans compte connu sur cet
+ * appareil, une seule lecture par jour vérifie s'il a été connecté ailleurs.
+ */
+export function isJellyfinAutoSyncDue(hint: JellyfinHint | null, lastAttempt: number | undefined, now: number): boolean {
+  if (lastAttempt !== undefined && now - lastAttempt < PLEX_AUTO_SYNC_RETRY_MS) return false;
+  if (!hint) return true;
+  if (!hint.connected) return now - hint.checkedAt >= DISCOVERY_INTERVAL_MS;
+  return !hint.lastSync || now - hint.lastSync >= PLEX_AUTO_SYNC_INTERVAL_MS;
+}
+
+const lastRuns = new Map<string, number>();
+
+/** Silencieuse en cas d'échec : un serveur de la maison est souvent hors de portée. */
+export async function runDueJellyfinSync(uid: string): Promise<void> {
+  const now = Date.now();
+  if (!isJellyfinAutoSyncDue(readJellyfinHint(uid), lastAutoSyncRun(uid, 'jellyfin', lastRuns.get(uid)), now)) return;
+  lastRuns.set(uid, now);
+  writeAutoSyncRun(uid, 'jellyfin', now);
+  const { performJellyfinSync } = await import('./jellyfinSyncEngine');
+  await performJellyfinSync({ delta: true, silent: true });
+}

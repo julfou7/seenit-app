@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.390**
+Version applicative : **1.4.391**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -1371,6 +1371,32 @@ pour le cache des sagas et univers.
 - La déduplication finale utilise `movie:<tmdbId>` ou
   `tv:<tmdbId>:S<saison>:E<épisode>`.
 
+## 6 bis. Synchronisation Jellyfin
+
+- **SEENIT-JELLYFIN-001** — Connexion à un serveur Jellyfin (#1200). L'utilisateur saisit l'adresse de son serveur,
+  son identifiant et son mot de passe dans Réglages → Connexions → Jellyfin. **L'appareil appelle directement le
+  serveur**, qui est auto-hébergé et souvent joignable depuis la seule maison ; le backend SeenIt ne le contacte
+  jamais. Le serveur est d'abord reconnu par sa réponse publique, puis le mot de passe ne lui est envoyé qu'une fois et
+  n'est jamais enregistré. Sans protocole saisi, le HTTP n'est essayé que pour une adresse locale ; une adresse
+  publique est essayée en HTTPS. Aucune redirection n'est suivie. La PWA, servie en HTTPS, exige un serveur en HTTPS et
+  le dit ; l'APK accepte aussi une adresse locale en HTTP. Déconnecter supprime le compte et révoque son jeton chez
+  Jellyfin quand le serveur répond ; l'historique SeenIt ne change pas.
+- **SEENIT-JELLYFIN-002** — Une lecture Jellyfin suit les garde-fous de Plex :
+  - **Identité exacte.** Un film ou la série parente d'un épisode est reconnu par ses identifiants TMDB, IMDb ou TVDB,
+    jamais par son titre ni par l'identifiant de l'épisode. Un titre sans identifiant est compté « non reconnu » ; un
+    épisode sans numéro est écarté. Un fichier double marque ses deux épisodes. Une panne TMDB arrête la synchro.
+  - **Progression.** Le Vu créé porte l'origine `jellyfin` et la date de lecture du serveur. Un Vu existant n'est jamais
+    réécrit ; seule une date non prouvée est complétée, sans que Jellyfin en devienne propriétaire. Un « non vu » ne
+    retire qu'un Vu importé depuis ce même serveur et ce même compte, resté d'origine `jellyfin`, et seulement si
+    Jellyfin a remis son état à zéro : une lecture relancée ne retire rien, un serveur réinstallé non plus.
+  - **Complète et rapide.** La complète lit tous les titres vus, puis les non vus s'il existe un Vu importé. La rapide lit
+    les lectures depuis 48 h avant la dernière connue et ignore celles déjà traitées : un retrait fait dans SeenIt tient.
+    Sans nouveauté, elle ne relit pas la bibliothèque. Les titres démarqués dans Jellyfin sont vus par la complète.
+  - **Automatique** au même rythme que Plex (`SEENIT-PLEX-012`), sans toast en cas d'échec : un serveur de la maison
+    est souvent hors de portée. Le curseur n'avance qu'après l'enregistrement.
+  - **Jamais en même temps que Plex** pour un même compte sur un appareil, pour ne pas créer deux fiches d'un titre.
+  - Hors périmètre : disponibilité « sur mon serveur », liens d'ouverture et favoris Jellyfin.
+
 ## 7. Téléchargements
 
 ### 7.1 Configuration et sécurité
@@ -2022,10 +2048,11 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   comme terminée même archivée, et la fin d'une série se lit aussi dans son statut TMDB.
 - **SEENIT-PROFILE-007** — Origine de chaque visionnage (retour terrain v1.4.294, #942). Toute écriture d'un
   `episodeRecords[clé]` vu pose `source` : `tvtime` (import CSV TV Time), `seenit` (Vu marqué dans l'app :
-  bouton, fiche, épisode, saison ou série) ou `plex` (lecture synchronisée, avec `plexImported` conservé). Les
+  bouton, fiche, épisode, saison ou série), `plex` (lecture synchronisée, avec `plexImported` conservé) ou
+  `jellyfin` (`SEENIT-JELLYFIN-002`), que le menu de l'historique nomme « lu sur Plex » ou « lu sur Jellyfin ». Les
   anciens enregistrements restent lus : `plexImported` vaut Plex, `importedFrom: 'tvtime'` vaut TV Time, sans
   étiquette l'origine est inconnue ; aucune migration n'étiquette l'historique. Les chiffres par période excluent
-  `tvtime`, et « Quand tu regardes » prend l'heure réelle de `plex`.
+  `tvtime`, et « Quand tu regardes » prend l'heure réelle de `plex` et de `jellyfin`.
   Retour v1.4.306 : l'import TV Time date chaque Vu par la date de l'export (`watch_date` d'abord — horodatage en secondes,
   millisecondes ou microsecondes —, puis `watched_at`, `seen_at`, `created_at` ou `date` ; la lecture la plus récente d'une
   même clé) et ne prend l'instant de l'import qu'à défaut. Un film importé est un
@@ -2234,6 +2261,12 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   déchiffrer, pour la réconciliation et la révocation de SEENIT-PLEX-004, et ne demande le jeton au backend qu'en
   cas d'écart. Un chiffré n'est jamais pris pour un jeton. Les règles refusent toute écriture client de
   `authToken` et `authTokenId` ; la suppression du document (« Déconnecter Plex ») reste permise.
+- **SEENIT-SECURITY-008** — Le jeton Jellyfin (`users/{uid}/settings/jellyfin.accessToken`) est scellé comme celui de
+  Plex (`SEENIT-SECURITY-007`) par `PUT /api/settings/jellyfin/token`, qui valide l'adresse et les identifiants reçus et
+  remplace tout le document, et révélé à son seul propriétaire par `GET /api/settings/jellyfin/token`. L'appareil ne le
+  garde jamais : chaque synchro le demande puis l'oublie. `accessTokenId` en porte l'empreinte ; chaque transaction qui
+  écrit la bibliothèque la relit, si bien qu'une déconnexion ou une reconnexion concurrente arrête la synchro. Les règles
+  refusent toute écriture client de ces deux champs ; la suppression du document reste permise.
 - **SEENIT-OBSERVABILITY-001** — Le backend peut émettre des événements opérationnels JSON à code
   stable, sans message libre ni donnée utilisateur. Un lot CI périodique peut transformer uniquement
   les anomalies appartenant à une allowlist haute confiance en issues GitHub : il applique une

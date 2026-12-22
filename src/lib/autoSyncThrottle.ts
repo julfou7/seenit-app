@@ -5,7 +5,7 @@ import { readUserScopedJson, writeUserScopedJson } from './userIsolation.ts';
  * Plex sans succès) n'étaient gardés qu'en mémoire et repartaient de zéro à chaque lancement de l'app, qui relançait donc
  * tout à chaque ouverture. Ils sont désormais mémorisés par compte.
  */
-export type AutoSyncKind = 'details' | 'plex';
+export type AutoSyncKind = 'details' | 'plex' | 'jellyfin';
 
 const FIELD = 'auto_sync_runs_v1';
 

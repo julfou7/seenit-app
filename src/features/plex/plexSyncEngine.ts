@@ -12,6 +12,7 @@ import { getServerConfirmedLibrary } from '../shows/serverConfirmedLibrary';
 import { yieldToFrame } from './plexFrameBudget'; import { isUnchangedPlexDelta, plexWatchlistFingerprint } from './plexDeltaShortcut';
 import { announcePlexSyncedItems } from './plexSyncToasts'; import { createPlexSyncId, describePlexCollect, watchPlexCollectProgress } from './plexSyncLiveProgress';
 import { type PlexSyncProgress, useSyncStore } from '../../store/syncStore';
+import { withLibraryImportLock } from '../../lib/libraryImportLock';
 import { useToastStore } from '../../store/toastStore';
 import { openExternalUrl } from '../../lib/utils';
 import { appLogger } from '../../store/logStore';
@@ -1135,7 +1136,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
   const active = activePlexSyncPromises.get(currentUserId);
   if (active) return active;
 
-  const promise = syncExecution().finally(() => {
+  const promise = withLibraryImportLock(currentUserId, syncExecution).finally(() => {
     activePlexSyncPromises.delete(currentUserId);
     if (useSyncStore.getState().plexPauseUid === currentUserId) useSyncStore.getState().setPlexPauseUid(null);
   });

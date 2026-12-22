@@ -11,6 +11,7 @@ import { planPersonalWebhookConfig } from './src/features/downloads/downloadWebh
 import { loadSettingsEncryptionKey, readStoredSettingsSecret, sealSettingsSecret, settingsSecretAad } from './src/features/security/settingsSecretCipher.ts';
 import { DOWNLOAD_CONFIG_SECRET_FIELDS, isSealedSettingsSecret, type DownloadConfigSecretField } from './src/features/security/settingsSecretFormat.ts';
 import { plexTokenFingerprint } from './src/features/plex/plexTokenFingerprint.ts';
+import { parseJellyfinAccountInput } from './src/features/runtime/jellyfinAccountInput.ts';
 import { createPlexSyncProgressReporter } from "./src/features/runtime/plexSyncProgressReporter.ts";
 import { mapOrderedWithConcurrency } from "./src/features/runtime/orderedConcurrency.ts";
 
@@ -722,7 +723,7 @@ async function startServer() {
 
       const headers: Record<string, string> = {
         'X-Plex-Product': 'SeenIt',
-        'X-Plex-Version': '1.4.390',
+        'X-Plex-Version': '1.4.391',
         'X-Plex-Client-Identifier': plexClientId,
         'Accept': 'application/json'
       };
@@ -872,7 +873,7 @@ async function startServer() {
       };
 
       // --- ÉTAPE 1 : METADATA PROVIDER MATCHES (GUID exact - Implémentation officielle Plex) ---
-      const queryMatchesEndpoint = async (guid: string): Promise<any | null> => {
+      const queryMatchesEndpoint = async (guid: string): Promise<PlexSearchItem | null> => {
         const matchesUrl = `https://metadata.provider.plex.tv/library/metadata/matches?guid=${encodeURIComponent(guid)}&type=${plexType}`;
 
 
@@ -3043,6 +3044,38 @@ async function startServer() {
       authTokenId: plexTokenFingerprint(authToken),
       username: rawUsername.trim()
     }, { merge: true });
+    return res.json({ success: true });
+  });
+
+  // SEENIT-SECURITY-008 (#1200) : compte Jellyfin. Le backend scelle le jeton et n'appelle jamais le serveur lui-même.
+  const jellyfinTokenAad = (uid: string) => settingsSecretAad(uid, 'jellyfin', 'accessToken');
+
+  app.get('/api/settings/jellyfin/token', requireAuth, rateLimit('jellyfin-token-read', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const snapshot = await adminDb.doc(`users/${uid}/settings/jellyfin`).get();
+    const stored: unknown = snapshot.get('accessToken');
+    res.set('Cache-Control', 'private, no-store');
+    if (!isSealedSettingsSecret(stored)) return res.status(404).json({ code: 'NOT_CONNECTED', error: 'Aucun compte Jellyfin associé' });
+    const accessToken = readStoredSettingsSecret(SETTINGS_ENCRYPTION_KEY, jellyfinTokenAad(uid), stored);
+    if (!accessToken) return res.status(409).json({ code: 'SECRET_UNREADABLE', error: 'Jeton Jellyfin chiffré illisible' });
+    return res.json({ accessToken, accessTokenId: snapshot.get('accessTokenId') });
+  });
+
+  app.put('/api/settings/jellyfin/token', requireAuth, rateLimit('jellyfin-token-write', 30, 60_000), async (req: AuthRequest, res) => {
+    const uid = req.user?.uid;
+    if (!uid) return res.status(401).json({ error: 'Utilisateur non authentifié' });
+    if (!SETTINGS_ENCRYPTION_KEY) return res.status(503).json({ code: 'SECRETS_UNAVAILABLE', error: 'Chiffrement des réglages indisponible' });
+    const account = parseJellyfinAccountInput(req.body);
+    if (!account) return res.status(400).json({ error: 'Compte Jellyfin invalide' });
+    const { accessToken, ...details } = account;
+    // Remplacement complet : le curseur d'un ancien serveur ne s'applique pas au nouveau.
+    await adminDb.doc(`users/${uid}/settings/jellyfin`).set({
+      ...details,
+      accessToken: sealSettingsSecret(SETTINGS_ENCRYPTION_KEY, jellyfinTokenAad(uid), accessToken),
+      accessTokenId: plexTokenFingerprint(accessToken)
+    });
     return res.json({ success: true });
   });
 

@@ -15,6 +15,7 @@ import {
   scheduleWatchProviderCardEnrichment,
 } from '../features/providers/watchProviderRequestPolicy';
 import { openPlexWatchUrl } from '../features/plex/plexLinks';
+import { viewingSourceOf } from '../features/history/viewingSource';
 import { readWatchProviderCache } from '../features/providers/watchProviderCache';
 import { getProviderLinkPresentation } from '../features/providers/providerLink';
 import { historyEpisodeEntries, historyEpisodeKey, historyRecordsWithoutTarget, historyLastWatchedAt, materializeHistoryRecords } from '../features/history/historyRecords';
@@ -41,6 +42,8 @@ interface HistoryItem {
   watchedAt: number;
   watchedTimeKnown: boolean;
   plexImported: boolean;
+  /** Lecteur d'où vient la date de lecture (SEENIT-JELLYFIN-002). */
+  player: 'Plex' | 'Jellyfin' | null;
   runtime?: number;
 }
 
@@ -98,6 +101,11 @@ function getRecordTitle(record: WatchRecord | null): string | undefined {
 
 function isPlexRecord(record: WatchRecord | null): boolean {
   return record?.plexImported === true;
+}
+
+function playerOf(record: WatchRecord | null): HistoryItem['player'] {
+  const source = viewingSourceOf(record);
+  return source === 'plex' ? 'Plex' : source === 'jellyfin' ? 'Jellyfin' : null;
 }
 
 function resolveRecordTime(show: Show, record: WatchRecord | null) {
@@ -187,7 +195,7 @@ function HistoryRowItem({
   const dayGap = Math.round((Date.parse(`${localTodayKey()}T12:00:00`) - Date.parse(`${historyLocalDayKey(item.watchedAt)}T12:00:00`)) / 86_400_000);
   const dayLabel = dayGap === 0 ? 'Aujourd’hui' : dayGap === 1 ? 'Hier' : dayGap === 2 ? 'Avant-hier' : dateLabel;
   const menu: HistoryRowMenu = {
-    whenLabel: clock ? `${dayLabel} à ${clock}` : `${dayLabel} · heure inconnue`,
+    whenLabel: `${clock ? `${dayLabel} à ${clock}` : `${dayLabel} · heure inconnue`}${item.player ? ` · lu sur ${item.player}` : ''}`,
     watchedAt: item.watchedAt, timeKnown: item.watchedTimeKnown,
     onSaveDate: (date, time) => onSaveDate(item, date, time),
     onRewatch: () => onRewatch(item, show, effectiveProviderName),
@@ -250,6 +258,7 @@ export const HistoryFeed = memo(function HistoryFeed({
           watchedAt: timing.watchedAt,
           watchedTimeKnown: timing.timeKnown,
           plexImported: isPlexRecord(record),
+          player: playerOf(record),
           runtime: asPositiveNumber(record?.runtime),
         });
         continue;
@@ -275,6 +284,7 @@ export const HistoryFeed = memo(function HistoryFeed({
           watchedAt: timing.watchedAt,
           watchedTimeKnown: timing.timeKnown,
           plexImported: isPlexRecord(record),
+          player: playerOf(record),
           runtime: asPositiveNumber(record?.runtime),
         });
       }
