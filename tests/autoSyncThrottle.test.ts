@@ -33,7 +33,7 @@ test('SEENIT-PLEX-012 retour du 14/11 : le worker lit les délais mémorisés et
   const worker = read('src/hooks/useDetailsSyncWorker.ts');
   assert.match(worker, /lastAutoSyncRun\(uid, 'details', lastRunRef\.current\.get\(uid\)\)/);
   assert.match(worker, /lastAutoSyncRun\(uid, 'plex', lastPlexRunRef\.current\.get\(uid\)\)/);
-  assert.match(worker, /writeAutoSyncRun\(uid, 'plex', now\);\n\s+void performPlexSync/, 'l’essai Plex est mémorisé avant de partir');
+  assert.match(worker, /writeAutoSyncRun\(uid, 'plex', now\);\n\s+\/\/[^\n]*\n\s+void import\('\.\.\/features\/plex\/syncPlex'\)\.then\(plex => plex\.performPlexSync\(\{ delta: true/, 'l’essai Plex est mémorisé avant de partir');
   assert.match(worker, /if \(result\.success && result\.complete !== false\) writeAutoSyncRun\(uid, 'details'\)/, 'seul un passage terminé sans série illisible retarde le suivant (revue Codex #994)');
   assert.equal([...worker.matchAll(/interrupted = true;/g)].length, 3, 'quota, réponse TMDB refusée et exception par série interrompent le passage');
   assert.match(worker, /return \{ success: true, syncedCount, complete: !interrupted \};/);

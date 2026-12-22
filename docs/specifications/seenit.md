@@ -1358,6 +1358,14 @@ pour le cache des sagas et univers.
     compte Plex est lu en même temps que la Watchlist et l'activité cloud. Les connexions locales,
     `*.plex.direct` comprises, sont écartées quand une connexion distante existe, et les relais passent
     en dernier. L'inventaire complet est lu par pages de 300.
+  - **Sans attente inutile** (#1220). Toutes les connexions d'un serveur sont sondées ensemble avant de lui demander
+    quoi que ce soit : un serveur éteint coûte un seul délai, réduit à 1,2 s quand plex.tv l'annonce déjà absent (il est
+    vérifié quand même). Les pages d'une bibliothèque au total connu, comme la liste des séries et celle des épisodes,
+    sont lues en parallèle, avec au plus six appels simultanés par serveur, et rendues dans l'ordre ; une page en échec
+    rend la bibliothèque incomplète. Les champs que SeenIt n'utilise pas (résumés, acteurs, fichiers) ne sont pas
+    demandés. En rapide, l'état vu courant des bibliothèques est lu pendant la collecte et enregistré seulement après
+    une collecte réussie, et une ligne d'historique antérieure au curseur n'est plus enrichie. L'inventaire de
+    disponibilité reste relu à **chaque** synchro complète.
   - **Un vrai pourcentage.** Le backend publie l'avancement de la collecte dans
     `users/{uid}/settings/plexSyncProgress` (identifiant de synchro, état et éléments lus/attendus par
     serveur), au plus toutes les 1,5 s et seulement au-delà de 2 s de collecte. L'app combine cette
