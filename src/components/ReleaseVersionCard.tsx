@@ -72,6 +72,8 @@ export function ReleaseVersionCard<T extends ReleaseLike>({ entry, open, onToggl
           : <>
             <span className="text-[13px] text-zinc-400">{formatReleaseSize(release.size)}{seeders > 0 && <> · <span data-seeders className="font-bold text-zinc-200">{seeders.toLocaleString('fr-FR')} source{seeders > 1 ? 's' : ''}</span></>}</span>
             {spaceWarning && <span data-space-warning className="text-[12.5px] font-bold text-rose-300">{spaceWarning}</span>}
+            {/* #1201 (retour du 20/12, Dexter délavé) : l'AV1 est transcodée par Plex sans tone mapping sur la TV. */}
+            {entry.av1 && <span data-av1-warning className="text-[12.5px] font-bold text-amber-300">AV1 : souvent mal lue par la TV (image délavée)</span>}
             {badges.length > 0 && <span data-release-badges className="mt-0.5 flex flex-wrap gap-1">
               {/* Revue Codex #1074 : 6 badges repliée, tous une fois dépliée. */}
               {(open ? badges : badges.slice(0, 6)).map(badge => <span key={badge} className="h-6 px-1.5 rounded-md bg-[#26262B] text-[11.5px] font-extrabold leading-6 text-zinc-200">{badge}</span>)}

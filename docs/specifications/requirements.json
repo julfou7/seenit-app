@@ -256,6 +256,10 @@
       ],
       "tests": [
         {
+          "file": "tests/preciseVersion.test.ts",
+          "contains": "SEENIT-DOWNLOAD-014 #1201 une release AV1 est signalée et jamais conseillée s’il existe une autre version"
+        },
+        {
           "file": "tests/movieProgramming.test.ts",
           "contains": "DlFilm programmer un film à venir : surveillé dans la qualité choisie, sans aucune recherche"
         },
