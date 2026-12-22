@@ -20,6 +20,8 @@ export interface RssScoopItem {
   subjects: string[];
   /** Résumé fourni par le flux pour les lecteurs RSS : chapô puis accroche (texte brut, 700 caractères au plus). */
   summary: string;
+  /** Image d'illustration que le flux joint à l'article (`enclosure`, `media:content`), https seulement. */
+  image?: string;
 }
 
 export const RSS_MAX_ITEMS_PER_FEED = 80;
@@ -115,6 +117,28 @@ export function articleSummary(description: string | undefined, content: string 
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), MAX_SUMMARY - 40)).replace(/[\s,;:–—-]+$/, '')}…`;
 }
 
+/** Hôtes d'images des sources : leur propre domaine et le CDN d'images d'AlloCiné. */
+const IMAGE_HOSTS = ['acsta.net'];
+
+/** Image jointe par le flux à un article : `enclosure` ou `media:content`/`media:thumbnail` de type image, en https. */
+export function articleImage(block: string, allowedHost: string): string | undefined {
+  const candidates = [
+    ...[...block.matchAll(/<enclosure\b[^>]*>/gi)].filter(match => /type="image\//i.test(match[0]) || !/type=/i.test(match[0])).map(match => match[0]),
+    ...[...block.matchAll(/<media:(?:content|thumbnail)\b[^>]*>/gi)].filter(match => !/medium="(video|audio)"/i.test(match[0])).map(match => match[0]),
+  ];
+  for (const element of candidates) {
+    const raw = element.match(/\burl="([^"]+)"/i)?.[1];
+    if (!raw) continue;
+    try {
+      const url = new URL(decodeXmlEntities(raw));
+      const host = url.hostname.toLowerCase();
+      const allowed = [allowedHost, ...IMAGE_HOSTS].some(domain => host === domain || host.endsWith(`.${domain}`));
+      if (url.protocol === 'https:' && allowed && /\.(jpe?g|png|webp)$/i.test(url.pathname)) return url.toString();
+    } catch { /* image ignorée */ }
+  }
+  return undefined;
+}
+
 /** Analyse un flux RSS 2.0 ; un élément incomplet (titre, lien sûr ou date manquants) est ignoré. */
 export function parseRssFeed(xml: string, source: string, allowedHost: string, now = Date.now()): RssScoopItem[] {
   const items: RssScoopItem[] = [];
@@ -136,6 +160,7 @@ export function parseRssFeed(xml: string, source: string, allowedHost: string, n
       categories: tags(block, 'category').map(plainText).filter(Boolean).slice(0, 12),
       subjects: articleSubjects(tag(block, 'description'), tag(block, 'content:encoded')),
       summary: articleSummary(tag(block, 'description'), tag(block, 'content:encoded')),
+      image: articleImage(block, allowedHost),
     });
   }
   return items;

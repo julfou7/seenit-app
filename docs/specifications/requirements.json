@@ -5000,6 +5000,10 @@
         {
           "file": "tests/newsFeedV2.test.ts",
           "contains": "SEENIT-NEWS-002 retour terrain 4 : appui long sur le bouton Actualités pour les masquer, remises depuis les Réglages"
+        },
+        {
+          "file": "tests/newsFeedV2.test.ts",
+          "contains": "SEENIT-NEWS-002 design « À la une » : image de l’article, articles d’une même série regroupés, rangées vidéos et sorties"
         }
       ]
     }
