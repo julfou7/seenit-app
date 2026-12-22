@@ -5,9 +5,9 @@ import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation
 /** Ce que l'appareil retient du compte, pour ne pas relire Firestore à chaque ouverture. */
 export interface JellyfinHint { connected: boolean; checkedAt: number; lastSync: number | null }
 
-const HINT_FIELD = 'jellyfin_account_v1';
-export const readJellyfinHint = (uid: string): JellyfinHint | null => readUserScopedJson<JellyfinHint | null>(uid, HINT_FIELD, null);
-export const writeJellyfinHint = (uid: string, hint: JellyfinHint): void => { writeUserScopedJson(uid, HINT_FIELD, hint); };
+export const JELLYFIN_HINT_FIELD = 'jellyfin_account_v1';
+export const readJellyfinHint = (uid: string): JellyfinHint | null => readUserScopedJson<JellyfinHint | null>(uid, JELLYFIN_HINT_FIELD, null);
+export const writeJellyfinHint = (uid: string, hint: JellyfinHint): void => { writeUserScopedJson(uid, JELLYFIN_HINT_FIELD, hint); };
 
 const DISCOVERY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 

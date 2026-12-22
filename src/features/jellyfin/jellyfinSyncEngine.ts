@@ -23,6 +23,7 @@ import { hasJellyfinOwnedProgress, planJellyfinSync, type JellyfinTitle } from '
 export interface JellyfinSyncResult { success: boolean; connected: boolean; changed: number; error?: string }
 
 const WRITE_CHUNK = 250;
+const PAUSE_POLL_MS = 250;
 const UNRESOLVED_LOG_LIMIT = 20;
 const active = new Map<string, Promise<JellyfinSyncResult>>();
 
@@ -58,25 +59,37 @@ async function resolveTitle(item: JellyfinItem): Promise<JellyfinTitle | null> {
 
 const identityOf = (item: JellyfinItem) => `${item.mediaType}:${item.titleId}`;
 
+const setStatus = (status: JellyfinSyncStatus | null) => useJellyfinSyncStatus.setState({ status });
+
 async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Promise<JellyfinSyncResult> {
-  const setStatus = (status: JellyfinSyncStatus | null) => useJellyfinSyncStatus.setState({ status });
   const publish = (message: string, percent?: number) => setStatus({ uid, busy: true, message, percent });
   const assertUser = () => { if (auth.currentUser?.uid !== uid) throw new Error('Compte SeenIt modifié pendant la synchronisation'); };
   const abort = new AbortController();
+  // Pause demandée depuis l'accueil : entre deux requêtes ou deux écritures, jamais au milieu.
+  const waitForResume = async () => {
+    while (useJellyfinSyncStatus.getState().pausedUid === uid) {
+      abort.signal.throwIfAborted();
+      await new Promise(resolve => setTimeout(resolve, PAUSE_POLL_MS));
+    }
+    assertUser();
+  };
   const stopWatchingUser = auth.onAuthStateChanged(user => { if (user?.uid !== uid) abort.abort(new Error('Compte SeenIt modifié pendant la synchronisation')); });
+  setStatus(null);
   try {
     assertUser();
     const account = await loadJellyfinAccount(uid);
     if (!account) return { success: false, connected: false, changed: 0, error: 'Aucun compte Jellyfin associé' };
     publish(delta ? 'Lecture des visionnages récents…' : 'Lecture de ta bibliothèque Jellyfin…');
     const session = await openJellyfinSession(uid, account);
-    const read: JellyfinRead = (path, query) => readJellyfin(session, path, query, abort.signal);
+    const read: JellyfinRead = async (path, query) => { await waitForResume(); return readJellyfin(session, path, query, abort.signal); };
     const startedAt = Date.now();
     // Sans synchro complète réussie, il n'y a pas de point de départ : tout est lu.
     const isDelta = delta && account.playCursor !== null;
     const since = isDelta ? (account.playCursor as number) - JELLYFIN_DELTA_OVERLAP_MS : null;
-    const progress = (label: string) => (done: number, total: number) => publish(`${label} (${done.toLocaleString('fr-FR')}/${total.toLocaleString('fr-FR')})`, total > 0 && !isDelta ? Math.min(100, Math.round(done / total * 100)) : undefined);
-    const collected = await collectJellyfinPlayed(read, account.userId, since, progress('Lecture des titres vus'));
+    // Avancement de la seule synchro complète : une rapide n'a pas de total connu, donc pas de pourcentage.
+    const share = (from: number, to: number, done: number, total: number) => isDelta || total <= 0 ? undefined : Math.round(from + (to - from) * Math.min(1, done / total));
+    const progress = (label: string, from: number, to: number) => (done: number, total: number) => publish(`${label} (${done.toLocaleString('fr-FR')}/${total.toLocaleString('fr-FR')})`, share(from, to, done, total));
+    const collected = await collectJellyfinPlayed(read, account.userId, since, progress('Lecture des titres vus', 0, 50));
     const known = new Set(account.recentPlays);
     const played = isDelta ? collected.filter(item => !known.has(jellyfinPlayKey(item))) : collected;
     const cursor = { lastSyncTimestamp: startedAt, ...planJellyfinCursor(collected, account.playCursor, startedAt) };
@@ -94,11 +107,11 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
     useShowsStore.getState().setShows(shows);
     // L'identité du serveur et du compte : une réinstallation, où tout est « non vu », ne retire rien.
     const owner = sha256Hex(`${account.serverId}:${account.userId}`).slice(0, 8);
-    const unplayedRaw = !isDelta && hasJellyfinOwnedProgress(shows, owner) ? await collectJellyfinUnplayed(read, account.userId, progress('Lecture des titres non vus')) : [];
+    const unplayedRaw = !isDelta && hasJellyfinOwnedProgress(shows, owner) ? await collectJellyfinUnplayed(read, account.userId, progress('Lecture des titres non vus', 50, 65)) : [];
     const [playedItems, unplayedItems] = [await attachJellyfinSeriesIds(read, account.userId, played), await attachJellyfinSeriesIds(read, account.userId, unplayedRaw)];
     assertUser();
 
-    publish('Reconnaissance des titres…');
+    publish('Reconnaissance des titres…', isDelta ? undefined : 65);
     const library = new Set(shows.map(show => `${show.mediaType === 'movie' ? 'movie' : 'tv'}:${Number(show.tmdbId)}`));
     const resolved = new Map<string, number | null>(), titles = new Map<string, JellyfinTitle>(), pending = new Map<string, JellyfinItem>();
     const inLibrary = (item: JellyfinItem) => item.ids.tmdbId !== null && library.has(`${item.mediaType}:${item.ids.tmdbId}`);
@@ -106,16 +119,20 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
       if (inLibrary(item)) resolved.set(identityOf(item), item.ids.tmdbId);
       else if (item.mediaType === 'movie' || (item.season !== null && item.episodes.length > 0)) pending.set(identityOf(item), item);
     }
+    let recognized = 0;
     await runPlexTasksWithConcurrency([...pending], 4, async ([identity, item]) => {
       abort.signal.throwIfAborted();
+      await waitForResume();
       const title = await resolveTitle(item);
       resolved.set(identity, title?.tmdbId ?? null);
       if (title) titles.set(`${item.mediaType}:${title.tmdbId}`, title);
+      progress('Reconnaissance des titres', 65, 90)(recognized += 1, pending.size);
     });
     // Un « non vu » ne concerne que des titres déjà suivis : sans identifiant TMDB direct, il est résolu par la même voie.
     const unplayedPending = new Map(unplayedItems.filter(item => !resolved.has(identityOf(item)) && item.ids.tmdbId === null && (item.ids.imdbId || item.ids.tvdbId)).map(item => [identityOf(item), item]));
     await runPlexTasksWithConcurrency([...unplayedPending], 4, async ([identity, item]) => {
       abort.signal.throwIfAborted();
+      await waitForResume();
       resolved.set(identity, (await resolveTitle(item))?.tmdbId ?? null);
     });
 
@@ -127,12 +144,12 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
     });
 
     if (plan.changed.size > 0) {
-      publish('Enregistrement…');
+      publish('Enregistrement…', isDelta ? undefined : 95);
       const baseline = new Map(shows.map(show => [show.id, show]));
       const entries = [...plan.changed.values()];
       for (let index = 0; index < entries.length; index += WRITE_CHUNK) {
         const chunk = entries.slice(index, index + WRITE_CHUNK);
-        assertUser();
+        await waitForResume();
         await runTransaction(db, async transaction => {
           const refs = chunk.map(show => ({ show, ref: doc(db, `users/${uid}/shows`, show.id) }));
           const snapshots = await Promise.all(refs.map(({ ref }) => transaction.get(ref)));
@@ -164,11 +181,12 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
     const message = error instanceof JellyfinError || error instanceof JellyfinDisconnectedError ? error.message
       : `Synchro Jellyfin impossible : ${error instanceof Error ? error.message : 'erreur inconnue'}`;
     appLogger.warn('sync', `[Jellyfin] ${message}`);
-    setStatus(switched || error instanceof JellyfinDisconnectedError ? null : { uid, busy: false, message, error: true });
+    setStatus(switched || error instanceof JellyfinDisconnectedError ? null : { uid, busy: false, message, error: true, reconnect: error instanceof JellyfinError && error.code === 'unauthorized' });
     if (!silent && !switched) useToastStore.getState().showToast(message, 'error');
     return { success: false, connected: true, changed: 0, error: message };
   } finally {
     stopWatchingUser();
+    if (useJellyfinSyncStatus.getState().pausedUid === uid) useJellyfinSyncStatus.setState({ pausedUid: null });
   }
 }
 
@@ -179,6 +197,8 @@ export function performJellyfinSync(options: { delta?: boolean; silent?: boolean
   if (!uid) return Promise.resolve({ success: false, connected: false, changed: 0, error: 'Utilisateur non connecté' });
   const running = active.get(uid);
   if (running) return running;
+  // Effacé aussitôt par `runJellyfinSync` quand la voie est libre : il ne reste affiché que pendant l'attente.
+  setStatus({ uid, busy: true, message: 'En attente de la fin de la synchro Plex…' });
   const promise = withLibraryImportLock(uid, () => runJellyfinSync(uid, delta, silent)).finally(() => active.delete(uid));
   active.set(uid, promise);
   return promise;

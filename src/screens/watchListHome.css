@@ -82,7 +82,7 @@
 .home-series-arrival { animation:homeArrival .55s ease-out both; }@keyframes homeArrival { from { opacity:.4; transform:translateY(12px); }to { opacity:1; transform:none; } }
 
 .home-sync-button { width:44px; height:44px; display:grid; place-items:center; cursor:pointer; border-radius:50%; }
-.home-sync-ring { width:30px; height:30px; flex-shrink:0; border-radius:50%; display:grid; place-items:center; background:conic-gradient(#e5a93d var(--sync-progress),#ffffff1f 0); }
+.home-sync-ring { width:30px; height:30px; flex-shrink:0; border-radius:50%; display:grid; place-items:center; background:conic-gradient(var(--sync-color,#e5a93d) var(--sync-progress),#ffffff1f 0); }
 .home-sync-ring > span { display:grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#18181b; }.home-sync-ring svg { width:17px; height:17px; fill:#e5a93d; }
 .home-sync-ring--waiting { animation:homeSync 1.4s linear infinite; }.home-sync-ring--waiting > span { animation:homeSync 1.4s linear infinite reverse; }
 .home-sync-sheet { width:min(100%,460px); border-radius:26px; padding:20px; background:#141417; box-shadow:inset 0 0 0 1px #ffffff1f; color:#e4e4e7; }
@@ -199,3 +199,8 @@
 .home-featured-movie__open { flex:1; min-height:44px; border-radius:14px; background:#e5a93d; color:#000; font-size:14px; font-weight:800; cursor:pointer; }
 .home-featured-movie__shuffle { width:44px; height:44px; flex-shrink:0; display:grid; place-items:center; border-radius:14px; background:#1c1c1fe6; box-shadow:inset 0 0 0 1px #ffffff1f; color:#e4e4e7; cursor:pointer; }
 .home-featured-movie__shuffle svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; }
+.home-sync-ring--jellyfin { --sync-color:#00a4dc; }
+.home-sync-sheet__bar--jellyfin span { background:#00a4dc; }
+.home-sync-sheet > p.home-sync-sheet__status--wrap { white-space:normal; }
+/* Deux raccourcis de synchro (Jellyfin et Plex) : l'en-tête tient sur un téléphone de 360 px. */
+@media (max-width:420px) { .home-header__top:has(.home-sync-button--jellyfin + .home-sync-button) { gap:6px; }.home-header__top:has(.home-sync-button--jellyfin + .home-sync-button) .home-header__tools { gap:2px; } }

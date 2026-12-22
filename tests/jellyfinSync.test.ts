@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isJellyfinAutoSyncDue } from '../src/features/jellyfin/jellyfinAutoSync.ts';
 import { readJellyfinDate, readJellyfinIds } from '../src/features/jellyfin/jellyfinCollect.ts';
+import { describeJellyfinShortcut } from '../src/features/jellyfin/jellyfinSyncPresentation.ts';
 import { isLocalJellyfinHost, jellyfinServerCandidates } from '../src/features/jellyfin/jellyfinServerUrl.ts';
 import { parseJellyfinAccountInput } from '../src/features/runtime/jellyfinAccountInput.ts';
 import { jellyfinHarness, type JellyfinPorts } from './helpers/jellyfinHarness.ts';
@@ -241,6 +242,48 @@ test('SEENIT-JELLYFIN-002 Plex et Jellyfin écrivent la bibliothèque l’un apr
   await Promise.allSettled([jellyfin.withLibraryImportLock('u', task('plex', true)), jellyfin.withLibraryImportLock('u', task('jellyfin'))]);
   assert.deepEqual(steps, ['plex+', 'plex-', 'jellyfin+', 'jellyfin-']);
   assert.match(read('src/features/plex/plexSyncEngine.ts'), /withLibraryImportLock\(currentUserId, syncExecution\)/);
+});
+
+test('SEENIT-JELLYFIN-003 pendant la synchro : étape, avancement, pause entre deux requêtes et attente de Plex', async () => {
+  const library = [movie('m2', 'Inception', { Imdb: 'tt1375666' }, played(NOW - HOUR))];
+  const server = fakeServer(library);
+  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: { [SETTINGS]: connected() } });
+  // Plex écrit déjà la bibliothèque : l'accueil le dit au lieu de rester muet.
+  let finishPlex = () => {};
+  const plex = jellyfin.withLibraryImportLock('user-a', () => new Promise<void>(resolve => { finishPlex = resolve; }));
+  ports.pausedUid = 'user-a';
+  const sync = jellyfin.performJellyfinSync({ delta: false });
+  assert.match(ports.statuses.at(-1)?.message ?? '', /En attente de la fin de la synchro Plex/);
+  finishPlex();
+  await plex;
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(server.requests.length, 0, 'en pause, rien n’est demandé au serveur');
+  ports.pausedUid = null;
+  assert.equal((await sync).success, true);
+  const percents = ports.statuses.flatMap(status => status?.percent ?? []);
+  assert.ok(percents.length >= 3 && percents.every((value, index) => value <= 100 && (index === 0 || value >= percents[index - 1])), `avancement croissant : ${percents}`);
+  assert.equal(ports.statuses.at(-1)?.busy, false);
+
+  // Sans compte associé (découverte automatique), aucun état ne reste affiché.
+  const none = await jellyfinHarness({ fetch: server.fetchImpl });
+  await none.jellyfin.performJellyfinSync({ silent: true });
+  assert.equal(none.ports.statuses.at(-1) ?? null, null);
+});
+
+test('SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état sans alarmer quand le serveur est hors de portée', () => {
+  const status = (extra: Record<string, unknown>) => ({ uid: 'u', busy: false, message: 'Message', ...extra });
+  assert.deepEqual(describeJellyfinShortcut(status({ busy: true, percent: 40 }), NOW, false, NOW), { busy: true, percent: 40, dot: undefined, message: 'Message' });
+  assert.equal(describeJellyfinShortcut(status({ busy: true }), NOW, true, NOW).message, 'En pause');
+  assert.equal(describeJellyfinShortcut(status({ error: true }), NOW - 5 * HOUR, false, NOW).dot, 'ok');
+  assert.equal(describeJellyfinShortcut(status({ error: true }), NOW - 25 * HOUR, false, NOW).dot, 'warn');
+  assert.equal(describeJellyfinShortcut(status({ error: true, reconnect: true }), NOW, false, NOW).dot, 'error');
+  assert.deepEqual(describeJellyfinShortcut(null, null, false, NOW), { busy: false, percent: undefined, dot: 'warn', message: 'Aucune synchro Jellyfin pour l’instant' });
+  assert.equal(describeJellyfinShortcut(null, NOW - 3 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 heures');
+  assert.equal(describeJellyfinShortcut(null, NOW - 72 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 jours');
+  const indicator = read('src/components/JellyfinSyncIndicator.tsx');
+  assert.match(indicator, /if \(!uid \|\| !hint\?\.connected\) return null;/, 'aucun raccourci sans serveur associé');
+  assert.match(indicator, /await import\('\.\.\/features\/jellyfin\/jellyfinSyncEngine'\)/, 'le moteur reste hors du bundle de l’accueil');
+  assert.match(read('src/screens/WatchListView.tsx'), /<JellyfinSyncIndicator \/><HomeSyncIndicator \/>/);
 });
 
 test('SEENIT-JELLYFIN-002 synchro automatique : 6 h après une réussite, 1 h après un essai, une découverte par jour', () => {

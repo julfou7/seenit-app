@@ -125,7 +125,8 @@ servent que des releases officielles, avec un débit borné.
   mot de passe non enregistré), puis importe les films et épisodes vus avec leur date. « Synchroniser maintenant » lit
   les nouveautés, « Synchro complète » relit tout, titres démarqués compris ; une rapide part seule toutes les 6 h. Un
   serveur local en HTTP se synchronise depuis l'APK sur le réseau de la maison ; la PWA demande un serveur en HTTPS. Le
-  menu d'un visionnage de l'historique dit « lu sur Plex » ou « lu sur Jellyfin ».
+  menu d'un visionnage de l'historique dit « lu sur Plex » ou « lu sur Jellyfin ». L'accueil montre le logo Jellyfin à côté
+  de celui de Plex : état, avancement, pause et lancement d'une synchro (`SEENIT-JELLYFIN-003`).
 - Une synchro Plex delta sans nouveauté (aucun visionnage, Watchlist identique et déjà suivie) se termine
   juste après la réponse Plex, sans relecture de la bibliothèque (`SEENIT-PLEX-011`).
 - Le cache local du bon UID peut produire le premier rendu, puis Firestore serveur remplace ce rendu.

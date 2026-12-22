@@ -9,7 +9,8 @@ export type JellyfinPorts = {
   docs: Record<string, Record<string, unknown>>;
   committed: string[];
   libraryReads: number;
-  statuses: Array<{ busy: boolean; message: string; error?: boolean } | null>;
+  statuses: Array<{ busy: boolean; message: string; percent?: number; error?: boolean; reconnect?: boolean } | null>;
+  pausedUid: string | null;
   toasts: Array<{ message: unknown; tone: string }>;
   logs: string[];
   tmdbCalls: string[];
@@ -51,7 +52,7 @@ const PORTS = `
   export const setDoc=async()=>{}; export const updateDoc=async()=>{}; export const getDocs=async()=>({docs:[]}); export const writeBatch=()=>({}); export const deleteField=()=>undefined;
   export const fetchAuthoritativeShowsForUser=async uid=>{p().libraryReads++;const root='users/'+uid+'/shows/';return Object.entries(p().docs).filter(([k])=>k.startsWith(root)).map(([k,v])=>({...clone(v),id:k.slice(root.length)}))};
   export const useShowsStore={getState:()=>({setShows(){},fetchShows:async()=>{}})}; export const getServerConfirmedLibrary=()=>[];
-  export const useSyncStore={getState:()=>({setPlexSyncStatus(){}})};export const useJellyfinSyncStatus={setState:s=>p().statuses.push(s.status)};
+  export const useSyncStore={getState:()=>({setPlexSyncStatus(){}})};export const useJellyfinSyncStatus={getState:()=>({pausedUid:p().pausedUid}),setState:s=>{if('status' in s)p().statuses.push(s.status);if('pausedUid' in s)p().pausedUid=s.pausedUid}};
   export const useToastStore={getState:()=>({showToast:(message,tone)=>p().toasts.push({message,tone})})}; export const openExternalUrl=()=>{}; export const getPlexClientId=()=>'';
   export const getPlexLastSyncTimestamp=()=>0,setPlexLastSyncTimestamp=()=>{},getPlexResolutionCache=()=>({}),setPlexResolutionCache=()=>{},mergePlexResolutionCaches=a=>a,compactPlexResolutionCache=a=>a,PLEX_CREDENTIALS_CLEARED_EVENT='x',getPlexUserStorageKey=()=>'',reconcilePlexTokenWithCloud=()=>null,getStoredPlexToken=()=>null,getPlexMediaKey=()=>'',usePlexAvailabilityStore={getState:()=>({})};
 `;
@@ -71,7 +72,7 @@ async function compile(): Promise<string> {
 
 export async function jellyfinHarness(overrides: Partial<JellyfinPorts> = {}): Promise<{ ports: JellyfinPorts; jellyfin: JellyfinModule }> {
   const ports: JellyfinPorts = {
-    user: { uid: 'user-a' }, native: true, fetch: globalThis.fetch, docs: {}, committed: [], libraryReads: 0, statuses: [], toasts: [], logs: [], tmdbCalls: [], listeners: [],
+    user: { uid: 'user-a' }, native: true, fetch: globalThis.fetch, docs: {}, committed: [], libraryReads: 0, statuses: [], pausedUid: null, toasts: [], logs: [], tmdbCalls: [], listeners: [],
     tmdb: { details: {}, external: {} }, storage: new Map(), ...overrides,
   };
   const module = { exports: {} as JellyfinModule };
