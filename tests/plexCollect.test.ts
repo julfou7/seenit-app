@@ -41,14 +41,17 @@ test('SEENIT-PLEX-012 #1220 le plafond d’appels par serveur tient, même aprè
 });
 
 test('SEENIT-PLEX-012 #1220 les connexions sont sondées ensemble et toute réponse HTTP prouve un serveur joignable', async () => {
-  const startedAt = Date.now();
-  const probes = probePlexConnections(['https://a', 'https://b', 'https://c'], async (url, timeoutMs) => {
-    if (url === 'https://c/identity') return new Response('refusé', { status: 401 });
-    await wait(timeoutMs);
-    throw new Error('timeout');
+  // Aucune mesure de durée : les délais expirent à la main, une fois toutes les sondes parties.
+  const started: string[] = [];
+  const expire: Array<() => void> = [];
+  const probes = probePlexConnections(['https://a', 'https://b', 'https://c'], (url, timeoutMs) => {
+    started.push(`${url} ${timeoutMs}`);
+    if (url === 'https://c/identity') return Promise.resolve(new Response('refusé', { status: 401 }));
+    return new Promise<Response>((_resolve, reject) => expire.push(() => reject(new Error('timeout'))));
   }, 60);
+  assert.deepEqual(started, ['https://a/identity 60', 'https://b/identity 60', 'https://c/identity 60'], 'les délais ne s’additionnent pas : tout part avant la première expiration');
+  expire.forEach(timeout => timeout());
   assert.deepEqual(await Promise.all(probes.values()), [false, false, true]);
-  assert.ok(Date.now() - startedAt < 115, 'les délais ne s’additionnent pas');
 });
 
 test('SEENIT-PLEX-012 #1220 les listes allégées gardent identifiants, état vu et dates', () => {

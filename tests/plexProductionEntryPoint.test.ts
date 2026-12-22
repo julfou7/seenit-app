@@ -254,14 +254,14 @@ test('SEENIT-PLEX-012 #1220 une rapide n’attend un serveur éteint qu’une fo
   const OFF = ['https://203-0-113-8.off.plex.direct:32400', 'https://203-0-113-9.off.plex.direct:32400'];
   const SINCE = Date.parse('2026-12-20T10:00:00Z');
   const seconds = (ms: number) => Math.floor(ms / 1000);
-  const calls: Array<{ url: string; at: number }> = [];
-  let startedAt = 0;
+  const calls: Array<{ url: string; beforeTimeout: boolean }> = [];
+  let timedOut = false;
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (url.hostname === '127.0.0.1') return realFetch(input, init);
-    calls.push({ url: url.href, at: Date.now() - startedAt });
+    calls.push({ url: url.href, beforeTimeout: !timedOut });
     if (OFF.includes(url.origin)) {
-      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout')), { once: true }));
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => { timedOut = true; reject(new Error('timeout')); }, { once: true }));
     }
     if (url.href.startsWith('https://plex.tv/api/v2/resources')) return Promise.resolve(json([
       { name: 'Éteint', clientIdentifier: 'srv-off', provides: 'server', owned: false, presence: false, accessToken: 't', connections: OFF.map(uri => ({ uri, local: false, relay: false })) },
@@ -276,23 +276,21 @@ test('SEENIT-PLEX-012 #1220 une rapide n’attend un serveur éteint qu’une fo
   }) as typeof fetch;
   const server = await startProductionServer();
   try {
-    startedAt = Date.now();
     const response = await realFetch(`http://127.0.0.1:${server.port}/api/plex/history`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer id-token-user-a', 'X-Plex-Token': 'plex-token' }, body: JSON.stringify({ clientId: 'c', delta: true, since: SINCE }) });
-    const elapsed = Date.now() - startedAt;
     const body = await response.json() as { history: Array<{ title: string }>; integrity: { collectionComplete: boolean; skippedServers: Array<{ name: string; reason: string }> } };
 
     assert.deepEqual(body.history.map(item => item.title), ['Nouveau']);
     assert.equal(body.integrity.collectionComplete, true);
     assert.deepEqual(body.integrity.skippedServers.map(entry => [entry.name, entry.reason]), [['Éteint', 'hors ligne ou délai dépassé']]);
-    assert.ok(elapsed < 2_400, `un seul délai court pour le serveur éteint (${elapsed} ms)`);
     const offCalls = calls.filter(call => OFF.some(uri => call.url.startsWith(uri)));
     assert.ok(offCalls.length > 0 && offCalls.every(call => call.url.endsWith('/identity')), 'rien d’autre qu’une sonde vers le serveur éteint');
+    assert.ok(offCalls.every(call => call.beforeTimeout), 'un seul délai : aucune sonde ne part après la première expiration');
     const metadata = calls.filter(call => call.url.startsWith(`${PMS}/library/metadata/`)).map(call => new URL(call.url).pathname);
     assert.deepEqual(metadata, ['/library/metadata/90'], 'la lecture antérieure au curseur n’est jamais enrichie');
     // La liste des serveurs est demandée deux fois dès le départ : par la collecte et par la lecture de l'état vu.
     const resources = calls.filter(call => call.url.startsWith('https://plex.tv/api/v2/resources'));
     assert.equal(resources.length, 2);
-    assert.ok(resources.every(call => call.at < 800), 'l’état vu part avec la collecte, pas après elle');
+    assert.ok(resources.every(call => call.beforeTimeout), 'l’état vu part avec la collecte, pas après elle');
   } finally {
     server.close();
     globalThis.fetch = realFetch;
