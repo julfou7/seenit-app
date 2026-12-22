@@ -37,6 +37,8 @@ export interface ScoopPayload {
   categories?: string[];
   subjects?: string[];
   summary?: string;
+  /** Image jointe par le flux (https, domaine de la source ou CDN AlloCiné). */
+  image?: string;
 }
 
 export interface NewsFeedEntry {
@@ -51,6 +53,12 @@ export interface NewsFeedEntry {
   summary?: string;
   /** Carte sans date de publication (sortie à venir) : on n'affiche pas d'âge. */
   timeless?: boolean;
+  /** Date de sortie annoncée (AAAA-MM-JJ) : saison ou film, pour la rangée « Prochaines sorties ». */
+  releaseDate?: string;
+  /** Image de l'article (scoop) quand le flux en fournit une. */
+  image?: string;
+  /** Autres articles sur la même œuvre, regroupés sous celui-ci. */
+  related?: NewsFeedEntry[];
   /** Ligne de contexte : source et langue, plateforme, ou durée. */
   meta: string;
   at: number;
@@ -136,7 +144,8 @@ export function structuredEntries(news: readonly StructuredNews[], shows: readon
     const key = `${show.id}:${RELEASE_TYPES.has(item.type) ? 'release' : item.type}`;
     const previous = kept.get(key);
     if (previous && previous.at >= at) continue;
-    kept.set(key, { id: `news:${item.id}`, newsId: item.id, category: 'season', badge: item.type, show, title, meta: 'Source TMDB', at });
+    const releaseDate = RELEASE_TYPES.has(item.type) ? announcedEpisode(item)?.airDate : undefined;
+    kept.set(key, { id: `news:${item.id}`, newsId: item.id, category: 'season', badge: item.type, show, title, meta: 'Source TMDB', at, releaseDate });
   }
   return [...kept.values()];
 }
@@ -165,6 +174,7 @@ export function scoopEntries(scoops: readonly ScoopPayload[], shows: readonly Sh
       at: scoop.publishedAt,
       url: scoop.url,
       lang: scoop.lang,
+      image: typeof scoop.image === 'string' && scoop.image.startsWith('https://') ? scoop.image : undefined,
     });
   }
   return entries;
@@ -268,6 +278,7 @@ export function movieReleaseEntry(movie: Show, releases: readonly MovieRelease[]
     meta: 'Source TMDB',
     at: chosen.time,
     timeless: !past,
+    releaseDate: past ? undefined : chosen.release.date,
   };
 }
 
@@ -291,6 +302,52 @@ export function buildNewsEntries(news: readonly StructuredNews[], shows: readonl
       return entry ? [entry] : [];
     }),
   );
+}
+
+/**
+ * Plusieurs articles sur la même œuvre (retour terrain 22/12 : deux cartes pour le retour de Prison Break) : le
+ * plus récent porte les autres dans `related`, une seule carte s'affiche.
+ */
+export function foldRelatedScoops(entries: readonly NewsFeedEntry[]): NewsFeedEntry[] {
+  const lead = new Map<string, NewsFeedEntry>();
+  const out: NewsFeedEntry[] = [];
+  for (const entry of entries) {
+    // Même fiche suivie (jamais le titre : AGENTS §5.1).
+    const key = `${entry.show.mediaType}:${entry.show.tmdbId ?? entry.show.id}`;
+    const first = entry.category === 'scoop' ? lead.get(key) : undefined;
+    if (first) {
+      first.related = [...(first.related || []), entry];
+      // La une garde une photo : celle d'un article du même sujet si le plus récent n'en a pas.
+      first.image ??= entry.image;
+      continue;
+    }
+    const copy = { ...entry, related: undefined };
+    if (entry.category === 'scoop') lead.set(key, copy);
+    out.push(copy);
+  }
+  return out;
+}
+
+/** Miniature YouTube d'une vidéo (image publique de YouTube). */
+export const videoThumbnail = (key: string) => `https://i.ytimg.com/vi/${encodeURIComponent(key)}/hqdefault.jpg`;
+
+/** Écran « À la une » (maquette A choisie le 22/12/2026) : un scoop en grand, deux rangées, puis la liste. */
+export interface NewsLayout {
+  hero: NewsFeedEntry | null;
+  videos: NewsFeedEntry[];
+  upcoming: NewsFeedEntry[];
+  rows: NewsFeedEntry[];
+}
+
+/** À la une = le scoop le plus récent de moins de 7 jours ; rangées vidéos et sorties à venir (la plus proche d'abord). */
+export function newsLayout(entries: readonly NewsFeedEntry[], now: number): NewsLayout {
+  const today = localDay(now);
+  const hero = entries.find(entry => entry.category === 'scoop' && now - entry.at <= NEWS_SCOOP_KEEP_MS) ?? null;
+  const videos = entries.filter(entry => entry.category === 'video');
+  const upcoming = entries.filter(entry => entry.releaseDate && entry.releaseDate >= today)
+    .sort((a, b) => String(a.releaseDate).localeCompare(String(b.releaseDate)));
+  const placed = new Set([hero?.id, ...videos.map(entry => entry.id), ...upcoming.map(entry => entry.id)]);
+  return { hero, videos, upcoming, rows: entries.filter(entry => !placed.has(entry.id)) };
 }
 
 /** Liste finale : la plus récente d'abord, sans doublon d'identifiant. */

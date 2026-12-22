@@ -415,6 +415,9 @@ annulation.
   la droite la retire** comme une notification (toast « Annuler ») ; le retrait vaut sur tous les appareils.
   Un **appui long sur le bouton Actualités** les masque (toast « Annuler ») ; l'interrupteur « Actualités » de
   Réglages → Application les remet.
+  L’onglet « Tout » met **un scoop à la une** en grand avec sa photo, puis les rangées
+  « Bandes-annonces » et « Prochaines sorties » et une liste compacte illustrée ; les articles d'une même série
+  sont regroupés en une carte.
 
 ## 6. Profil, statistiques et Ma Liste
 

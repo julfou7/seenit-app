@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { articleSummary, decodeXmlEntities, parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
+import { articleImage, articleSummary, decodeXmlEntities, parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
 import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, NEWS_SCOOP_SOURCES, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
 import { classifyScoop, matchScoopToShow } from '../src/features/news/newsScoopMatching.ts';
-import { accumulateScoops, buildNewsEntries, frenchMovieReleases, movieReleaseEntry, newsCandidateMovies, newsEntryGroup, visibleNewsEntries, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
+import { accumulateScoops, buildNewsEntries, foldRelatedScoops, newsLayout, videoThumbnail, frenchMovieReleases, movieReleaseEntry, newsCandidateMovies, newsEntryGroup, visibleNewsEntries, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
@@ -230,4 +230,33 @@ test('SEENIT-NEWS-002 retour terrain 4 : appui long sur le bouton Actualités po
   assert.match(bell, /if \(!uid \|\| newsOpen \|\| !newsVisible\) return;/, 'rien n’est chargé quand elles sont masquées');
   assert.match(readFileSync('src/hooks/useAnimatedBadges.ts', 'utf8'), /useUserScopedFlag\('home_news_visible', true\)/, 'affichées par défaut, par compte');
   assert.match(readFileSync('src/screens/SettingsScreenCore.tsx', 'utf8'), /label="Actualités" sub=\{newsButtonVisible \? /, 'interrupteur dans les Réglages');
+});
+
+test('SEENIT-NEWS-002 design « À la une » : image de l’article, articles d’une même série regroupés, rangées vidéos et sorties', () => {
+  assert.equal(articleImage('<enclosure url="https://fr.web.img6.acsta.net/img/a/b.jpg" type="image/jpeg" />', 'allocine.fr'), 'https://fr.web.img6.acsta.net/img/a/b.jpg');
+  assert.equal(articleImage('<enclosure url="http://fr.web.img6.acsta.net/a.jpg" type="image/jpeg" />', 'allocine.fr'), undefined, 'http refusé');
+  assert.equal(articleImage('<enclosure url="https://evil.example/a.jpg" type="image/jpeg" />', 'allocine.fr'), undefined, 'autre domaine refusé');
+  assert.equal(articleImage('<enclosure url="https://www.allocine.fr/v.mp4" type="video/mp4" />', 'allocine.fr'), undefined, 'vidéo ignorée');
+  assert.equal(articleImage('<media:content url="https://img.ecranlarge.com/x.webp" medium="image" />', 'ecranlarge.com'), 'https://img.ecranlarge.com/x.webp');
+  assert.equal(parseRssFeed(RSS.replace('<category>Séries</category>', '<category>Séries</category><enclosure url="https://fr.web.img6.acsta.net/i.jpg" type="image/jpeg"/>'), 'allocine', 'allocine.fr', NOW)[0].image, 'https://fr.web.img6.acsta.net/i.jpg');
+
+  const pb = show('1', 'Prison Break');
+  const scoop = (id: string, title: string, at: number, s = pb) => ({ id, category: 'scoop' as const, badge: 'scoop', show: s, title, meta: 'AlloCiné', at, url: `https://www.allocine.fr/${id}` });
+  const folded = foldRelatedScoops([scoop('a', 'Prison Break revient', NOW - 1000), scoop('b', 'Le casting de Prison Break', NOW - 5000), scoop('c', 'Silo saison 3', NOW - 6000, show('2', 'Silo'))]);
+  assert.equal(folded.length, 2);
+  assert.deepEqual(folded[0].related?.map(entry => entry.id), ['b'], 'le plus récent porte les autres');
+  assert.equal(foldRelatedScoops([scoop('a', 'A', NOW), { ...scoop('b', 'B', NOW - 1), image: 'https://fr.web.img6.acsta.net/b.jpg' }])[0].image, 'https://fr.web.img6.acsta.net/b.jpg', 'la une reprend la photo d’un article regroupé');
+
+  const video = { id: 'v', category: 'video' as const, badge: 'trailer', show: pb, title: 'Bande-annonce', meta: 'YouTube · VF', at: NOW - 2000, video: { key: 'abc', name: 'BA', site: 'YouTube', type: 'Trailer' } };
+  const later = { id: 'r2', category: 'season' as const, badge: 'season_announced', show: show('3', 'Severance'), title: 'Saison 3 le 1 mars 2027', meta: 'Source TMDB', at: NOW - 3000, releaseDate: '2027-03-01' };
+  const sooner = { ...later, id: 'r1', show: show('4', 'Andor'), releaseDate: '2027-01-10' };
+  const past = { ...later, id: 'r0', releaseDate: '2026-12-01' };
+  const old = scoop('o', 'Vieux scoop', NOW - 9 * 24 * 3600 * 1000, show('5', 'Lost'));
+  const layout = newsLayout([...folded, video, later, sooner, past, old] as never, NOW);
+  assert.equal(layout.hero?.id, 'a', 'à la une = scoop le plus récent');
+  assert.deepEqual(layout.videos.map(entry => entry.id), ['v']);
+  assert.deepEqual(layout.upcoming.map(entry => entry.id), ['r1', 'r2'], 'sorties à venir, la plus proche d’abord');
+  assert.deepEqual(layout.rows.map(entry => entry.id), ['c', 'r0', 'o'], 'le reste en liste');
+  assert.equal(newsLayout([old] as never, NOW).hero, null, 'pas de une avec un scoop de plus de 7 jours');
+  assert.equal(videoThumbnail('abc'), 'https://i.ytimg.com/vi/abc/hqdefault.jpg');
 });
