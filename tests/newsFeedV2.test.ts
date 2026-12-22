@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
+import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
+import { classifyScoop, matchScoopToShow } from '../src/features/news/newsScoopMatching.ts';
+import { mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
+import type { Show } from '../src/types.ts';
+
+const NOW = Date.parse('2026-12-22T12:00:00Z');
+const show = (id: string, title: string, extra: Partial<Show> = {}) => ({ id, userId: 'u1', tmdbId: Number(id), title, mediaType: 'tv', status: 'watching', seenEpisodes: [], ...extra }) as unknown as Show;
+
+const RSS = `<?xml version="1.0"?><rss><channel>
+<item><title><![CDATA[Silo : la saison 3 a une date &amp; un teaser]]></title><link>https://www.allocine.fr/article/fichearticle_gen_carticle=1.html#xtor=RSS</link>
+<pubDate>Tue, 22 Dec 2026 09:00:00 +0100</pubDate><guid>https://www.allocine.fr/article/1</guid><category>Séries</category></item>
+<item><title>Lien piégé</title><link>javascript:alert(1)</link><pubDate>Tue, 22 Dec 2026 09:00:00 +0100</pubDate></item>
+<item><title>Autre site</title><link>https://evil.example/allocine.fr</link><pubDate>Tue, 22 Dec 2026 09:00:00 +0100</pubDate></item>
+<item><title>Futur</title><link>https://www.allocine.fr/article/2</link><pubDate>Tue, 29 Dec 2026 09:00:00 +0100</pubDate></item>
+</channel></rss>`;
+
+test('SEENIT-NEWS-002 flux RSS : texte propre, liens https du seul site source, date jamais future', () => {
+  const items = parseRssFeed(RSS, 'allocine', 'allocine.fr', NOW);
+  assert.equal(items.length, 2, 'le lien javascript: et le lien d’un autre domaine sont rejetés');
+  assert.equal(items[0].title, 'Silo : la saison 3 a une date & un teaser');
+  assert.equal(items[0].url, 'https://www.allocine.fr/article/fichearticle_gen_carticle=1.html');
+  assert.equal(items[0].id, 'allocine:https://www.allocine.fr/article/1');
+  assert.equal(items[1].publishedAt, NOW, 'une date future est ramenée à maintenant');
+  assert.equal(safeArticleUrl('http://www.allocine.fr/a', 'allocine.fr'), null);
+  assert.equal(safeArticleUrl('https://allocine.fr.evil.example/a', 'allocine.fr'), null);
+  assert.equal(plainText('<p>Un <b>scoop</b></p>'), 'Un scoop');
+});
+
+test('SEENIT-NEWS-002 backend : cache 20 min par source, panne = liste connue gardée, 7 jours au plus', async () => {
+  let clock = NOW; let calls = 0; let fail = false;
+  const sources: NewsScoopSource[] = [{ id: 'allocine', name: 'AlloCiné', url: 'https://www.allocine.fr/rss/news.xml', host: 'allocine.fr', lang: 'fr' }];
+  const read = createNewsScoopReader({ sources, now: () => clock, fetcher: async () => { calls += 1; if (fail) throw new Error('down'); return new Response(RSS, { status: 200 }); } });
+  const first = await read();
+  assert.equal(first.length, 2); assert.equal(first[0].sourceName, 'AlloCiné');
+  await read(); assert.equal(calls, 1, 'servi depuis le cache');
+  clock += NEWS_SCOOP_CACHE_MS + 1; fail = true;
+  assert.equal((await read()).length, 2, 'panne : dernière liste valide');
+  await read(); assert.equal(calls, 2, 'pas de nouvel essai à chaque requête après une panne');
+  clock += 8 * 24 * 60 * 60 * 1000;
+  assert.equal((await read()).length, 0, 'au-delà de 7 jours, plus rien');
+});
+
+test('SEENIT-NEWS-002 rapprochement éditorial strict par titre (jamais une identité média)', () => {
+  const shows = [show('1', 'Silo'), show('2', 'The Pitt'), show('3', 'Dexter'), show('4', 'Dexter: Resurrection'), show('5', 'You'), show('6', 'Mercredi', { originalTitle: 'Wednesday' } as Partial<Show>)];
+  assert.equal(matchScoopToShow({ title: 'Silo : la saison 3 a une date' }, shows)?.id, '1');
+  assert.equal(matchScoopToShow({ title: 'Noah Wyle reveals everything', categories: ['The Pitt'] }, shows)?.id, '2', 'catégorie TVLine');
+  assert.equal(matchScoopToShow({ title: 'Dexter : Resurrection, la saison 2 se dévoile' }, shows)?.id, '4', 'la série dérivée plus précise gagne');
+  assert.equal(matchScoopToShow({ title: 'Wednesday Season 3 Casts New Villain' }, shows)?.id, '6', 'titre original');
+  assert.equal(matchScoopToShow({ title: 'You can now watch everything on Netflix' }, shows), null, 'titre court : jamais par simple mention');
+  assert.equal(matchScoopToShow({ title: 'Le silo à grains le plus haut du monde' }, shows), null);
+  assert.equal(matchScoopToShow({ title: 'Ce soir à la télé : The Pitt et bien d’autres' }, shows)?.id, '2', 'mention en mots entiers d’un titre long');
+  assert.equal(classifyScoop('The Pitt renewed for season 3'), 'renewal');
+  assert.equal(classifyScoop('Silo : la série est annulée'), 'cancel');
+  assert.equal(classifyScoop('Wednesday : la bande-annonce de la saison 3'), 'trailer');
+  assert.equal(classifyScoop('Lady Gaga rejoint le casting'), 'casting');
+  assert.equal(classifyScoop('Ce qu’il faut savoir'), 'scoop');
+});
+
+test('SEENIT-NEWS-002 fil sans bruit : séries abandonnées ou archivées muettes, « terminée » tue pour une série vue', () => {
+  const shows = [show('1', 'Silo'), show('2', 'Old', { status: 'completed' }), show('3', 'Gone', { status: 'dropped' }), show('4', 'Rangée', { isArchived: true })];
+  const news = [
+    { id: 'a', type: 'NEW_SEASON', showId: '1', message: 'Saison 3', createdAt: NOW },
+    { id: 'b', type: 'ENDED', showId: '2', message: 'Terminée', createdAt: NOW },
+    { id: 'c', type: 'RENEWED', showId: '2', message: 'Renouvelée', createdAt: NOW },
+    { id: 'd', type: 'NEW_SEASON', showId: '3', message: 'Saison 2', createdAt: NOW },
+    { id: 'e', type: 'ENDED', showId: '4', message: 'Terminée', createdAt: NOW },
+    { id: 'f', type: 'AUTO_ARCHIVED', showId: '4', message: 'Archivée', createdAt: NOW },
+    { id: 'g', type: 'NEW_SEASON', showId: '99', message: 'Inconnue', createdAt: NOW },
+  ];
+  assert.deepEqual(structuredEntries(news, shows).map(entry => entry.newsId), ['a', 'c', 'f']);
+  const scoops: ScoopPayload[] = [
+    { id: 'allocine:1', source: 'allocine', sourceName: 'AlloCiné', lang: 'fr', title: 'Silo : date', url: 'https://www.allocine.fr/1', publishedAt: NOW },
+    { id: 'tvline:1', source: 'tvline', sourceName: 'TVLine', lang: 'en', title: 'Gone : cancelled', url: 'https://www.tvline.com/1', publishedAt: NOW },
+  ];
+  assert.deepEqual(scoopEntries(scoops, shows).map(entry => entry.id), ['scoop:allocine:1'], 'pas de scoop pour une série abandonnée');
+});
+
+test('SEENIT-NEWS-002 vidéos TMDB : bandes-annonces et teasers YouTube de moins de 21 jours, VF d’abord', () => {
+  const silo = show('1', 'Silo');
+  const day = 24 * 60 * 60 * 1000;
+  const videos = [
+    { site: 'YouTube', key: 'abcdefghijk', name: 'Bande-annonce saison 3', type: 'Trailer', iso_639_1: 'en', published_at: new Date(NOW - day).toISOString() },
+    { site: 'YouTube', key: 'bbcdefghijk', name: 'Bande-annonce saison 3', type: 'Trailer', iso_639_1: 'fr', published_at: new Date(NOW - day).toISOString() },
+    { site: 'YouTube', key: 'cbcdefghijk', name: 'Vieux teaser', type: 'Teaser', published_at: new Date(NOW - 40 * day).toISOString() },
+    { site: 'YouTube', key: 'dbcdefghijk', name: 'Making of', type: 'Featurette', published_at: new Date(NOW - day).toISOString() },
+    { site: 'Vimeo', key: 'ebcdefghijk', name: 'Teaser', type: 'Teaser', published_at: new Date(NOW - day).toISOString() },
+  ];
+  const entries = videoEntries(silo, videos, NOW);
+  assert.deepEqual(entries.map(entry => [entry.id, entry.meta]), [['video:bbcdefghijk', 'YouTube · VF']]);
+  assert.deepEqual(videoCandidateShows([show('1', 'A', { status: 'plan_to_watch' }), show('2', 'B'), show('3', 'C', { status: 'dropped' })]).map(item => item.id), ['2', '1']);
+  assert.deepEqual(mergeNewsEntries(entries, entries).length, 1, 'aucun doublon');
+  assert.equal(newsDayGroup(NOW - 10 * day, NOW), 'earlier');
+  assert.equal(newsAge(NOW - 2 * 60 * 60 * 1000, NOW), 'il y a 2 h');
+  assert.equal(newsAge(NOW - 3 * day, NOW), 'il y a 3 j');
+  assert.deepEqual(rememberRead(['a', 'b', 'c'], ['b', 'd'], 3), ['c', 'b', 'd']);
+});
+
+test('SEENIT-NEWS-002 câblage : route authentifiée, écran chargé à la demande, lu à part de readNewsIds', () => {
+  const server = readFileSync('server.ts', 'utf8');
+  assert.match(server, /registerNewsScoopRoutes\(app, \{ authenticate: requireAuth \}\);/);
+  const bell = readFileSync('src/components/HomeNotifications.tsx', 'utf8');
+  assert.match(bell, /const NewsScreen = lazy\(\(\) => import\('\.\/NewsScreen'\)/);
+  assert.match(bell, /void import\('\.\.\/features\/news\/newsFeedBadge'\)/, 'compteur calculé hors du chargement d’À voir');
+  assert.doesNotMatch(bell, /id: `news:\$\{item\.id\}`/, 'les actualités ont quitté la cloche');
+  const screen = readFileSync('src/components/NewsScreen.tsx', 'utf8');
+  assert.match(screen, /\{ readScoopIds: next \}, \{ merge: true \}/, 'jamais dans readNewsIds, que la cloche élague');
+  assert.doesNotMatch(screen, /dangerouslySetInnerHTML/);
+});
