@@ -379,7 +379,10 @@ annulation.
 - Le fil Actualités, désormais dans la feuille Notifications, affiche les événements non lus de séries encore présentes : nouvelle saison,
   diffusion, renouvellement/annulation et informations générées par le worker de détails. Depuis #437
   (phase A), le fil et la cloche écoutent `users/{uid}/news` en direct (50 dernières) : une actualité
-  écrite pendant que l'écran est ouvert apparaît sans recharger ; la génération reste au worker.
+  écrite pendant que l'écran est ouvert apparaît sans recharger ; la génération reste au worker. Depuis le
+  22/12/2026 (`SEENIT-NEWS-001`), le worker contrôle aussi toutes les 12 h la fiche TMDB des séries qu'il ne
+  relirait pas avant des jours et ne resynchronise que celles qui ont changé : une annulation ou une nouvelle
+  saison arrive dans le fil en quelques heures, sans doublon entre téléphone et PC.
 - Une actualité lue est retirée et son état est partagé entre appareils.
 
 ## 6. Profil, statistiques et Ma Liste

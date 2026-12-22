@@ -18,7 +18,7 @@ test('SEENIT-UX-014 les deux synchronisations conservent la finale avant de supp
         export const doc=(...args)=>args;export const collection=(...args)=>args;
         export const getDoc=async()=>({exists:()=>true,id:'series',data:()=>p().show});
         export const getDocs=async()=>({empty:false,docs:[{id:'series',data:()=>p().show}]});
-        export const updateDoc=async(_ref,value)=>p().writes.push(value);export const addDoc=async(_ref,value)=>{(p().news||[]).push(value);};export const deleteField=()=>null;
+        export const updateDoc=async(_ref,value)=>p().writes.push(value);export const addDoc=async(_ref,value)=>{(p().news||[]).push(value);};export const setDoc=async(_ref,value)=>{(p().news||[]).push(value);};export const deleteField=()=>null;
         export const tmdb={getShowDetails:async()=>({ok:true,value:p().details}),getMediaDetails:async()=>({ok:true,value:p().details}),getSeasonDetails:async()=>p().seasonFailure?({ok:false,error:new Error("503")}):({ok:true,value:p().season})};
         export const useSyncStore={getState:()=>({setSyncStatus:()=>{},setQuotaExceeded:()=>{},resetQuotaError:()=>{},isQuotaExceeded:false})};
         export const useShowsStore={getState:()=>({shows:[p().show],updateShowOptimistic:()=>{}})};

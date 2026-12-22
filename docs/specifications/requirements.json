@@ -4801,6 +4801,28 @@
           "contains": "SEENIT-SOCIAL-001 photo Google des amis à la place de l’initiale, accès aux amis par Moi"
         }
       ]
+    },
+    {
+      "id": "SEENIT-NEWS-001",
+      "title": "Actualités des séries suivies sans attendre la resynchro complète, sans doublon entre appareils",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/newsDeltaCheck.test.ts",
+          "contains": "SEENIT-NEWS-001 #437 une série suivie que la synchro ne relit pas est contrôlée au plus une fois par 12 h, la plus ancienne d’abord"
+        },
+        {
+          "file": "tests/newsDeltaCheck.test.ts",
+          "contains": "SEENIT-NEWS-001 #437 seule une fiche TMDB qui contredit la dernière synchro déclenche une resynchro ciblée"
+        },
+        {
+          "file": "tests/newsDeltaCheck.test.ts",
+          "contains": "SEENIT-NEWS-001 #437 une même actualité garde le même document sur PWA et APK, et les contrôles locaux restent bornés"
+        }
+      ]
     }
   ]
 }

@@ -16,7 +16,7 @@ const bundle = build({ entryPoints: ['src/hooks/useDetailsSyncWorker.ts'], bundl
       export const db={};export const sendNativeNotification=()=>{};
       export const collection=(...args)=>args;export const doc=(...args)=>args;
       export const getDocs=async()=>{p().detailsReads++;return {empty:true,docs:[]}};
-      export const getDoc=async()=>({exists:()=>false});export const updateDoc=async()=>{};export const addDoc=async()=>{};export const deleteField=()=>null;
+      export const getDoc=async()=>({exists:()=>false});export const updateDoc=async()=>{};export const addDoc=async()=>{};export const setDoc=async()=>{};export const deleteField=()=>null;
       export const tmdb={};export const getTodayStr=()=>'';export const getNextEpisodeNumber=()=>null;export const computeAutoArchiveStatus=()=>false;
       export const useSyncStore={getState:()=>({setSyncStatus:()=>{},setQuotaExceeded:()=>{},isQuotaExceeded:false})};
       export const useShowsStore={getState:()=>({shows:p().shows})};export const appLogger={warn:()=>{}};

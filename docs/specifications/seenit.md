@@ -243,6 +243,20 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
 - La déconnexion arrête les listeners, polls et abonnements, révoque l'appareil de notification
   courant et purge l'état mémoire du compte précédent.
 
+### 3.0 Actualités
+
+- **SEENIT-NEWS-001** — #437, demande du 22/12/2026 (`USR-2026-12-22-001`) : une actualité de série (annulée,
+  terminée, nouvelle saison, date annoncée, dernière saison) n'attend plus la resynchro complète, qui ne relit une
+  série qu'à la sortie d'un épisode connu ou tous les 7 jours (14 pour une série terminée). À chaque passage
+  automatique de la synchro des détails (au plus toutes les 12 h), les séries suivies déjà synchronisées, hors
+  abandonnées, que ce passage ne relit pas et qui n'ont été ni synchronisées ni contrôlées depuis 12 h sont
+  contrôlées par leur seule fiche TMDB, 40 au plus, les moins récemment contrôlées d'abord (sans lecture Firestore).
+  Seule une série dont le statut, le prochain épisode annoncé ou le nombre d'épisodes contredit sa dernière synchro
+  est resynchronisée ; un champ absent ou une panne TMDB ne prouve aucun changement. Une même actualité porte un
+  identifiant de document stable (type, série, épisode annoncé), si bien que la PWA et l'APK du même compte ne la
+  dupliquent pas et que son état « lu » la suit. Les articles de presse (casting, interviews) restent hors périmètre
+  (API payantes, objectif 0 €).
+
 ### 3.1 Amis
 
 - **SEENIT-SOCIAL-001** — Décision du 02/12/2026 : un utilisateur voit où en sont ses amis SeenIt, pour en parler.
