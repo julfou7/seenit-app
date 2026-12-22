@@ -412,6 +412,8 @@ annulation.
   initiales du titre.
   Depuis 1.4.390, tout est en français (AlloCiné et Écran Large, bandes-annonces en VF) et **glisser une carte vers
   la droite la retire** comme une notification (toast « Annuler ») ; le retrait vaut sur tous les appareils.
+  Un **appui long sur le bouton Actualités** les masque (toast « Annuler ») ; l'interrupteur « Actualités » de
+  Réglages → Application les remet.
 
 ## 6. Profil, statistiques et Ma Liste
 
