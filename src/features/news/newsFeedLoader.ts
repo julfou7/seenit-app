@@ -5,7 +5,7 @@ import { resolveSeenItApiUrl } from '../../lib/seenitApi';
 import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation';
 import { tmdb } from '../shows/tmdb';
 import { appLogger } from '../../store/logStore';
-import { videoCandidateShows, type ScoopPayload } from './newsFeedV2';
+import { accumulateScoops, videoCandidateShows, type ScoopPayload } from './newsFeedV2';
 
 /**
  * #1211 : chargement des scoops et des vidéos, chargé à la demande (hors démarrage). Copie locale par compte :
@@ -40,7 +40,7 @@ async function loadScoops(): Promise<ScoopPayload[] | null> {
     const response = await authenticatedFetch(resolveSeenItApiUrl('/api/news/scoops'), { signal: AbortSignal.timeout(12_000) });
     if (!response.ok) return null;
     const payload = await response.json() as { items?: unknown[] };
-    return Array.isArray(payload.items) ? payload.items.filter(isScoop).slice(0, 200) : null;
+    return Array.isArray(payload.items) ? payload.items.filter(isScoop).slice(0, 300) : null;
   } catch (error) {
     appLogger.warn('sync', '[Actualités] Scoops indisponibles', error instanceof Error ? error.message : String(error));
     return null;
@@ -64,7 +64,7 @@ export async function refreshNewsV2(uid: string, shows: readonly Show[], options
   const cached = readNewsV2Cache(uid);
   if (!options.force && now - cached.at < NEWS_V2_REFRESH_MS) return cached;
   const [scoops, videos] = await Promise.all([loadScoops(), loadVideos(shows, cached.videos)]);
-  const next: NewsV2Cache = { at: now, scoops: scoops ?? cached.scoops, videos };
+  const next: NewsV2Cache = { at: now, scoops: accumulateScoops(cached.scoops, scoops ?? [], now), videos };
   writeUserScopedJson(uid, NEWS_V2_CACHE_FIELD, next);
   return next;
 }

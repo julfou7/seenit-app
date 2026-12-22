@@ -16,7 +16,9 @@ export interface NewsScoopSource {
 }
 
 export const NEWS_SCOOP_SOURCES: readonly NewsScoopSource[] = [
+  { id: 'allocine-series', name: 'AlloCiné', url: 'https://www.allocine.fr/rss/news-series.xml', host: 'allocine.fr', lang: 'fr' },
   { id: 'allocine', name: 'AlloCiné', url: 'https://www.allocine.fr/rss/news.xml', host: 'allocine.fr', lang: 'fr' },
+  { id: 'ecranlarge', name: 'Écran Large', url: 'https://www.ecranlarge.com/series/feed', host: 'ecranlarge.com', lang: 'fr' },
   { id: 'tvline', name: 'TVLine', url: 'https://www.tvline.com/feed/', host: 'tvline.com', lang: 'en' },
 ];
 
@@ -82,7 +84,10 @@ export function createNewsScoopReader(options: { fetcher?: FeedFetcher; now?: ()
   return async function readScoops(): Promise<NewsScoop[]> {
     const lists = await Promise.all(sources.map(loadSource));
     const minDate = now() - NEWS_SCOOP_MAX_AGE_MS;
-    return lists.flat().filter(item => item.publishedAt >= minDate).sort((a, b) => b.publishedAt - a.publishedAt);
+    // Un même article peut figurer dans deux flux d'une source (AlloCiné séries et actualités) : une seule fois.
+    const byUrl = new Map<string, NewsScoop>();
+    for (const item of lists.flat()) if (item.publishedAt >= minDate && !byUrl.has(item.url)) byUrl.set(item.url, item);
+    return [...byUrl.values()].sort((a, b) => b.publishedAt - a.publishedAt);
   };
 }
 

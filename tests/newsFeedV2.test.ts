@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseRssFeed, safeArticleUrl, plainText } from '../src/features/news/rssFeed.ts';
 import { createNewsScoopReader, NEWS_SCOOP_CACHE_MS, type NewsScoopSource } from '../src/features/news/newsScoopsBackend.ts';
 import { classifyScoop, matchScoopToShow } from '../src/features/news/newsScoopMatching.ts';
-import { mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
+import { accumulateScoops, mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoCandidateShows, videoEntries, type ScoopPayload } from '../src/features/news/newsFeedV2.ts';
 import type { Show } from '../src/types.ts';
 
 const NOW = Date.parse('2026-12-22T12:00:00Z');
@@ -63,20 +63,58 @@ test('SEENIT-NEWS-002 rapprochement éditorial strict par titre (jamais une iden
 test('SEENIT-NEWS-002 fil sans bruit : séries abandonnées ou archivées muettes, « terminée » tue pour une série vue', () => {
   const shows = [show('1', 'Silo'), show('2', 'Old', { status: 'completed' }), show('3', 'Gone', { status: 'dropped' }), show('4', 'Rangée', { isArchived: true })];
   const news = [
-    { id: 'a', type: 'NEW_SEASON', showId: '1', message: 'Saison 3', createdAt: NOW },
+    { id: 'a', type: 'NEW_SEASON', showId: '1', message: 'La Saison 3 arrive le 2027-07-09.', createdAt: NOW },
     { id: 'b', type: 'ENDED', showId: '2', message: 'Terminée', createdAt: NOW },
     { id: 'c', type: 'RENEWED', showId: '2', message: 'Renouvelée', createdAt: NOW },
-    { id: 'd', type: 'NEW_SEASON', showId: '3', message: 'Saison 2', createdAt: NOW },
+    { id: 'd', type: 'NEW_SEASON', showId: '3', message: 'La Saison 2 arrive le 2027-01-10.', createdAt: NOW },
     { id: 'e', type: 'ENDED', showId: '4', message: 'Terminée', createdAt: NOW },
     { id: 'f', type: 'AUTO_ARCHIVED', showId: '4', message: 'Archivée', createdAt: NOW },
     { id: 'g', type: 'NEW_SEASON', showId: '99', message: 'Inconnue', createdAt: NOW },
   ];
-  assert.deepEqual(structuredEntries(news, shows).map(entry => entry.newsId), ['a', 'c', 'f']);
+  assert.deepEqual(structuredEntries(news, shows, NOW).map(entry => entry.newsId), ['a', 'c', 'f']);
   const scoops: ScoopPayload[] = [
     { id: 'allocine:1', source: 'allocine', sourceName: 'AlloCiné', lang: 'fr', title: 'Silo : date', url: 'https://www.allocine.fr/1', publishedAt: NOW },
     { id: 'tvline:1', source: 'tvline', sourceName: 'TVLine', lang: 'en', title: 'Gone : cancelled', url: 'https://www.tvline.com/1', publishedAt: NOW },
   ];
   assert.deepEqual(scoopEntries(scoops, shows).map(entry => entry.id), ['scoop:allocine:1'], 'pas de scoop pour une série abandonnée');
+});
+
+test('SEENIT-NEWS-002 retour terrain : une carte de sortie par série, jamais une date passée, date en français', () => {
+  const day = 24 * 60 * 60 * 1000;
+  const shows = [show('d', 'Dexter: Resurrection'), show('l', 'Loups garous'), show('t', 'Daryl Dixon'), show('x', '12 12 12', { status: 'plan_to_watch' })];
+  const news = [
+    { id: 'd1', type: 'DATE_ANNOUNCED', showId: 'd', message: 'La Saison 2 arrive le 2026-11-15.', description: "La diffusion se poursuit avec l'épisode 4 de la saison 2 prévu le 2026-11-15.", createdAt: NOW - 37 * day },
+    { id: 'l1', type: 'NEW_SEASON', showId: 'l', message: 'La Saison 3 arrive le 2026-12-04.', createdAt: NOW - 37 * day },
+    { id: 't1', type: 'DATE_ANNOUNCED', showId: 't', message: 'La Saison 4 arrive le 2027-02-22.', description: "La diffusion se poursuit avec l'épisode 2 de la saison 4 prévu le 2027-02-22.", createdAt: NOW - 30 * day },
+    { id: 't2', type: 'NEW_SEASON', showId: 't', message: 'La Saison 4 arrive le 2027-02-15.', createdAt: NOW - 29 * day, seasonNumber: 4, episodeNumber: 1, airDate: '2027-02-15' },
+    { id: 'x1', type: 'RENEWED', showId: 'x', message: 'Renouvelée', createdAt: NOW - 90 * day },
+  ];
+  const entries = structuredEntries(news, shows, NOW);
+  assert.deepEqual(entries.map(entry => [entry.newsId, entry.title]), [['t2', 'Saison 4 le 15 février 2027']], 'dates passées, doublon et vieux statut retirés');
+  const resume = structuredEntries([news[2]], shows, NOW)[0];
+  assert.equal(resume.title, 'Reprise de la saison 4 (épisode 2) le 22 février 2027');
+});
+
+test('SEENIT-NEWS-002 retour terrain : la série citée dans le résumé, une franchise suivie, une semaine cumulée', () => {
+  const xml = `<rss><channel><item><title>C'est officiel : 21 ans après, cette série culte va faire son grand retour en 2027 !</title>
+<link>https://www.allocine.fr/article/fichearticle_gen_carticle=1000238366.html</link><pubDate>Tue, 22 Dec 2026 10:48:52 +0100</pubDate>
+<description><![CDATA[<p>Le reboot de la série "Prison Break" sera diffusé sur Disney+ en France !</p>]]></description>
+<content:encoded><![CDATA[<p>La série <span class="bo-link isnt-clickable">Prison Break</span>, créée par <span class="bo-link isnt-clickable">Paul Scheuring</span>…</p>]]></content:encoded></item>
+<item><title>Le créateur de Yellowstone confirme…</title><link>https://www.allocine.fr/article/2.html</link><pubDate>Mon, 21 Dec 2026 18:07:20 +0100</pubDate>
+<description>La nouvelle série Frisco King est inspirée de Tarantino.</description>
+<content:encoded><![CDATA[<span class="bo-link">Frisco King</span> <span class="bo-link">Yellowstone</span>]]></content:encoded></item></channel></rss>`;
+  const items = parseRssFeed(xml, 'allocine-series', 'allocine.fr', NOW);
+  assert.deepEqual(items[0].subjects, ['Prison Break']);
+  assert.equal(items[0].summary, 'Le reboot de la série "Prison Break" sera diffusé sur Disney+ en France !', 'chapô du flux en texte brut');
+  assert.deepEqual(items[1].subjects, ['Frisco King'], 'seul le premier lien d’œuvre (le sujet) est gardé');
+  const shows = [show('pb', 'Prison Break', { status: 'completed', isArchived: true }), show('bc', 'Prison Break: Black Creek', { status: 'plan_to_watch' }), show('y', 'Yellowstone', { status: 'completed', isArchived: true })];
+  assert.equal(matchScoopToShow(items[0], shows)?.id, 'bc', 'le reboot suivi plutôt que la série terminée');
+  assert.equal(matchScoopToShow(items[0], [shows[0]])?.id, 'pb', 'une série terminée reçoit encore ses scoops');
+  assert.equal(matchScoopToShow(items[1], shows), null, 'Yellowstone seulement citée : pas de rattachement');
+  const day = 24 * 60 * 60 * 1000;
+  const scoop = (url: string, at: number): ScoopPayload => ({ id: url, source: 'allocine', sourceName: 'AlloCiné', lang: 'fr', title: url, url, publishedAt: at });
+  assert.deepEqual(accumulateScoops([scoop('https://www.allocine.fr/old', NOW - 3 * day), scoop('https://www.allocine.fr/gone', NOW - 8 * day)], [scoop('https://www.allocine.fr/new', NOW), scoop('https://www.allocine.fr/old', NOW - 3 * day)], NOW).map(item => item.url),
+    ['https://www.allocine.fr/new', 'https://www.allocine.fr/old'], 'cumul sur 7 jours, sans doublon');
 });
 
 test('SEENIT-NEWS-002 vidéos TMDB : bandes-annonces et teasers YouTube de moins de 21 jours, VF d’abord', () => {

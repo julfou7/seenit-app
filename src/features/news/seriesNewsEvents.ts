@@ -80,7 +80,11 @@ export async function recordSeriesNews(params: {
           showTitle: showToSync.title,
           message: msg,
           description: desc,
-          createdAt: Date.now()
+          createdAt: Date.now(),
+          // #1211 : l'écran Actualités date la carte (et la retire une fois passée) sans relire le texte.
+          seasonNumber: nextEpisodeToAir.season_number,
+          episodeNumber: nextEpisodeToAir.episode_number,
+          airDate: nextEpisodeToAir.air_date
         };
 
         // Firestore n'accepte pas de champs undefined, nettoyer tout champ indéfini par sécurité

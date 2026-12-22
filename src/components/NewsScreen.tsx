@@ -129,13 +129,14 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
               <span className={`news-card__badge news-card__badge--${badge.tone}`}>{badge.label}</span>
               <small className="news-card__show">{entry.show.title}</small>
               <strong>{entry.title}</strong>
+              {entry.summary && <small className="news-card__summary">{entry.summary}</small>}
               <small className="news-card__meta"><i className={`news-card__source news-card__source--${entry.category}`} />{entry.meta} · {newsAge(entry.at, now)}</small>
             </span>
             {!isRead(entry) && <i className="news-card__dot" aria-label="non lue" />}
           </button>;
         })}
       </div>)}
-      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné et TVLine. Toucher un scoop ouvre l’article sur le site de la source.</p>}
+      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné, Écran Large et TVLine. Toucher un scoop ouvre l’article sur le site de la source.</p>}
     </section>
     {trailer && <TrailerModal videos={trailer} onClose={() => setTrailer(null)} />}
   </SettingsSubscreen>;

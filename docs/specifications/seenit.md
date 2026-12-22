@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.387**
+Version applicative : **1.4.388**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -275,6 +275,17 @@ rapide. Une donnée incertaine doit rester non résolue plutôt que produire un 
   rafraîchis au plus toutes les 30 minutes (copie locale par compte). Leur état lu est borné aux 400 derniers
   identifiants, hors `readNewsIds` (élagué par la cloche). Pas de « Terminée » pour une série vue en entier, rien
   pour une série abandonnée ou archivée (sauf « Archivée », qui propose de la ressortir).
+  Retour terrain du 22/12/2026 (1.4.387 : doublons, dates passées, presque aucun scoop) : une seule carte de sortie
+  par série (la plus récente) et une par statut, jamais une date de sortie passée, date en français (« Saison 4 le
+  15 février 2027 », « Reprise de la saison 2 (épisode 4) le … »), statut (annulée, renouvelée, terminée) gardé
+  60 jours ; une nouvelle actualité de sortie porte `seasonNumber`, `episodeNumber` et `airDate`. Sources : AlloCiné
+  (rubrique séries et actualités), Écran Large (séries) et TVLine, un article présent dans deux flux une seule fois.
+  AlloCiné nomme rarement la série dans son titre : le flux garde aussi les noms d'œuvres cités (guillemets du
+  résumé, premier lien d'œuvre du contenu, jamais le texte) et le chapô que le flux destine aux lecteurs RSS
+  (220 caractères, affiché sous le titre), rapprochés à l'égalité ou à la franchise d'une série
+  dérivée suivie (« Prison Break » → « Prison Break: Black Creek »). Un scoop peut viser une série terminée ou
+  archivée (reboot, suite), jamais une abandonnée. Chaque rafraîchissement ajoute les nouveaux scoops aux
+  précédents sur l'appareil : 7 jours, 300 au plus.
 
 ### 3.1 Amis
 
