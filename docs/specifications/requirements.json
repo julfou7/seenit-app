@@ -1984,6 +1984,24 @@
       ]
     },
     {
+      "id": "SEENIT-JELLYFIN-003",
+      "title": "Raccourci de synchro Jellyfin sur l’accueil",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-003 pendant la synchro : étape, avancement, pause entre deux requêtes et attente de Plex"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état sans alarmer quand le serveur est hors de portée"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-COST-001",
       "title": "Production GCP bornée en Europe pour viser 0,00 € récurrent",
       "targets": [
