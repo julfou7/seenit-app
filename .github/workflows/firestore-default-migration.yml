@@ -2,10 +2,13 @@ name: Migrate Firestore Default Free Tier
 
 # #832 : appelé par `comment-control.yml`, seul workflow abonné à `issue_comment` ; les gardes ci-dessous
 # (issue, auteur OWNER, commande exacte) restent appliquées ici.
+# #504 : un lancement manuel n'exécute que le préflight en lecture seule ; il ne peut jamais migrer.
 on:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   id-token: write
   issues: write
@@ -20,6 +23,47 @@ env:
   GCP_DEPLOY_SERVICE_ACCOUNT: seenit-github-deployer@gen-lang-client-0201895414.iam.gserviceaccount.com
 
 jobs:
+  preflight:
+    name: Preflight read-only
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout canonical main
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install pinned dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+
+      - name: Authenticate to Google Cloud with Workload Identity Federation
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Check every known precondition without any mutation
+        env:
+          SEENIT_MIGRATION_MODE: preflight-only
+          SEENIT_MIGRATION_SHA: ${{ github.sha }}
+        run: bash scripts/migrate-firestore-default.sh
+
   migrate:
     name: Verify backups and migrate default
     if: >-
@@ -45,17 +89,36 @@ jobs:
           COMMAND_BODY: ${{ github.event.comment.body }}
         run: |
           set -euo pipefail
-          if [[ ! "$COMMAND_BODY" =~ ^/migrate-firestore-default\ project=gen-lang-client-0201895414\ sha=([0-9a-f]{40})$ ]]; then
+          if [[ ! "$COMMAND_BODY" =~ ^/migrate-firestore-default\ project=gen-lang-client-0201895414\ sha=([0-9a-f]{40})(\ resume=([0-9]+))?$ ]]; then
             echo 'Commande de migration refusée : syntaxe exacte requise.'
             exit 1
           fi
           requested_sha="${BASH_REMATCH[1]}"
+          resume_run="${BASH_REMATCH[3]:-}"
           checked_out_sha="$(git rev-parse HEAD)"
           if [[ "$requested_sha" != "$checked_out_sha" ]]; then
             echo "Commande périmée : requested=${requested_sha}, current=${checked_out_sha}."
             exit 1
           fi
-          echo "sha=$requested_sha" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$requested_sha"
+            echo "resume_run=$resume_run"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Load the checkpoint of the interrupted run
+        if: steps.command.outputs.resume_run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESUME_RUN: ${{ steps.command.outputs.resume_run }}
+          RESUME_DIR: ${{ runner.temp }}/seenit-resume
+        run: |
+          set -euo pipefail
+          gh run download "$RESUME_RUN" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'seenit-firestore-migration-state-*' --dir "$RESUME_DIR"
+          state="$(find "$RESUME_DIR" -name migration-state.json | sort -V | tail -n 1)"
+          [[ -n "$state" ]] || { echo 'Checkpoint de migration introuvable.'; exit 1; }
+          cp "$state" "$RUNNER_TEMP/seenit-resume-state.json"
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v6
@@ -80,9 +143,22 @@ jobs:
         id: migration
         shell: bash
         env:
+          SEENIT_MIGRATION_MODE: ${{ steps.command.outputs.resume_run != '' && 'resume' || 'migrate' }}
+          SEENIT_MIGRATION_RESUME_STATE: ${{ runner.temp }}/seenit-resume-state.json
           SEENIT_MIGRATION_SHA: ${{ steps.command.outputs.sha }}
           SEENIT_MIGRATION_CONFIRMATION: ${{ github.event.comment.body }}
         run: bash scripts/migrate-firestore-default.sh
+
+      - name: Keep the redacted checkpoint as long as the exports
+        if: always() && steps.command.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: seenit-firestore-migration-state-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/seenit-firestore-migration-*/migration-state.json
+            ${{ runner.temp }}/seenit-firestore-migration-*/preflight.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Publish a redacted success checkpoint
         if: success()
@@ -109,7 +185,7 @@ jobs:
           gh issue comment 23
           --repo "$GITHUB_REPOSITORY"
           --body "<!-- seenit-firestore-migration -->
-          La migration Firestore sur main ${MAIN_SHA} a été interrompue. Le contrôleur a exécuté son rollback ;
-          si l’intégrité de \`default\` n’a pas pu être prouvée, il a volontairement laissé Cloud Run et les règles
-          en maintenance. Prochaine action exacte : lire la dernière étape et la ligne \`ROLLBACK\` de ${RUN_URL},
-          puis reprendre depuis les exports privés sans relancer de suppression."
+          La migration Firestore sur main ${MAIN_SHA} a été interrompue. Lire le tableau du préflight puis la ligne
+          \`ROLLBACK\` de ${RUN_URL}. Sans ligne \`ROLLBACK\`, aucune ressource n’a été modifiée : traiter en une fois
+          toutes les préconditions en échec. Avec \`ROLLBACK INCOMPLET\`, Cloud Run et les règles restent en maintenance :
+          reprendre avec la même commande suivie de \`resume=\` et de l’identifiant du run indiqué, sans relancer de suppression."
