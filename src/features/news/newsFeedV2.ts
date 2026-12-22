@@ -149,7 +149,8 @@ export function scoopEntries(scoops: readonly ScoopPayload[], shows: readonly Sh
   const seen = new Set<string>();
   const entries: NewsFeedEntry[] = [];
   for (const scoop of scoops) {
-    if (seen.has(scoop.url)) continue;
+    // « Pas d'anglais » : un scoop en anglais encore en copie locale (TVLine avant 1.4.390) n'est plus affiché.
+    if (seen.has(scoop.url) || scoop.lang !== 'fr') continue;
     const show = matchScoopToShow(scoop, relevant);
     if (!show) continue;
     seen.add(scoop.url);
@@ -160,7 +161,7 @@ export function scoopEntries(scoops: readonly ScoopPayload[], shows: readonly Sh
       show,
       title: scoop.title,
       summary: typeof scoop.summary === 'string' && scoop.summary.trim() ? scoop.summary.trim().slice(0, 700) : undefined,
-      meta: scoop.lang === 'en' ? `${scoop.sourceName} · en anglais` : scoop.sourceName,
+      meta: scoop.sourceName,
       at: scoop.publishedAt,
       url: scoop.url,
       lang: scoop.lang,
@@ -172,15 +173,15 @@ export function scoopEntries(scoops: readonly ScoopPayload[], shows: readonly Sh
 /** Une bande-annonce reste « nouvelle » 21 jours. */
 export const NEWS_VIDEO_MAX_AGE_MS = 21 * 24 * 60 * 60 * 1000;
 
-/** Bandes-annonces et teasers YouTube publiés récemment ; la version française passe devant à date égale. */
+/** Bandes-annonces et teasers YouTube en français publiés récemment (« pas d'anglais » : jamais de VO). */
 export function videoEntries(show: Show, videos: readonly TrailerVideo[] | undefined, now: number): NewsFeedEntry[] {
-  const fresh = (videos || []).filter(video => video.site === 'YouTube' && /^[A-Za-z0-9_-]{6,20}$/.test(video.key)
+  const fresh = (videos || []).filter(video => video.site === 'YouTube' && video.iso_639_1 === 'fr' && /^[A-Za-z0-9_-]{6,20}$/.test(video.key)
     && (video.type === 'Trailer' || video.type === 'Teaser')
     && Number.isFinite(Date.parse(video.published_at || '')) && now - Date.parse(video.published_at!) <= NEWS_VIDEO_MAX_AGE_MS
     && Date.parse(video.published_at!) <= now + 60_000);
-  // Une même vidéo en VF et VO : on garde une seule carte par nom, la VF d'abord.
+  // Une même vidéo publiée deux fois : une seule carte par nom.
   const byName = new Map<string, TrailerVideo>();
-  for (const video of [...fresh].sort((a, b) => (a.iso_639_1 === 'fr' ? -1 : 0) - (b.iso_639_1 === 'fr' ? -1 : 0))) {
+  for (const video of fresh) {
     const key = (video.name || video.key).toLowerCase();
     if (!byName.has(key)) byName.set(key, video);
   }
@@ -190,7 +191,7 @@ export function videoEntries(show: Show, videos: readonly TrailerVideo[] | undef
     badge: video.type === 'Teaser' ? 'TEASER' : 'TRAILER',
     show,
     title: video.name || (video.type === 'Teaser' ? 'Nouveau teaser' : 'Nouvelle bande-annonce'),
-    meta: `YouTube · ${video.iso_639_1 === 'fr' ? 'VF' : 'VO'}`,
+    meta: 'YouTube · VF',
     at: Date.parse(video.published_at!),
     video,
   }));
@@ -309,6 +310,15 @@ export function newsDayGroup(at: number, now: number): 'today' | 'week' | 'earli
   const startOfToday = new Date(now); startOfToday.setHours(0, 0, 0, 0);
   if (at >= startOfToday.getTime()) return 'today';
   return now - at <= 7 * 24 * 60 * 60 * 1000 ? 'week' : 'earlier';
+}
+
+/**
+ * Cartes retirées d'un glissement à droite (comme les notifications) : identifiants d'affichage, gardés sur
+ * l'appareil et dans `news_preferences.dismissedIds` pour ne revenir ni à l'actualisation ni sur un autre appareil.
+ */
+export function visibleNewsEntries(entries: readonly NewsFeedEntry[], dismissedIds: readonly string[]): NewsFeedEntry[] {
+  const dismissed = new Set(dismissedIds);
+  return entries.filter(entry => !dismissed.has(entry.id));
 }
 
 /** État « lu » des scoops et vidéos : borné aux 400 derniers identifiants. */

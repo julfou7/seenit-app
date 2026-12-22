@@ -1,6 +1,6 @@
 import type { Show } from '../../types';
 import { readUserScopedJson } from '../../lib/userIsolation';
-import { buildNewsEntries, type StructuredNews } from './newsFeedV2';
+import { buildNewsEntries, visibleNewsEntries, type StructuredNews } from './newsFeedV2';
 import { refreshNewsV2 } from './newsFeedLoader';
 
 /**
@@ -11,6 +11,6 @@ export async function countUnreadNews(uid: string, shows: readonly Show[], news:
   const cache = await refreshNewsV2(uid, shows, { now });
   const readScoops = new Set(readUserScopedJson<string[]>(uid, 'read_scoop_ids', []));
   const readNews = new Set(readNewsIds);
-  const entries = buildNewsEntries(news, shows, cache, now);
+  const entries = visibleNewsEntries(buildNewsEntries(news, shows, cache, now), readUserScopedJson<string[]>(uid, 'dismissed_news_ids', []));
   return entries.filter(entry => entry.newsId ? !readNews.has(entry.newsId) : !readScoops.has(entry.id)).length;
 }

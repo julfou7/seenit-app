@@ -8,12 +8,16 @@ import { openExternalUrl } from '../lib/utils';
 import { SettingsSubscreen } from './settings/SettingsUi';
 import { TrailerModal, type TrailerVideo } from './TrailerModal';
 import { imageUrl } from '../features/watchlist/seriesCardPresentation';
-import { buildNewsEntries, newsAge, newsEntryGroup, rememberRead, type NewsCategory, type NewsFeedEntry, type StructuredNews } from '../features/news/newsFeedV2';
+import { buildNewsEntries, newsAge, newsEntryGroup, rememberRead, visibleNewsEntries, type NewsCategory, type NewsFeedEntry, type StructuredNews } from '../features/news/newsFeedV2';
 import { readNewsV2Cache, refreshNewsV2, type NewsV2Cache } from '../features/news/newsFeedLoader';
+import { useToastStore } from '../store/toastStore';
+import { HomeNoticeSwipe } from './cards/HomeNoticeSwipe';
 import './newsScreen.css';
 
 /** État « lu » des scoops et vidéos, à part de `readNewsIds` (que la cloche élague hors de `users/{uid}/news`). */
 export const READ_SCOOP_IDS_FIELD = 'read_scoop_ids';
+/** Cartes retirées d'un glissement à droite, sur l'appareil et dans `news_preferences.dismissedIds`. */
+export const DISMISSED_NEWS_IDS_FIELD = 'dismissed_news_ids';
 
 const BADGES: Record<string, { label: string; tone: string }> = {
   SCOOP: { label: '★ Scoop', tone: 'gold' },
@@ -104,6 +108,7 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
   const [tab, setTab] = useState<'all' | NewsCategory>('all');
   const [trailer, setTrailer] = useState<TrailerVideo[] | null>(null);
   const [scoop, setScoop] = useState<NewsFeedEntry | null>(null);
+  const [dismissed, setDismissed] = useState<string[]>(() => readUserScopedJson<string[]>(uid, DISMISSED_NEWS_IDS_FIELD, []));
   const [now] = useState(() => Date.now());
 
   const refresh = (force: boolean) => {
@@ -116,14 +121,22 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
     if (!uid) return;
     // Lecture faite sur un autre appareil : fusion une fois à l'ouverture.
     void getDoc(doc(db, 'users', uid, 'settings', 'news_preferences')).then(snapshot => {
-      const remote: unknown = snapshot.exists() ? snapshot.data()?.readScoopIds : null;
-      if (!Array.isArray(remote) || auth.currentUser?.uid !== uid) return;
-      const merged = rememberRead(readUserScopedJson<string[]>(uid, READ_SCOOP_IDS_FIELD, []), remote.filter((id): id is string => typeof id === 'string'));
-      setReadScoops(merged); writeUserScopedJson(uid, READ_SCOOP_IDS_FIELD, merged);
+      if (!snapshot.exists() || auth.currentUser?.uid !== uid) return;
+      const ids = (value: unknown) => Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : null;
+      const remoteRead = ids(snapshot.data()?.readScoopIds);
+      if (remoteRead) {
+        const merged = rememberRead(readUserScopedJson<string[]>(uid, READ_SCOOP_IDS_FIELD, []), remoteRead);
+        setReadScoops(merged); writeUserScopedJson(uid, READ_SCOOP_IDS_FIELD, merged);
+      }
+      const remoteDismissed = ids(snapshot.data()?.dismissedIds);
+      if (remoteDismissed) {
+        const merged = rememberRead(readUserScopedJson<string[]>(uid, DISMISSED_NEWS_IDS_FIELD, []), remoteDismissed);
+        setDismissed(merged); writeUserScopedJson(uid, DISMISSED_NEWS_IDS_FIELD, merged);
+      }
     }).catch(() => undefined);
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const entries = useMemo(() => buildNewsEntries(news, shows, cache, now), [news, shows, cache, now]);
+  const entries = useMemo(() => visibleNewsEntries(buildNewsEntries(news, shows, cache, now), dismissed), [news, shows, cache, now, dismissed]);
   const isRead = (entry: NewsFeedEntry) => entry.newsId ? readNewsIds.includes(entry.newsId) : readScoops.includes(entry.id);
   const visible = entries.filter(entry => tab === 'all' || entry.category === tab);
   const unread = entries.filter(entry => !isRead(entry));
@@ -137,6 +150,21 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
     const next = rememberRead(readScoops, scoopIds);
     setReadScoops(next); writeUserScopedJson(uid, READ_SCOOP_IDS_FIELD, next);
     void setDoc(doc(db, 'users', uid, 'settings', 'news_preferences'), { readScoopIds: next }, { merge: true }).catch(() => undefined);
+  };
+  const saveDismissed = (next: string[]) => {
+    if (!uid || auth.currentUser?.uid !== uid) return;
+    setDismissed(next); writeUserScopedJson(uid, DISMISSED_NEWS_IDS_FIELD, next);
+    void setDoc(doc(db, 'users', uid, 'settings', 'news_preferences'), { dismissedIds: next }, { merge: true }).catch(() => undefined);
+  };
+  /** Glisser à droite retire la carte (comme une notification), la marque lue et propose « Annuler ». */
+  const dismiss = (entry: NewsFeedEntry) => {
+    if (!uid || auth.currentUser?.uid !== uid) return;
+    markRead([entry]);
+    saveDismissed(rememberRead(readUserScopedJson<string[]>(uid, DISMISSED_NEWS_IDS_FIELD, []), [entry.id]));
+    useToastStore.getState().showToast('Actualité retirée', 'info', entry.show, () => {
+      if (auth.currentUser?.uid !== uid) return;
+      saveDismissed(readUserScopedJson<string[]>(uid, DISMISSED_NEWS_IDS_FIELD, []).filter(id => id !== entry.id));
+    });
   };
   const open = (entry: NewsFeedEntry) => {
     markRead([entry]);
@@ -171,7 +199,7 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
         <h3>{GROUP_LABEL[group]}</h3>
         {items.map(entry => {
           const badge = BADGES[entry.badge] ?? { label: 'Actualité', tone: 'muted' };
-          return <button key={entry.id} type="button" data-news-id={entry.id} className={`news-card${isRead(entry) ? ' news-card--read' : ''}`} onClick={() => open(entry)}>
+          return <HomeNoticeSwipe key={entry.id} onDismiss={() => dismiss(entry)}><button type="button" data-news-id={entry.id} className={`news-card${isRead(entry) ? ' news-card--read' : ''}`} onClick={() => open(entry)}>
             <span className="news-card__poster" aria-hidden="true"><NewsPoster show={entry.show} size="w185" /></span>
             <span className="news-card__body">
               <span className={`news-card__badge news-card__badge--${badge.tone}`}>{badge.label}</span>
@@ -181,10 +209,12 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
               <small className="news-card__meta"><i className={`news-card__source news-card__source--${entry.category}`} />{entry.timeless ? entry.meta : `${entry.meta} · ${newsAge(entry.at, now)}`}</small>
             </span>
             {!isRead(entry) && <i className="news-card__dot" aria-label="non lue" />}
-          </button>;
+          </button>
+          <button type="button" data-notice-action className="sr-only focus:not-sr-only" aria-label={`Retirer l’actualité ${entry.title}`} onClick={() => dismiss(entry)}>Retirer</button></HomeNoticeSwipe>;
         })}
       </div>)}
-      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné, Écran Large et TVLine. Toucher un scoop affiche son résumé ; l’article complet s’ouvre sur le site de la source.</p>}
+      {entries.length > 0 && <p className="news-screen__credit">Glisse une actualité vers la droite pour la retirer.</p>}
+      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné et Écran Large. Toucher un scoop affiche son résumé ; l’article complet s’ouvre sur le site de la source.</p>}
     </section>
     {trailer && <TrailerModal videos={trailer} onClose={() => setTrailer(null)} />}
     {scoop && <ScoopSheet entry={scoop} now={now} onClose={() => setScoop(null)} onOpenShow={onOpenShow} />}
