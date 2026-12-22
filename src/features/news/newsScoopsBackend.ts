@@ -2,7 +2,7 @@ import type { Application, Request, RequestHandler, Response } from 'express';
 import { parseRssFeed, type RssScoopItem } from './rssFeed.ts';
 
 /**
- * #1211 : scoops presse gratuits. Le backend lit quelques flux RSS publics (métadonnées seulement), les garde
+ * #1211 : scoops presse gratuits. Le backend lit quelques flux RSS publics (métadonnées et résumé du flux), les garde
  * en mémoire 20 minutes et sert la liste à l'application ; le rapprochement avec les séries suivies se fait sur
  * l'appareil, si bien que le serveur ne voit jamais la bibliothèque de l'utilisateur. Aucune écriture Firestore.
  */

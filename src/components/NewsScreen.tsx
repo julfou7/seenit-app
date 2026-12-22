@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCheck, Newspaper, RefreshCw } from 'lucide-react';
+import { CheckCheck, ExternalLink, Newspaper, RefreshCw, X } from 'lucide-react';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import type { Show } from '../types';
 import { auth, db } from '../lib/firebase';
@@ -8,7 +8,7 @@ import { openExternalUrl } from '../lib/utils';
 import { SettingsSubscreen } from './settings/SettingsUi';
 import { TrailerModal, type TrailerVideo } from './TrailerModal';
 import { imageUrl } from '../features/watchlist/seriesCardPresentation';
-import { mergeNewsEntries, newsAge, newsDayGroup, rememberRead, scoopEntries, structuredEntries, videoEntries, type NewsCategory, type NewsFeedEntry, type StructuredNews } from '../features/news/newsFeedV2';
+import { buildNewsEntries, newsAge, newsEntryGroup, rememberRead, type NewsCategory, type NewsFeedEntry, type StructuredNews } from '../features/news/newsFeedV2';
 import { readNewsV2Cache, refreshNewsV2, type NewsV2Cache } from '../features/news/newsFeedLoader';
 import './newsScreen.css';
 
@@ -30,12 +30,15 @@ const BADGES: Record<string, { label: string; tone: string }> = {
   FINAL_SEASON: { label: 'Dernière saison', tone: 'violet' },
   ENDED: { label: 'Terminée', tone: 'muted' },
   AUTO_ARCHIVED: { label: 'Archivée', tone: 'muted' },
+  MOVIE_CINEMA: { label: 'Au cinéma', tone: 'sky' },
+  MOVIE_STREAMING: { label: 'En streaming', tone: 'green' },
+  MOVIE_TV: { label: 'À la télé', tone: 'violet' },
 };
 
 const TABS: Array<{ id: 'all' | NewsCategory; label: string }> = [
-  { id: 'all', label: 'Tout' }, { id: 'scoop', label: 'Scoops' }, { id: 'season', label: 'Saisons' }, { id: 'video', label: 'Vidéos' },
+  { id: 'all', label: 'Tout' }, { id: 'scoop', label: 'Scoops' }, { id: 'season', label: 'Sorties' }, { id: 'video', label: 'Vidéos' },
 ];
-const GROUP_LABEL = { today: 'Aujourd’hui', week: 'Cette semaine', earlier: 'Plus tôt' } as const;
+const GROUP_LABEL = { today: 'Aujourd’hui', week: 'Cette semaine', earlier: 'Plus tôt', upcoming: 'Prochaines sorties' } as const;
 
 interface Props {
   shows: Show[];
@@ -47,7 +50,52 @@ interface Props {
   onReadNews: (newsIds: string[]) => void;
 }
 
-/** #1211 — Écran Actualités : faits SeenIt, scoops presse et bandes-annonces récentes des séries suivies. */
+const initials = (title: string) => title.split(/\s+/).filter(word => /^[\p{L}\p{N}]/u.test(word)).slice(0, 2).map(word => word[0].toUpperCase()).join('');
+
+/** Affiche du média, sinon sa grande image, sinon ses initiales (TMDB n'a pas toujours d'affiche pour une série annoncée). */
+function NewsPoster({ show, size }: { show: Show; size: 'w185' | 'w342' }) {
+  const [failed, setFailed] = useState(false);
+  const source = imageUrl(show.posterPath, size) || imageUrl(show.backdropPath, 'w300');
+  return source && !failed
+    ? <img src={source} alt="" loading="lazy" onError={() => setFailed(true)} />
+    : <span className="news-card__initials">{initials(show.title)}</span>;
+}
+
+const sourceName = (entry: NewsFeedEntry) => entry.meta.split(' · ')[0];
+
+/** Résumé d'un scoop dans l'application ; l'article complet reste sur le site de la source. */
+function ScoopSheet({ entry, now, onClose, onOpenShow }: { entry: NewsFeedEntry; now: number; onClose: () => void; onOpenShow: (show: Show) => void }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const badge = BADGES[entry.badge] ?? { label: 'Actualité', tone: 'muted' };
+  return <div className="news-sheet" role="dialog" aria-modal="true" aria-label={entry.title} onClick={onClose}>
+    <div className="news-sheet__panel" onClick={event => event.stopPropagation()}>
+      <button type="button" className="news-sheet__close" aria-label="Fermer" onClick={onClose}><X size={20} /></button>
+      <div className="news-sheet__head">
+        <span className="news-card__poster" aria-hidden="true"><NewsPoster show={entry.show} size="w185" /></span>
+        <span className="news-card__body">
+          <span className={`news-card__badge news-card__badge--${badge.tone}`}>{badge.label}</span>
+          <small className="news-card__show">{entry.show.title}</small>
+          <small className="news-card__meta"><i className="news-card__source news-card__source--scoop" />{entry.meta} · {newsAge(entry.at, now)}</small>
+        </span>
+      </div>
+      <h3 className="news-sheet__title">{entry.title}</h3>
+      <div className="news-sheet__summary">
+        {(entry.summary || 'La source n’a pas fourni de résumé pour cet article.').split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+      </div>
+      <p className="news-sheet__note">Résumé fourni par {sourceName(entry)} dans son flux d’actualités.</p>
+      <div className="news-sheet__actions">
+        {entry.url && <button type="button" className="news-sheet__primary" onClick={() => void openExternalUrl(entry.url!)}><ExternalLink size={16} />Lire l’article sur {sourceName(entry)}</button>}
+        <button type="button" className="news-sheet__secondary" onClick={() => { onClose(); onOpenShow(entry.show); }}>Voir {entry.show.mediaType === 'movie' ? 'le film' : 'la série'}</button>
+      </div>
+    </div>
+  </div>;
+}
+
+/** #1211 — Écran Actualités : faits SeenIt, scoops presse, bandes-annonces et sorties des séries et films suivis. */
 export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onReadNews }: Props) {
   const uid = auth.currentUser?.uid;
   const [cache, setCache] = useState<NewsV2Cache>(() => readNewsV2Cache(uid));
@@ -55,6 +103,7 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
   const [readScoops, setReadScoops] = useState<string[]>(() => readUserScopedJson<string[]>(uid, READ_SCOOP_IDS_FIELD, []));
   const [tab, setTab] = useState<'all' | NewsCategory>('all');
   const [trailer, setTrailer] = useState<TrailerVideo[] | null>(null);
+  const [scoop, setScoop] = useState<NewsFeedEntry | null>(null);
   const [now] = useState(() => Date.now());
 
   const refresh = (force: boolean) => {
@@ -74,11 +123,7 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
     }).catch(() => undefined);
   }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const entries = useMemo(() => mergeNewsEntries(
-    structuredEntries(news, shows),
-    scoopEntries(cache.scoops, shows),
-    ...shows.map(show => videoEntries(show, cache.videos[String(show.tmdbId)], now)),
-  ), [news, shows, cache, now]);
+  const entries = useMemo(() => buildNewsEntries(news, shows, cache, now), [news, shows, cache, now]);
   const isRead = (entry: NewsFeedEntry) => entry.newsId ? readNewsIds.includes(entry.newsId) : readScoops.includes(entry.id);
   const visible = entries.filter(entry => tab === 'all' || entry.category === tab);
   const unread = entries.filter(entry => !isRead(entry));
@@ -96,12 +141,16 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
   const open = (entry: NewsFeedEntry) => {
     markRead([entry]);
     if (entry.video) setTrailer([entry.video]);
-    else if (entry.url) void openExternalUrl(entry.url);
+    else if (entry.category === 'scoop') setScoop(entry);
     else onOpenShow(entry.show);
   };
 
-  const groups = (['today', 'week', 'earlier'] as const)
-    .map(group => ({ group, items: visible.filter(entry => newsDayGroup(entry.at, now) === group) }))
+  const groups = (['today', 'week', 'earlier', 'upcoming'] as const)
+    .map(group => {
+      const items = visible.filter(entry => newsEntryGroup(entry, now) === group);
+      // Prochaines sorties : la plus proche d'abord.
+      return { group, items: group === 'upcoming' ? [...items].sort((a, b) => a.at - b.at) : items };
+    })
     .filter(group => group.items.length);
 
   return <SettingsSubscreen title="Actualités" onClose={onClose}>
@@ -117,27 +166,27 @@ export function NewsScreen({ shows, news, readNewsIds, onClose, onOpenShow, onRe
         {TABS.map(item => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)}>{item.label}</button>)}
       </div>
       {!visible.length && <div className="news-screen__empty"><Newspaper size={28} /><strong>{refreshing ? 'Recherche des nouveautés…' : 'Rien de neuf pour l’instant'}</strong>
-        <p>Les scoops de la presse, les nouvelles saisons et les bandes-annonces de tes séries apparaîtront ici.</p></div>}
+        <p>Les scoops de la presse, les nouvelles saisons, les sorties de tes films à voir et les bandes-annonces apparaîtront ici.</p></div>}
       {groups.map(({ group, items }) => <div key={group} className="news-screen__group">
         <h3>{GROUP_LABEL[group]}</h3>
         {items.map(entry => {
           const badge = BADGES[entry.badge] ?? { label: 'Actualité', tone: 'muted' };
-          const poster = imageUrl(entry.show.posterPath, 'w185');
           return <button key={entry.id} type="button" data-news-id={entry.id} className={`news-card${isRead(entry) ? ' news-card--read' : ''}`} onClick={() => open(entry)}>
-            <span className="news-card__poster" aria-hidden="true">{poster ? <img src={poster} alt="" loading="lazy" onError={event => { event.currentTarget.style.visibility = 'hidden'; }} /> : null}</span>
+            <span className="news-card__poster" aria-hidden="true"><NewsPoster show={entry.show} size="w185" /></span>
             <span className="news-card__body">
               <span className={`news-card__badge news-card__badge--${badge.tone}`}>{badge.label}</span>
               <small className="news-card__show">{entry.show.title}</small>
               <strong>{entry.title}</strong>
               {entry.summary && <small className="news-card__summary">{entry.summary}</small>}
-              <small className="news-card__meta"><i className={`news-card__source news-card__source--${entry.category}`} />{entry.meta} · {newsAge(entry.at, now)}</small>
+              <small className="news-card__meta"><i className={`news-card__source news-card__source--${entry.category}`} />{entry.timeless ? entry.meta : `${entry.meta} · ${newsAge(entry.at, now)}`}</small>
             </span>
             {!isRead(entry) && <i className="news-card__dot" aria-label="non lue" />}
           </button>;
         })}
       </div>)}
-      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné, Écran Large et TVLine. Toucher un scoop ouvre l’article sur le site de la source.</p>}
+      {entries.some(entry => entry.url) && <p className="news-screen__credit">Scoops : AlloCiné, Écran Large et TVLine. Toucher un scoop affiche son résumé ; l’article complet s’ouvre sur le site de la source.</p>}
     </section>
     {trailer && <TrailerModal videos={trailer} onClose={() => setTrailer(null)} />}
+    {scoop && <ScoopSheet entry={scoop} now={now} onClose={() => setScoop(null)} onOpenShow={onOpenShow} />}
   </SettingsSubscreen>;
 }

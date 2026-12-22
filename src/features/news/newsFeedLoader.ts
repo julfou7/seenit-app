@@ -5,7 +5,7 @@ import { resolveSeenItApiUrl } from '../../lib/seenitApi';
 import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation';
 import { tmdb } from '../shows/tmdb';
 import { appLogger } from '../../store/logStore';
-import { accumulateScoops, videoCandidateShows, type ScoopPayload } from './newsFeedV2';
+import { accumulateScoops, frenchMovieReleases, movieVideoKey, newsCandidateMovies, videoCandidateShows, type MovieRelease, type ScoopPayload } from './newsFeedV2';
 
 /**
  * #1211 : chargement des scoops et des vidéos, chargé à la demande (hors démarrage). Copie locale par compte :
@@ -19,10 +19,13 @@ export const NEWS_V2_REFRESH_MS = 30 * 60 * 1000;
 export interface NewsV2Cache {
   at: number;
   scoops: ScoopPayload[];
+  /** Vidéos par série (`tmdbId`) et par film (`movie:tmdbId`). */
   videos: Record<string, TrailerVideo[]>;
+  /** Sorties françaises des films à voir, par `tmdbId` (absent des copies d'avant 1.4.389). */
+  releases?: Record<string, MovieRelease[]>;
 }
 
-const EMPTY: NewsV2Cache = { at: 0, scoops: [], videos: {} };
+const EMPTY: NewsV2Cache = { at: 0, scoops: [], videos: {}, releases: {} };
 
 export function readNewsV2Cache(uid: string | null | undefined): NewsV2Cache {
   const cached = readUserScopedJson<NewsV2Cache | null>(uid, NEWS_V2_CACHE_FIELD, null);
@@ -58,13 +61,28 @@ async function loadVideos(shows: readonly Show[], known: Record<string, TrailerV
   return videos;
 }
 
+/** Films à voir : bandes-annonces et sorties françaises, depuis la fiche TMDB que l'application met en cache. */
+async function loadMovies(shows: readonly Show[], cached: NewsV2Cache): Promise<{ videos: Record<string, TrailerVideo[]>; releases: Record<string, MovieRelease[]> }> {
+  const videos: Record<string, TrailerVideo[]> = {};
+  const releases: Record<string, MovieRelease[]> = {};
+  for (const movie of newsCandidateMovies(shows)) {
+    const id = String(movie.tmdbId);
+    const result = await tmdb.getMovieDetails(Number(movie.tmdbId)).catch(() => null);
+    const details = result?.ok ? result.value : null;
+    const list = (details as { videos?: { results?: TrailerVideo[] } } | null)?.videos?.results;
+    videos[movieVideoKey(id)] = Array.isArray(list) ? list.slice(0, 20) : (cached.videos[movieVideoKey(id)] ?? []);
+    releases[id] = details ? frenchMovieReleases(details) : (cached.releases?.[id] ?? []);
+  }
+  return { videos, releases };
+}
+
 /** Rafraîchit scoops et vidéos si la copie a plus de 30 minutes (ou si `force`), puis renvoie la copie à jour. */
 export async function refreshNewsV2(uid: string, shows: readonly Show[], options: { force?: boolean; now?: number } = {}): Promise<NewsV2Cache> {
   const now = options.now ?? Date.now();
   const cached = readNewsV2Cache(uid);
   if (!options.force && now - cached.at < NEWS_V2_REFRESH_MS) return cached;
-  const [scoops, videos] = await Promise.all([loadScoops(), loadVideos(shows, cached.videos)]);
-  const next: NewsV2Cache = { at: now, scoops: accumulateScoops(cached.scoops, scoops ?? [], now), videos };
+  const [scoops, videos, movies] = await Promise.all([loadScoops(), loadVideos(shows, cached.videos), loadMovies(shows, cached)]);
+  const next: NewsV2Cache = { at: now, scoops: accumulateScoops(cached.scoops, scoops ?? [], now), videos: { ...videos, ...movies.videos }, releases: movies.releases };
   writeUserScopedJson(uid, NEWS_V2_CACHE_FIELD, next);
   return next;
 }
