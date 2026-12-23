@@ -30,6 +30,9 @@ export function EpisodeProgramCard({ title, tmdbId, tvdbId, imdbId, season, epis
       const { programArrEpisodes } = await import('../features/downloads/episodeProgramming');
       const outcome = await programArrEpisodes({ title, tmdbId, tvdbId, imdbId, season, episodes: [episode], qualityPreference: quality, readConfig });
       if (outcome.interrupted) return;
+      // SEENIT-DOWNLOAD-025 : la série programmée entre dans le suivi.
+      if (outcome.programmed.length) void import('../features/shows/followDownloadedMedia')
+        .then(({ followDownloadedMedia }) => followDownloadedMedia({ mediaType: 'tv', tmdbId, title, posterPath })).catch(() => undefined);
       // Un seul toast par lancement (SEENIT-DOWNLOAD-015).
       if (outcome.programmed.length) toast({ title, subtitle: `S${season} | E${episode}`, posterPath, media: Number(tmdbId) > 0 ? { tmdbId: Number(tmdbId), mediaType: 'tv' } : null, action: `Programmé pour sa sortie · ${quality === '4k' ? '4K' : '1080p'}` }, 'success');
       else toast({ title, subtitle: `S${season} | E${episode}`, posterPath, media: Number(tmdbId) > 0 ? { tmdbId: Number(tmdbId), mediaType: 'tv' } : null, action: outcome.failure || 'Épisode pas encore annoncé dans Sonarr : réessaie plus tard.' }, outcome.failure ? 'error' : 'info');

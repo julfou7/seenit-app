@@ -75,6 +75,7 @@ async function fixture(storage = new Map<string, string>()) {
     toastStore: `export const useToastStore={getState:()=>({showToast:()=>{}})};`,
     logStore: `export const appLogger={warn:()=>{},error:()=>{},info:()=>{}};`,
     showsStore: `export const useShowsStore={getState:()=>({shows:[]})};`,
+    followDownloadedMedia: `export const followDownloadedMedia=async()=>'skipped';`,
     tmdb: `export const tmdb={getShowDetails:async()=>({ok:true,value:{id:11,external_ids:{tvdb_id:123}}})};`,
     apiAuth: `export const authenticatedFetch=()=>{throw Error('transport inattendu')};`,
     downloadFailureNotificationClient: `${port}export const enqueueDownloadFailureNotification=value=>{s.published.push({notification:value})};`,

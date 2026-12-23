@@ -53,6 +53,7 @@ export const useDownloadConfigStore = Object.assign(<T>(selector: (state: { down
 export const doc = (..._parts: unknown[]) => ({});
 export const getDoc = async () => ({ exists: () => false, data: () => ({}) });
 export const setDoc = async () => {};
+export const updateDoc = async () => {};
 // Cloche des épisodes à venir (episodeReminder, 08/11) : écriture simulée, sans Firebase.
 export const deleteDoc = async () => {};
 // Retour terrain du 18/11 : couper une cloche liste les rappels de la série pour les retirer tous (aucun dans ce harnais).

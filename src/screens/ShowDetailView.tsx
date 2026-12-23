@@ -258,6 +258,9 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
     if (!presence) useToastStore.getState().showToast({ title, action: 'Vérification impossible, réessaie.', posterPath: show?.posterPath }, 'error');
     return presence;
   };
+  /** SEENIT-DOWNLOAD-025 : programmer sa sortie, c'est aussi demander le téléchargement : le titre entre dans le suivi. */
+  const followProgrammed = (mediaType: 'movie' | 'tv') => void import('../features/shows/followDownloadedMedia')
+    .then(({ followDownloadedMedia }) => followDownloadedMedia({ mediaType, tmdbId: effectiveTmdbId || undefined, title, posterPath: show?.posterPath })).catch(() => undefined);
   const launchFilm = async (quality: DownloadQualityChoice) => {
     setFilmMode(false);
     if (!effectiveTmdbId) return;
@@ -302,6 +305,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
     if (outcome.interrupted) return;
     const toast = useToastStore.getState().showToast;
     if (outcome.failure) { toast({ title, action: outcome.failure, posterPath: show?.posterPath }, 'error'); return; }
+    if (outcome.programmed) followProgrammed('movie');
     toast({ title, action: outcome.present ? 'Déjà présent dans Radarr.' : `Programmé pour sa sortie · ${qualityLabel}`, posterPath: show?.posterPath }, outcome.present ? 'info' : 'success');
     // SEENIT-DOWNLOAD-016 : l'état Sonarr/Radarr synchronisé (Programmés) est relu avec la fiche.
     notifyArrWrite();
@@ -403,7 +407,7 @@ export function ShowDetailView({ model }: ShowDetailViewProps) {
     const notes = [outcome.failure ? `${plural(outcome.failed.length, outcome.failed.join(', '))} non programmé${outcome.failed.length > 1 ? 's' : ''}` : '', unannounced].filter(Boolean);
     toast({ title, subtitle: single ? `S${season} | E${episodes[0]}` : undefined, action: [single ? `Programmé pour sa sortie · ${quality === '4k' ? '4K' : '1080p'}` : programmingSummary(launchedNow, outcome.programmed.length, quality), ...notes].join(' · '), posterPath: show?.posterPath }, notes.length ? 'info' : 'success');
     // Relit la présence : les épisodes programmés passent en « Programmé ».
-    if (outcome.programmed.length) { notifyArrWrite(); void refreshPlexAvailability(); }
+    if (outcome.programmed.length) { followProgrammed('tv'); notifyArrWrite(); void refreshPlexAvailability(); }
     return false;
   };
   const openPreciseVersion = () => {

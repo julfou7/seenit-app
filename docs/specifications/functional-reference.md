@@ -1202,6 +1202,9 @@ se rechargent quand un téléchargement change d'état ou que l'app revient au p
   bibliothèque Sonarr/Radarr : un titre déjà sur le disque se voit sur sa fiche (présence), pas dans cet onglet.
   Depuis la v1.4.288 (`SEENIT-DOWNLOAD-022`), titres, affiches et titres d'épisodes viennent de la fiche TMDB en
   français, comme dans le reste de l'app ; Sonarr/Radarr ne servent qu'en repli.
+- **Suivi automatique** (v1.4.400, `SEENIT-DOWNLOAD-025`) : lancer ou programmer le téléchargement d'un film, d'une série,
+  d'une saison ou d'un épisode ajoute le titre à À voir s'il n'y est pas ; un titre abandonné reprend, un titre déjà
+  suivi ne change pas. Rien n'est ajouté si rien n'est parti (déjà disponible, erreur).
 - Carte **En cours** v2 (v1.4.289, `SEENIT-DOWNLOAD-024`) : flèche au lieu de « … », une ligne « 86 % · 67,9 Mo/s ·
   ≈ 21 s » sous la barre, centrée entre le bas de l'affiche et le bas de la carte ; déplié : langues, reçu et
   « Annuler le téléchargement ». Glisser à gauche (geste de l'accueil) montre la tuile « Annuler » ; depuis la

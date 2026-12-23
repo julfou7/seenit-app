@@ -7,6 +7,17 @@ import type { DownloadAvailability } from './downloadAvailability';
 
 const requestOwners = new Map<string, string>();
 
+/**
+ * SEENIT-DOWNLOAD-025 : toute demande acceptée ou mise en attente passe ici, quel que soit l'écran qui l'a lancée.
+ * Chargé à la demande ; un suivi impossible ne change jamais le sort du téléchargement.
+ */
+function followRequestedMedia(id: string): void {
+  const item = useLiveDownloadStore.getState().downloads.find(download => download.id === id);
+  if (!item?.tmdbId || !item.mediaType) return;
+  const media = { mediaType: item.mediaType, tmdbId: item.tmdbId, title: item.seriesTitle || item.movieTitle || item.title, posterPath: item.posterPath };
+  void import('../shows/followDownloadedMedia').then(({ followDownloadedMedia }) => followDownloadedMedia(media)).catch(() => undefined);
+}
+
 export interface BeginDownloadRequestInput {
   title: string;
   seriesTitle?: string;
@@ -69,6 +80,7 @@ export function acceptDownloadRequest(
     isOptimistic: true,
     isRestored: false
   });
+  followRequestedMedia(id);
 
   // Un seul moteur est autorisé à écrire dans liveDownloadStore : le polling central.
   // Cela évite les courses entre Radarr/Sonarr, qBittorrent et les anciens watchers.
@@ -87,6 +99,7 @@ export function failDownloadRequest(id: string, message: string, failureCode?: D
     isOptimistic: true,
     isRestored: false
   });
+  if (failureCode === 'no_release') followRequestedMedia(id);
   const item = useLiveDownloadStore.getState().downloads.find(download => download.id === id);
   if (failureCode === 'no_release' && ownerUid && item?.status === 'waiting' && item.tmdbId && item.mediaType) {
     enqueueDownloadFailureNotification({
