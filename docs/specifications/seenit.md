@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.397**
+Version applicative : **1.4.398**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -444,7 +444,7 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   Explorer, Téléchargements si activé, Moi, amis, compte) remplace la barre basse ; fiches série et film en deux
   colonnes, **Réglages en deux volets** (la liste reste utilisable quand un réglage est ouvert), feuilles et pages
   de versions en panneaux à droite. Toute règle de style desktop dépend de `data-shell` : le mobile ne change pas.
-- **SEENIT-UX-027** — **Mise à jour des séries** (`USR-2026-12-23-002`, #1228) : l'actualisation TMDB des séries a son
+- **SEENIT-UX-027** — **Mise à jour des séries** (`USR-2026-12-23-003`, #1228) : l'actualisation TMDB des séries a son
   propre indicateur sur l'accueil, le logo TMDB dans un anneau vert, visible seulement pendant qu'elle tourne et
   quel que soit le serveur associé. Sa fenêtre « Synchro TMDB » dit ce que SeenIt fait, la série en cours, le rang et le pourcentage, et
   se ferme avec la fin. Le raccourci Plex ne parle que de Plex et n'apparaît jamais sur un compte sans Plex. Les trois
@@ -1410,12 +1410,12 @@ pour le cache des sagas et univers.
     jamais par son titre ni par l'identifiant de l'épisode. Un titre sans identifiant est compté « non reconnu » ; un
     épisode sans numéro est écarté. Un fichier double marque ses deux épisodes. Une panne TMDB arrête la synchro.
   - **Progression.** Le Vu créé porte l'origine `jellyfin` et la date de lecture du serveur. Un Vu existant n'est jamais
-    réécrit ; seule une date non prouvée est complétée, sans que Jellyfin en devienne propriétaire. Un « non vu » ne
-    retire qu'un Vu importé depuis ce même serveur et ce même compte, resté d'origine `jellyfin`, et seulement si
-    Jellyfin a remis son état à zéro : une lecture relancée ne retire rien, un serveur réinstallé non plus.
-  - **Complète et rapide.** La complète lit tous les titres vus, puis les non vus s'il existe un Vu importé. La rapide lit
+    réécrit ; seule une date non prouvée est complétée, sans que Jellyfin en devienne propriétaire. **Jellyfin ne
+    retire jamais un Vu** (retour de Ludo du 23/12, #1229) : un titre « non vu » dans Jellyfin, remis à zéro, réajouté
+    ou relancé, reste vu dans SeenIt. Seul l'utilisateur le retire, dans SeenIt. Plex garde sa règle (`SEENIT-PLEX-006`).
+  - **Complète et rapide.** La complète lit tous les titres vus. La rapide lit
     les lectures depuis 48 h avant la dernière connue et ignore celles déjà traitées : un retrait fait dans SeenIt tient.
-    Sans nouveauté, elle ne relit pas la bibliothèque. Les titres démarqués dans Jellyfin sont vus par la complète.
+    Sans nouveauté, elle ne relit pas la bibliothèque.
   - **Automatique** avec les règles de Plex (`SEENIT-PLEX-012`, #1226) : à l'ouverture, au retour sur l'app ou au
     minuteur, au plus toutes les 6 h après une réussite, même faite sur un autre appareil, et 1 h après un essai. Au
     lancement elle passe après Plex ; tant qu'elle attend, l'essai n'est pas compté. Sa fin et une vraie erreur sont

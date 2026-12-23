@@ -123,7 +123,7 @@ servent que des releases officielles, avec un débit borné.
   le moment » à côté, même si « Pas vu depuis un moment » est masquée et qu'il n'y a ni film ni autre série (#1140).
 - **Jellyfin** (`SEENIT-JELLYFIN-001`, `-002`) : Réglages → Connexions → Jellyfin associe un serveur (adresse, identifiant,
   mot de passe non enregistré), puis importe les films et épisodes vus avec leur date. « Synchroniser maintenant » lit
-  les nouveautés, « Synchro complète » relit tout, titres démarqués compris ; une rapide part seule toutes les 6 h. Un
+  les nouveautés, « Synchro complète » relit tous les titres vus. Un « non vu » dans Jellyfin ne retire rien dans SeenIt ; une rapide part seule toutes les 6 h. Un
   serveur local en HTTP se synchronise depuis l'APK sur le réseau de la maison ; la PWA demande un serveur en HTTPS. Le
   menu d'un visionnage de l'historique dit « lu sur Plex » ou « lu sur Jellyfin ». L'accueil montre le logo Jellyfin à côté
   de celui de Plex : état, avancement, pause et lancement d'une synchro (`SEENIT-JELLYFIN-003`).
