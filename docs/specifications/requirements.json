@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.398",
+  "applicationVersion": "1.4.399",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -4814,6 +4814,24 @@
         {
           "file": "tests/comingBack.test.ts",
           "contains": "SEENIT-UX-025 retour ou finale d’une saison commencée : le nombre d’épisodes à rattraper avant la sortie"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-UX-027",
+      "title": "Mise à jour des séries : indicateur propre, distinct de Plex et de Jellyfin",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/metadataSyncIndicator.test.ts",
+          "contains": "SEENIT-UX-027 #1228 la mise à jour des séries dit la série en cours et un vrai avancement"
+        },
+        {
+          "file": "tests/metadataSyncIndicator.test.ts",
+          "contains": "SEENIT-UX-027 #1228 retour de Ludo : le raccourci Plex ne montre plus la mise à jour des séries"
         }
       ]
     },

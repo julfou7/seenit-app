@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.398**
+Version applicative : **1.4.399**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -444,6 +444,11 @@ Le classement actuel des séries sur la page d'accueil utilise un seuil de **60 
   Explorer, Téléchargements si activé, Moi, amis, compte) remplace la barre basse ; fiches série et film en deux
   colonnes, **Réglages en deux volets** (la liste reste utilisable quand un réglage est ouvert), feuilles et pages
   de versions en panneaux à droite. Toute règle de style desktop dépend de `data-shell` : le mobile ne change pas.
+- **SEENIT-UX-027** — **Mise à jour des séries** (`USR-2026-12-23-003`, #1228) : l'actualisation TMDB des séries a son
+  propre indicateur sur l'accueil, le logo TMDB dans un anneau vert, visible seulement pendant qu'elle tourne et
+  quel que soit le serveur associé. Sa fenêtre « Synchro TMDB » dit ce que SeenIt fait, la série en cours, le rang et le pourcentage, et
+  se ferme avec la fin. Le raccourci Plex ne parle que de Plex et n'apparaît jamais sur un compte sans Plex. Les trois
+  indicateurs tiennent à 360 px.
 - **Pas vu depuis un moment** contient les séries candidates qui ne sont ni dans « Nouveautés » ni dans
   « Continuer à regarder ». Pour une série déjà commencée, cela correspond donc à un dernier visionnage
   **strictement supérieur à 60 jours** (`> 60 jours`). Une série jamais commencée et devenue trop ancienne

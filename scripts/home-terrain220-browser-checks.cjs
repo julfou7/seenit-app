@@ -50,6 +50,19 @@ async function testTerrain220Harness(client, root) {
     await check(client,'!document.querySelector(".home-sync-sheet [role=progressbar]").hasAttribute("aria-valuenow")','aucun pourcentage inventé');
     await client.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await check(client,'!document.querySelector(".home-sync-sheet")','fermeture du détail');
+    // SEENIT-UX-027 : sans Plex, la mise à jour des séries n'emprunte ni son logo ni son nom.
+    await evaluate(client,'window.__homeAVoir.sync(null);window.__homeAVoir.metadata({current:"Braqueurs : La série",total:11,pending:9})');
+    await check(client,'document.querySelectorAll(".home-sync-button").length===1 && document.querySelector(".home-sync-button--metadata img[src*=tmdb]")?.naturalWidth>0','un seul indicateur, sans Plex');
+    await click(client,'.home-sync-button--metadata');
+    await check(client,'(()=>{const text=document.querySelector(".home-sync-sheet")?.textContent||"";return text.includes("Synchro TMDB · 18 %") && text.includes("3 / 11") && text.includes("Braqueurs : La série") && !text.includes("Plex")})()','fenêtre propre à la synchro TMDB');
+    fs.writeFileSync(path.join(root,'quality-reports',`terrain220-series-${width}.png`),Buffer.from((await client.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await evaluate(client,'window.__homeAVoir.metadata(null)');
+    await check(client,'!document.querySelector(".home-sync-sheet") && !document.querySelector(".home-sync-button")','fin de la mise à jour : indicateur et fenêtre retirés');
+    await evaluate(client,'window.__homeAVoir.jellyfin();window.__homeAVoir.sync("Analyse Plex");window.__homeAVoir.metadata({current:"Dexter",total:4,pending:4})');
+    await check(client,'document.querySelectorAll(".home-sync-button").length===3 && !document.querySelector(".home-sync-sheet")','trois indicateurs distincts, fenêtre fermée');
+    await check(client,'(()=>{const top=document.querySelector(".home-header__top").getBoundingClientRect(),logo=document.querySelector(".home-wordmark img").getBoundingClientRect(),buttons=[...document.querySelectorAll(".home-header__tools > button")].map(e=>e.getBoundingClientRect());return buttons.every((b,i)=>b.right<=top.right+1 && b.left>=(i?buttons[i-1].right:logo.right)-1)})()','en-tête sans débordement ni chevauchement');
+    fs.writeFileSync(path.join(root,'quality-reports',`terrain220-entete-${width}.png`),Buffer.from((await client.send('Page.captureScreenshot',{format:'png'})).data,'base64'));
+    await evaluate(client,'window.__homeAVoir.metadata(null);window.__homeAVoir.sync("Analyse Plex");localStorage.clear()');
 
     await evaluate(client,'window.__homeAVoir.examples()');
     await click(client,'#home-tab-upcoming');
