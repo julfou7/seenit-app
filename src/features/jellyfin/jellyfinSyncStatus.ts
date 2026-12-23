@@ -7,8 +7,6 @@ export interface JellyfinSyncStatus {
   message: string;
   percent?: number;
   error?: boolean;
-  /** Jeton refusé : seule une reconnexion débloque la synchro. */
-  reconnect?: boolean;
 }
 
 export const useJellyfinSyncStatus = create<{ status: JellyfinSyncStatus | null; pausedUid: string | null }>(() => ({ status: null, pausedUid: null }));

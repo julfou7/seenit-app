@@ -11,6 +11,9 @@ import { cleanShowForFirestore, runPlexTasksWithConcurrency } from '../plex/plex
 import { isPermanentPlexResolutionMiss } from '../plex/plexSyncIntegrity';
 import { announcePlexSyncedItems } from '../plex/plexSyncToasts';
 import { withLibraryImportLock } from '../../lib/libraryImportLock';
+import { writeAutoSyncRun } from '../../lib/autoSyncThrottle';
+import { PLEX_AUTO_SYNC_INTERVAL_MS } from '../plex/plexAutoSync';
+import { writeJellyfinFailure } from './jellyfinAutoSync';
 import { tmdb } from '../shows/tmdb';
 import { assertJellyfinAccount, commitJellyfinCursor, JellyfinDisconnectedError, loadJellyfinAccount, openJellyfinSession } from './jellyfinAccount';
 import { JellyfinError, readJellyfin } from './jellyfinApi';
@@ -25,6 +28,8 @@ export interface JellyfinSyncResult { success: boolean; connected: boolean; chan
 const WRITE_CHUNK = 250;
 const PAUSE_POLL_MS = 250;
 const UNRESOLVED_LOG_LIMIT = 20;
+/** Comme un serveur Plex éteint : la synchro est reportée, ce n'est pas une erreur. */
+const isUnreachable = (error: unknown) => error instanceof JellyfinError && (error.code === 'unreachable' || error.code === 'starting');
 const active = new Map<string, Promise<JellyfinSyncResult>>();
 
 type TmdbMedia = { id?: unknown; title?: string; name?: string; original_title?: string; original_name?: string; poster_path?: string | null; backdrop_path?: string | null; release_date?: string; first_air_date?: string };
@@ -61,7 +66,7 @@ const identityOf = (item: JellyfinItem) => `${item.mediaType}:${item.titleId}`;
 
 const setStatus = (status: JellyfinSyncStatus | null) => useJellyfinSyncStatus.setState({ status });
 
-async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Promise<JellyfinSyncResult> {
+async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean): Promise<JellyfinSyncResult> {
   const publish = (message: string, percent?: number) => setStatus({ uid, busy: true, message, percent });
   const assertUser = () => { if (auth.currentUser?.uid !== uid) throw new Error('Compte SeenIt modifié pendant la synchronisation'); };
   const abort = new AbortController();
@@ -75,10 +80,23 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
   };
   const stopWatchingUser = auth.onAuthStateChanged(user => { if (user?.uid !== uid) abort.abort(new Error('Compte SeenIt modifié pendant la synchronisation')); });
   setStatus(null);
+  let linked = false;
+  const succeed = (message: string, serverName: string) => {
+    writeJellyfinFailure(uid, null);
+    setStatus({ uid, busy: false, message });
+    useToastStore.getState().showToast(`Synchronisation Jellyfin terminée • ${serverName}`, 'success', undefined, undefined, 7000);
+  };
   try {
     assertUser();
+    if (automatic) writeAutoSyncRun(uid, 'jellyfin');
     const account = await loadJellyfinAccount(uid);
     if (!account) return { success: false, connected: false, changed: 0, error: 'Aucun compte Jellyfin associé' };
+    linked = true;
+    // Déjà synchronisé il y a moins de 6 h, ici ou sur un autre appareil.
+    if (automatic && account.lastSyncTimestamp && Date.now() - account.lastSyncTimestamp < PLEX_AUTO_SYNC_INTERVAL_MS) {
+      writeJellyfinFailure(uid, null);
+      return { success: true, connected: true, changed: 0 };
+    }
     publish(delta ? 'Lecture des visionnages récents…' : 'Lecture de ta bibliothèque Jellyfin…');
     const session = await openJellyfinSession(uid, account);
     const read: JellyfinRead = async (path, query) => { await waitForResume(); return readJellyfin(session, path, query, abort.signal); };
@@ -97,7 +115,7 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
 
     if (isDelta && played.length === 0) {
       await commitJellyfinCursor(uid, account, cursor);
-      setStatus({ uid, busy: false, message: 'Déjà à jour' });
+      succeed('Déjà à jour', account.serverName);
       return { success: true, connected: true, changed: 0 };
     }
 
@@ -174,15 +192,18 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
     for (const item of unresolved.slice(0, UNRESOLVED_LOG_LIMIT)) appLogger.warn('sync', `[Jellyfin] Non reconnu : « ${item.title} » (aucun identifiant TMDB, IMDb ou TVDB vérifiable dans Jellyfin).`);
     const changed = plan.synced.length;
     const parts = [changed > 0 ? `${changed} ${changed > 1 ? 'visionnages mis à jour' : 'visionnage mis à jour'}` : 'Déjà à jour', unresolved.length > 0 ? `${unresolved.length} ${unresolved.length > 1 ? 'titres non reconnus' : 'titre non reconnu'}` : ''];
-    setStatus({ uid, busy: false, message: parts.filter(Boolean).join(' · ') });
+    succeed(parts.filter(Boolean).join(' · '), account.serverName);
     return { success: true, connected: true, changed };
   } catch (error) {
     const switched = auth.currentUser?.uid !== uid;
     const message = error instanceof JellyfinError || error instanceof JellyfinDisconnectedError ? error.message
       : `Synchro Jellyfin impossible : ${error instanceof Error ? error.message : 'erreur inconnue'}`;
     appLogger.warn('sync', `[Jellyfin] ${message}`);
-    setStatus(switched || error instanceof JellyfinDisconnectedError ? null : { uid, busy: false, message, error: true, reconnect: error instanceof JellyfinError && error.code === 'unauthorized' });
-    if (!silent && !switched) useToastStore.getState().showToast(message, 'error');
+    const reported = linked && !switched && !(error instanceof JellyfinDisconnectedError);
+    if (reported) writeJellyfinFailure(uid, { message, unreachable: isUnreachable(error) });
+    setStatus(reported ? { uid, busy: false, message, error: true } : null);
+    // Même règle que Plex : une synchro automatique ne signale pas un serveur éteint, seulement une vraie erreur.
+    if (!switched && (!automatic || (linked && !isUnreachable(error)))) useToastStore.getState().showToast(message, 'error');
     return { success: false, connected: true, changed: 0, error: message };
   } finally {
     stopWatchingUser();
@@ -191,15 +212,15 @@ async function runJellyfinSync(uid: string, delta: boolean, silent: boolean): Pr
 }
 
 /** SEENIT-JELLYFIN-002 : une seule synchro Jellyfin par compte, et jamais en même temps qu'une synchro Plex. */
-export function performJellyfinSync(options: { delta?: boolean; silent?: boolean } = {}): Promise<JellyfinSyncResult> {
-  const { delta = true, silent = false } = options;
+export function performJellyfinSync(options: { delta?: boolean; automatic?: boolean } = {}): Promise<JellyfinSyncResult> {
+  const { delta = true, automatic = false } = options;
   const uid = auth.currentUser?.uid;
   if (!uid) return Promise.resolve({ success: false, connected: false, changed: 0, error: 'Utilisateur non connecté' });
   const running = active.get(uid);
   if (running) return running;
   // Effacé aussitôt par `runJellyfinSync` quand la voie est libre : il ne reste affiché que pendant l'attente.
   setStatus({ uid, busy: true, message: 'En attente de la fin de la synchro Plex…' });
-  const promise = withLibraryImportLock(uid, () => runJellyfinSync(uid, delta, silent)).finally(() => active.delete(uid));
+  const promise = withLibraryImportLock(uid, () => runJellyfinSync(uid, delta, automatic)).finally(() => active.delete(uid));
   active.set(uid, promise);
   return promise;
 }

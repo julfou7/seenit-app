@@ -1411,15 +1411,19 @@ pour le cache des sagas et univers.
   - **Complète et rapide.** La complète lit tous les titres vus, puis les non vus s'il existe un Vu importé. La rapide lit
     les lectures depuis 48 h avant la dernière connue et ignore celles déjà traitées : un retrait fait dans SeenIt tient.
     Sans nouveauté, elle ne relit pas la bibliothèque. Les titres démarqués dans Jellyfin sont vus par la complète.
-  - **Automatique** au même rythme que Plex (`SEENIT-PLEX-012`), sans toast en cas d'échec : un serveur de la maison
-    est souvent hors de portée. Le curseur n'avance qu'après l'enregistrement.
+  - **Automatique** avec les règles de Plex (`SEENIT-PLEX-012`, #1226) : à l'ouverture, au retour sur l'app ou au
+    minuteur, au plus toutes les 6 h après une réussite, même faite sur un autre appareil, et 1 h après un essai. Au
+    lancement elle passe après Plex ; tant qu'elle attend, l'essai n'est pas compté. Sa fin et une vraie erreur sont
+    annoncées ; un serveur éteint ou hors de portée ne l'est que si la synchro a été lancée à la main. Le curseur
+    n'avance qu'après l'enregistrement.
   - **Jamais en même temps que Plex** pour un même compte sur un appareil, pour ne pas créer deux fiches d'un titre.
 - **SEENIT-JELLYFIN-003** — Raccourci de synchro sur l'accueil (#1219), sur le modèle de celui de Plex : le logo Jellyfin
   dans un anneau, à gauche de celui de Plex, dès qu'un serveur est associé et jusqu'à sa déconnexion. L'anneau suit la
   synchro ; seule la complète a un pourcentage. La fenêtre donne l'étape, la barre et « Mettre en pause » (prise en
   compte entre deux requêtes ou deux écritures), ou, au repos, « Synchro rapide » et « Complète » ; un appui long lance
-  la rapide. Quand Plex synchronise déjà, elle dit que Jellyfin attend son tour. Le point est rouge si le jeton est
-  refusé, ambre sans synchro réussie depuis 24 h, vert sinon : un serveur de la maison hors de portée n'est pas une panne.
+  la rapide. Quand Plex synchronise déjà, elle dit que Jellyfin attend son tour. Le point a les couleurs de
+  Plex : rouge après une erreur, ambre si le serveur est injoignable ou sans synchro réussie depuis 24 h, vert sinon ; le
+  dernier échec reste affiché à l'ouverture suivante.
   Les deux raccourcis tiennent à 360 px.
   - Hors périmètre : disponibilité « sur mon serveur », liens d'ouverture et favoris Jellyfin.
 
