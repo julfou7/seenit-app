@@ -121,7 +121,7 @@ export function JellyfinSettings({ uid, view, state }: {
         {!state.busy && <button type="button" className="reg-primary" onClick={() => void performJellyfinSync({ delta: true })}>Synchroniser maintenant</button>}
       </SettingsCard>
       <SettingsGroup title="Actions" foot="Un serveur accessible seulement chez toi se synchronise quand cet appareil est sur ton réseau.">
-        <SettingsRow icon={RefreshCw} label="Synchro complète" sub="Relit toute ta bibliothèque Jellyfin, y compris les titres démarqués" disabled={state.busy}
+        <SettingsRow icon={RefreshCw} label="Synchro complète" sub="Relit tous tes titres vus dans Jellyfin" disabled={state.busy}
           onClick={() => void performJellyfinSync({ delta: false })} />
       </SettingsGroup>
       <button type="button" className="reg-danger" onClick={() => setConfirming(true)}>Déconnecter Jellyfin</button>

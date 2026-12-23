@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { isJellyfinAutoSyncDue } from '../src/features/jellyfin/jellyfinAutoSync.ts';
 import { readJellyfinDate, readJellyfinIds } from '../src/features/jellyfin/jellyfinCollect.ts';
@@ -48,6 +49,8 @@ function fakeServer(library: Media[]) {
 }
 
 const connected = (extra: Record<string, unknown> = {}) => ({ accessToken: 'enc:v1:x', plainToken: 'jeton', accessTokenId: 'sha256:1', serverUrl: SERVER, serverId: 'abc123', serverName: 'Salon', userId: 'def456', username: 'julian', ...extra });
+/** Marque écrite jusqu'à la 1.4.397 : empreinte du serveur et du compte. */
+const OWNER = createHash('sha256').update('abc123:def456').digest('hex').slice(0, 8);
 const TMDB: JellyfinPorts['tmdb'] = {
   details: { 'tv:70523': { id: 70523, name: 'Dark', poster_path: '/dark.jpg' }, 'movie:603': { id: 603, title: 'Matrix' } },
   external: { 'movie:imdb_id:tt1375666': { id: 27205, title: 'Inception' } },
@@ -163,26 +166,20 @@ test('SEENIT-JELLYFIN-002 un Vu SeenIt ou Plex n’est jamais réécrit ; seule 
   assert.deepEqual(ports.tmdbCalls, [], 'titre déjà suivi : aucun appel TMDB');
 });
 
-test('SEENIT-JELLYFIN-002 un « non vu » ne retire que ce que ce compte Jellyfin a importé, jamais une lecture relancée', async () => {
+test('SEENIT-JELLYFIN-002 un « non vu » dans Jellyfin ne retire jamais un Vu de SeenIt', async () => {
   const at = NOW - 72 * HOUR;
-  const library = [darkSeries, ...[1, 2, 3, 4].map(number => episode(`e${number}`, 1, number, played(at)))];
+  const library = [movie('m1', 'Matrix', { Tmdb: '603' }, played(at)), darkSeries, episode('e1', 1, 1, played(at)), episode('e2', 1, 2, played(at))];
   const server = fakeServer(library);
-  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: { [SETTINGS]: connected() } });
+  // Vu importé par une version antérieure, avec sa marque de propriété.
+  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: {
+    [SETTINGS]: connected(), [`${SHOWS}d`]: { title: 'Dark', tmdbId: 70523, mediaType: 'tv', status: 'watching', seenEpisodes: ['1x1'], episodeRecords: { '1x1': { watchedAt: at, watchedTimeKnown: true, source: 'jellyfin', jellyfinOwner: OWNER } } },
+  } });
   await jellyfin.performJellyfinSync({ delta: false });
-  const [key] = Object.keys(ports.docs).filter(path => path.startsWith(SHOWS));
-  const doc = ports.docs[key] as unknown as Doc;
-  doc.episodeRecords['1x2'] = { watchedAt: 9, source: 'seenit' };
-  library[1].UserData = untouched();
-  library[2].UserData = untouched();
-  library[3].UserData = { Played: false, PlayCount: 2, PlaybackPositionTicks: 0, LastPlayedDate: iso(NOW) };
-  await jellyfin.performJellyfinSync({ delta: false });
-  assert.deepEqual(showOf(ports, 'Dark')?.seenEpisodes, ['1x2', '1x3', '1x4'], '1x1 démarqué ; 1x2 marqué dans SeenIt ; 1x3 en cours de relecture');
-
-  // Serveur réinstallé : tout y est « non vu », mais ce n'est plus le même serveur.
-  library.slice(1).forEach(item => { item.UserData = untouched(); });
-  ports.docs[SETTINGS] = connected({ serverId: 'fff999', accessTokenId: 'sha256:2' });
-  await jellyfin.performJellyfinSync({ delta: false });
-  assert.deepEqual(showOf(ports, 'Dark')?.seenEpisodes, ['1x2', '1x3', '1x4']);
+  const before = JSON.stringify(showsOf(ports));
+  assert.deepEqual(showOf(ports, 'Dark')?.seenEpisodes, ['1x1', '1x2']);
+  library.forEach(item => { if (item.UserData) item.UserData = untouched(); });
+  for (const delta of [false, true]) assert.equal((await jellyfin.performJellyfinSync({ delta })).changed, 0);
+  assert.equal(JSON.stringify(showsOf(ports)), before);
 });
 
 test('SEENIT-JELLYFIN-002 synchro rapide : lit la suite, ne relit pas la bibliothèque sans nouveauté et respecte un retrait SeenIt', async () => {

@@ -98,22 +98,6 @@ export async function collectJellyfinPlayed(read: JellyfinRead, userId: string, 
   return items;
 }
 
-/**
- * Titres explicitement « non vus ». Relancer une lecture remet `Played` à faux chez Jellyfin sans que l'utilisateur
- * ait rien démarqué : seul l'état remis à zéro (aucune lecture, aucune date, aucune position) vaut un retrait.
- */
-export async function collectJellyfinUnplayed(read: JellyfinRead, userId: string, onProgress?: (done: number, total: number) => void): Promise<JellyfinItem[]> {
-  const items: JellyfinItem[] = [];
-  await readPages(read, userId, { filters: 'IsUnplayed', sortBy: 'SortName', sortOrder: 'Ascending' }, (rows, done, total) => {
-    for (const row of rows) {
-      const item = toItem(row), state = asRecord(asRecord(row).UserData);
-      if (item && state.Played === false && state.PlayCount === 0 && !Number(state.PlaybackPositionTicks) && item.playedAt === null) items.push(item);
-    }
-    onProgress?.(done, total);
-  });
-  return items;
-}
-
 /** Complète chaque épisode avec les identifiants externes de sa série. */
 export async function attachJellyfinSeriesIds(read: JellyfinRead, userId: string, items: readonly JellyfinItem[]): Promise<JellyfinItem[]> {
   const seriesIds = [...new Set(items.filter(item => item.mediaType === 'tv' && item.titleId).map(item => item.titleId))];
