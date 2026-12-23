@@ -66,6 +66,28 @@
       ]
     },
     {
+      "id": "SEENIT-DOWNLOAD-025",
+      "title": "Un film ou une série dont le téléchargement est lancé ou programmé est suivi automatiquement",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/followDownloadedMedia.test.ts",
+          "contains": "SEENIT-DOWNLOAD-025 un film lancé entre dans le suivi, en À voir, avec sa fiche TMDB"
+        },
+        {
+          "file": "tests/followDownloadedMedia.test.ts",
+          "contains": "SEENIT-DOWNLOAD-025 série entière, saison ou épisodes : la série est suivie une seule fois"
+        },
+        {
+          "file": "tests/followDownloadedMedia.test.ts",
+          "contains": "SEENIT-DOWNLOAD-025 une demande en attente de version est suivie ; une erreur ou un titre déjà disponible ne l’est pas"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-DOWNLOAD-024",
       "title": "Carte En cours v2 : flèche, vitesse sur la ligne de progression centrée, geste de l'accueil",
       "targets": [
