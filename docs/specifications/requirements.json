@@ -1967,7 +1967,7 @@
         },
         {
           "file": "tests/jellyfinSync.test.ts",
-          "contains": "SEENIT-JELLYFIN-002 un « non vu » ne retire que ce que ce compte Jellyfin a importé, jamais une lecture relancée"
+          "contains": "SEENIT-JELLYFIN-002 un « non vu » dans Jellyfin ne retire jamais un Vu de SeenIt"
         },
         {
           "file": "tests/jellyfinSync.test.ts",

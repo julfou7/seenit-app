@@ -5,7 +5,6 @@ import { useJellyfinSyncStatus, type JellyfinSyncStatus } from './jellyfinSyncSt
 import { useToastStore } from '../../store/toastStore';
 import { appLogger } from '../../store/logStore';
 import type { Show } from '../../types';
-import { sha256Hex } from '../plex/plexTokenFingerprint';
 import { mergePlexProgressMutation } from '../plex/plexProgressMerge';
 import { cleanShowForFirestore, runPlexTasksWithConcurrency } from '../plex/plexResolution';
 import { isPermanentPlexResolutionMiss } from '../plex/plexSyncIntegrity';
@@ -18,10 +17,10 @@ import { tmdb } from '../shows/tmdb';
 import { assertJellyfinAccount, commitJellyfinCursor, JellyfinDisconnectedError, loadJellyfinAccount, openJellyfinSession } from './jellyfinAccount';
 import { JellyfinError, readJellyfin } from './jellyfinApi';
 import {
-  attachJellyfinSeriesIds, collectJellyfinPlayed, collectJellyfinUnplayed, JELLYFIN_DELTA_OVERLAP_MS, jellyfinPlayKey, planJellyfinCursor,
+  attachJellyfinSeriesIds, collectJellyfinPlayed, JELLYFIN_DELTA_OVERLAP_MS, jellyfinPlayKey, planJellyfinCursor,
   type JellyfinItem, type JellyfinRead,
 } from './jellyfinCollect';
-import { hasJellyfinOwnedProgress, planJellyfinSync, type JellyfinTitle } from './jellyfinReconcile';
+import { planJellyfinSync, type JellyfinTitle } from './jellyfinReconcile';
 
 export interface JellyfinSyncResult { success: boolean; connected: boolean; changed: number; error?: string }
 
@@ -107,7 +106,7 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
     // Avancement de la seule synchro complète : une rapide n'a pas de total connu, donc pas de pourcentage.
     const share = (from: number, to: number, done: number, total: number) => isDelta || total <= 0 ? undefined : Math.round(from + (to - from) * Math.min(1, done / total));
     const progress = (label: string, from: number, to: number) => (done: number, total: number) => publish(`${label} (${done.toLocaleString('fr-FR')}/${total.toLocaleString('fr-FR')})`, share(from, to, done, total));
-    const collected = await collectJellyfinPlayed(read, account.userId, since, progress('Lecture des titres vus', 0, 50));
+    const collected = await collectJellyfinPlayed(read, account.userId, since, progress('Lecture des titres vus', 0, 65));
     const known = new Set(account.recentPlays);
     const played = isDelta ? collected.filter(item => !known.has(jellyfinPlayKey(item))) : collected;
     const cursor = { lastSyncTimestamp: startedAt, ...planJellyfinCursor(collected, account.playCursor, startedAt) };
@@ -123,10 +122,7 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
     const shows = await fetchAuthoritativeShowsForUser(uid);
     assertUser();
     useShowsStore.getState().setShows(shows);
-    // L'identité du serveur et du compte : une réinstallation, où tout est « non vu », ne retire rien.
-    const owner = sha256Hex(`${account.serverId}:${account.userId}`).slice(0, 8);
-    const unplayedRaw = !isDelta && hasJellyfinOwnedProgress(shows, owner) ? await collectJellyfinUnplayed(read, account.userId, progress('Lecture des titres non vus', 50, 65)) : [];
-    const [playedItems, unplayedItems] = [await attachJellyfinSeriesIds(read, account.userId, played), await attachJellyfinSeriesIds(read, account.userId, unplayedRaw)];
+    const playedItems = await attachJellyfinSeriesIds(read, account.userId, played);
     assertUser();
 
     publish('Reconnaissance des titres…', isDelta ? undefined : 65);
@@ -146,16 +142,9 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
       if (title) titles.set(`${item.mediaType}:${title.tmdbId}`, title);
       progress('Reconnaissance des titres', 65, 90)(recognized += 1, pending.size);
     });
-    // Un « non vu » ne concerne que des titres déjà suivis : sans identifiant TMDB direct, il est résolu par la même voie.
-    const unplayedPending = new Map(unplayedItems.filter(item => !resolved.has(identityOf(item)) && item.ids.tmdbId === null && (item.ids.imdbId || item.ids.tvdbId)).map(item => [identityOf(item), item]));
-    await runPlexTasksWithConcurrency([...unplayedPending], 4, async ([identity, item]) => {
-      abort.signal.throwIfAborted();
-      await waitForResume();
-      resolved.set(identity, (await resolveTitle(item))?.tmdbId ?? null);
-    });
 
     const plan = planJellyfinSync({
-      shows, played: playedItems, unplayed: unplayedItems, owner, uid, now: Date.now(),
+      shows, played: playedItems, uid, now: Date.now(),
       tmdbIdOf: item => resolved.has(identityOf(item)) ? resolved.get(identityOf(item)) ?? null : item.ids.tmdbId,
       titleOf: (mediaType, tmdbId) => titles.get(`${mediaType}:${tmdbId}`) ?? null,
       newId: () => doc(collection(db, `users/${uid}/shows`)).id,
@@ -188,7 +177,7 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
     await commitJellyfinCursor(uid, account, cursor);
 
     const unresolved = [...pending].filter(([identity]) => resolved.get(identity) === null).map(([, item]) => item);
-    appLogger.success('sync', `[Jellyfin] ${isDelta ? 'Synchro rapide' : 'Synchro complète'} : ${plan.movies} film(s) et ${plan.episodes} épisode(s) changés, ${plan.alreadyWatched} déjà vu(s), ${plan.dated} daté(s), ${plan.unwatched} dé-vu(s), ${unresolved.length} titre(s) non reconnu(s), ${plan.unnumbered.length} épisode(s) sans numéro.`);
+    appLogger.success('sync', `[Jellyfin] ${isDelta ? 'Synchro rapide' : 'Synchro complète'} : ${plan.movies} film(s) et ${plan.episodes} épisode(s) changés, ${plan.alreadyWatched} déjà vu(s), ${plan.dated} daté(s), ${unresolved.length} titre(s) non reconnu(s), ${plan.unnumbered.length} épisode(s) sans numéro.`);
     for (const item of unresolved.slice(0, UNRESOLVED_LOG_LIMIT)) appLogger.warn('sync', `[Jellyfin] Non reconnu : « ${item.title} » (aucun identifiant TMDB, IMDb ou TVDB vérifiable dans Jellyfin).`);
     const changed = plan.synced.length;
     const parts = [changed > 0 ? `${changed} ${changed > 1 ? 'visionnages mis à jour' : 'visionnage mis à jour'}` : 'Déjà à jour', unresolved.length > 0 ? `${unresolved.length} ${unresolved.length > 1 ? 'titres non reconnus' : 'titre non reconnu'}` : ''];
