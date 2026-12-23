@@ -37,7 +37,7 @@ async function harness() {
   };
   const ports = { user: { uid: 'alpha' } as { uid: string } | null, cleanup: () => {}, authListener: (_user: { uid: string } | null) => {},
     nativeListener: (_event: { isActive: boolean }) => {}, removed: 0, unsubscribed: 0,
-    plexCalls: [] as Array<{ uid: string }>, jellyfinCalls: [] as Array<{ uid: string; options: { delta: boolean; silent?: boolean } }>, detailsReads: 0, shows: [] as Show[], lastSuccess: {} as Record<string, number> };
+    plexCalls: [] as Array<{ uid: string }>, jellyfinCalls: [] as Array<{ uid: string; options: { delta: boolean; automatic?: boolean } }>, detailsReads: 0, shows: [] as Show[], lastSuccess: {} as Record<string, number> };
   const window = new EventTarget(), document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
   const values = new Map<string, string>();
   const localStorage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); } };
@@ -86,7 +86,7 @@ test('SEENIT-PLEX-002 le worker réel regroupe et annule les reprises hors écra
   h.visibility(true); await h.advance(2000);
   assert.equal(h.ports.plexCalls.length, 1); assert.equal(h.ports.detailsReads, 0, 'les deux travaux ne démarrent pas ensemble');
   await h.advance(3000); assert.equal(h.ports.detailsReads, 1);
-  assert.equal(JSON.stringify(h.ports.jellyfinCalls), '[{"uid":"alpha","options":{"delta":true,"silent":true}}]', 'Jellyfin part avec Plex, sans toast (SEENIT-JELLYFIN-002)');
+  assert.equal(JSON.stringify(h.ports.jellyfinCalls), '[{"uid":"alpha","options":{"delta":true,"automatic":true}}]', 'Jellyfin part au lancement avec Plex (SEENIT-JELLYFIN-002)');
   // Décision du 13/11 : un essai automatique sans succès attend 1 h (PLEX_AUTO_SYNC_RETRY_MS) avant le suivant.
   h.visibility(false); await h.advance(65 * 60_000);
   assert.equal(h.ports.plexCalls.length, 1, 'aucun polling caché malgré quatre intervalles');

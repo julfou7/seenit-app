@@ -208,9 +208,9 @@ test('SEENIT-JELLYFIN-002 synchro rapide : lit la suite, ne relit pas la bibliot
 test('SEENIT-JELLYFIN-002 une panne ou une déconnexion n’enregistre rien et garde le curseur', async () => {
   const library = [movie('m2', 'Inception', { Imdb: 'tt1375666' }, played(NOW - HOUR))];
   const down = await jellyfinHarness({ fetch: fakeServer(library).fetchImpl, tmdb: { ...TMDB, down: true }, docs: { [SETTINGS]: connected() } });
-  assert.equal((await down.jellyfin.performJellyfinSync({ silent: true })).success, false);
+  assert.equal((await down.jellyfin.performJellyfinSync({ automatic: true })).success, false);
   assert.deepEqual(down.ports.committed, []);
-  assert.equal(down.ports.toasts.length, 0, 'l’essai automatique reste discret');
+  assert.match(String(down.ports.toasts[0]?.message), /TMDB est indisponible/, 'comme pour Plex, une vraie erreur est dite même au lancement');
 
   const revoked = fakeServer(library);
   revoked.state.status = 401;
@@ -232,7 +232,7 @@ test('SEENIT-JELLYFIN-002 lit une grande bibliothèque par pages', async () => {
   await jellyfin.performJellyfinSync({ delta: false });
   assert.equal(showOf(ports, 'Dark')?.seenEpisodes.length, 1_201);
   assert.equal(server.requests.filter(request => request.url.searchParams.get('filters') === 'IsPlayed').length, 3);
-  assert.equal(ports.toasts.length, 1, 'un seul toast de bilan');
+  assert.equal(ports.toasts.length, 2, 'un bilan des titres et la fin de la synchro');
 });
 
 test('SEENIT-JELLYFIN-002 Plex et Jellyfin écrivent la bibliothèque l’un après l’autre', async () => {
@@ -266,20 +266,24 @@ test('SEENIT-JELLYFIN-003 pendant la synchro : étape, avancement, pause entre d
 
   // Sans compte associé (découverte automatique), aucun état ne reste affiché.
   const none = await jellyfinHarness({ fetch: server.fetchImpl });
-  await none.jellyfin.performJellyfinSync({ silent: true });
+  await none.jellyfin.performJellyfinSync({ automatic: true });
   assert.equal(none.ports.statuses.at(-1) ?? null, null);
+  assert.equal(none.ports.toasts.length, 0);
 });
 
-test('SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état sans alarmer quand le serveur est hors de portée', () => {
+test('SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état avec les mêmes couleurs que Plex', () => {
+  const off = { message: 'Injoignable', unreachable: true }, refused = { message: 'Reconnecte', unreachable: false };
   const status = (extra: Record<string, unknown>) => ({ uid: 'u', busy: false, message: 'Message', ...extra });
-  assert.deepEqual(describeJellyfinShortcut(status({ busy: true, percent: 40 }), NOW, false, NOW), { busy: true, percent: 40, dot: undefined, message: 'Message' });
-  assert.equal(describeJellyfinShortcut(status({ busy: true }), NOW, true, NOW).message, 'En pause');
-  assert.equal(describeJellyfinShortcut(status({ error: true }), NOW - 5 * HOUR, false, NOW).dot, 'ok');
-  assert.equal(describeJellyfinShortcut(status({ error: true }), NOW - 25 * HOUR, false, NOW).dot, 'warn');
-  assert.equal(describeJellyfinShortcut(status({ error: true, reconnect: true }), NOW, false, NOW).dot, 'error');
-  assert.deepEqual(describeJellyfinShortcut(null, null, false, NOW), { busy: false, percent: undefined, dot: 'warn', message: 'Aucune synchro Jellyfin pour l’instant' });
-  assert.equal(describeJellyfinShortcut(null, NOW - 3 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 heures');
-  assert.equal(describeJellyfinShortcut(null, NOW - 72 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 jours');
+  assert.deepEqual(describeJellyfinShortcut(status({ busy: true, percent: 40 }), null, NOW, false, NOW), { busy: true, percent: 40, dot: undefined, message: 'Message' });
+  assert.equal(describeJellyfinShortcut(status({ busy: true }), off, NOW, true, NOW).message, 'En pause');
+  // Mêmes couleurs que Plex, y compris après un redémarrage (aucun état en mémoire).
+  assert.deepEqual(describeJellyfinShortcut(null, off, NOW - 5 * HOUR, false, NOW), { busy: false, percent: undefined, dot: 'warn', message: 'Injoignable' });
+  assert.equal(describeJellyfinShortcut(null, refused, NOW, false, NOW).dot, 'error');
+  assert.equal(describeJellyfinShortcut(status({}), null, NOW - 5 * HOUR, false, NOW).dot, 'ok');
+  assert.equal(describeJellyfinShortcut(status({}), null, NOW - 25 * HOUR, false, NOW).dot, 'warn');
+  assert.deepEqual(describeJellyfinShortcut(null, null, null, false, NOW), { busy: false, percent: undefined, dot: 'warn', message: 'Aucune synchro Jellyfin pour l’instant' });
+  assert.equal(describeJellyfinShortcut(null, null, NOW - 3 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 heures');
+  assert.equal(describeJellyfinShortcut(null, null, NOW - 72 * HOUR, false, NOW).message, 'Dernière synchro il y a 3 jours');
   const indicator = read('src/components/JellyfinSyncIndicator.tsx');
   assert.match(indicator, /if \(!uid \|\| !hint\?\.connected\) return null;/, 'aucun raccourci sans serveur associé');
   assert.match(indicator, /await import\('\.\.\/features\/jellyfin\/jellyfinSyncEngine'\)/, 'le moteur reste hors du bundle de l’accueil');
@@ -294,6 +298,44 @@ test('SEENIT-JELLYFIN-002 synchro automatique : 6 h après une réussite, 1 h ap
   assert.equal(isJellyfinAutoSyncDue(hint(NOW - 7 * HOUR), NOW - HOUR / 2, NOW), false);
   assert.equal(isJellyfinAutoSyncDue(hint(null, false), undefined, NOW), false);
   assert.equal(isJellyfinAutoSyncDue(hint(null, false), undefined, NOW + 23 * HOUR), true);
+});
+
+test('SEENIT-JELLYFIN-002 au lancement, mêmes règles que Plex : attente non comptée, fin annoncée, serveur éteint discret', async () => {
+  const server = fakeServer([movie('m2', 'Inception', { Imdb: 'tt1375666' }, played(NOW - HOUR))]);
+  const runs = (ports: { storage: Map<string, string> }) => JSON.parse(ports.storage.get('seenit_user:user-a:auto_sync_runs_v1') ?? '{}').jellyfin;
+  const failure = (ports: { storage: Map<string, string> }) => JSON.parse(ports.storage.get('seenit_user:user-a:jellyfin_last_failure_v1') ?? 'null');
+  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: { [SETTINGS]: connected() } });
+  let finishPlex = () => {};
+  const plex = jellyfin.withLibraryImportLock('user-a', () => new Promise<void>(resolve => { finishPlex = resolve; }));
+  const launch = jellyfin.performJellyfinSync({ automatic: true });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(runs(ports), undefined, 'fermer l’app pendant l’attente de Plex laisse l’essai pour la prochaine ouverture');
+  finishPlex();
+  await plex;
+  assert.equal((await launch).success, true);
+  assert.ok(runs(ports) > 0);
+  assert.match(String(ports.toasts.at(-1)?.message), /^Synchronisation Jellyfin terminée • /);
+
+  // Faite il y a moins de 6 h, ici ou sur un autre appareil : rien ne repart, sauf à la main.
+  const asked = server.requests.length;
+  assert.equal((await jellyfin.performJellyfinSync({ automatic: true })).success, true);
+  assert.equal(server.requests.length, asked);
+  await jellyfin.performJellyfinSync();
+  assert.ok(server.requests.length > asked);
+
+  const off = await jellyfinHarness({ fetch: async () => { throw new TypeError('Failed to fetch'); }, docs: { [SETTINGS]: connected() } });
+  await off.jellyfin.performJellyfinSync({ automatic: true });
+  assert.equal(off.ports.toasts.length, 0, 'un serveur éteint n’est pas une erreur');
+  assert.equal(failure(off.ports).unreachable, true, 'gardé pour la prochaine ouverture');
+  await off.jellyfin.performJellyfinSync();
+  assert.equal(off.ports.toasts.length, 1, 'lancée à la main, elle le dit');
+
+  const denied = fakeServer([]);
+  denied.state.status = 401;
+  const refused = await jellyfinHarness({ fetch: denied.fetchImpl, docs: { [SETTINGS]: connected() } });
+  await refused.jellyfin.performJellyfinSync({ automatic: true });
+  assert.match(String(refused.ports.toasts[0]?.message), /reconnecte ton compte/);
+  assert.equal(failure(refused.ports).unreachable, false);
 });
 
 test('SEENIT-JELLYFIN-002 dates .NET et identifiants externes mal formés', () => {

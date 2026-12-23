@@ -9,7 +9,7 @@ export type JellyfinPorts = {
   docs: Record<string, Record<string, unknown>>;
   committed: string[];
   libraryReads: number;
-  statuses: Array<{ busy: boolean; message: string; percent?: number; error?: boolean; reconnect?: boolean } | null>;
+  statuses: Array<{ busy: boolean; message: string; percent?: number; error?: boolean } | null>;
   pausedUid: string | null;
   toasts: Array<{ message: unknown; tone: string }>;
   logs: string[];
@@ -22,7 +22,7 @@ export type JellyfinPorts = {
 };
 
 export type JellyfinModule = {
-  performJellyfinSync: (options?: { delta?: boolean; silent?: boolean }) => Promise<{ success: boolean; connected: boolean; changed: number; error?: string }>;
+  performJellyfinSync: (options?: { delta?: boolean; automatic?: boolean }) => Promise<{ success: boolean; connected: boolean; changed: number; error?: string }>;
   findJellyfinServer: (input: string, uid: string) => Promise<{ url: string; id: string; name: string }>;
   signInToJellyfin: (server: { url: string; id: string; name: string }, username: string, password: string, uid: string) => Promise<{ accessToken: string; userId: string; username: string }>;
   disconnectJellyfin: (uid: string, account: unknown) => Promise<void>;

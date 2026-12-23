@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import { X } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { subscribeUserScopedStorageField } from '../lib/userIsolation';
-import { JELLYFIN_HINT_FIELD, readJellyfinHint } from '../features/jellyfin/jellyfinAutoSync';
+import { JELLYFIN_FAILURE_FIELD, JELLYFIN_HINT_FIELD, readJellyfinFailure, readJellyfinHint } from '../features/jellyfin/jellyfinAutoSync';
 import { describeJellyfinShortcut } from '../features/jellyfin/jellyfinSyncPresentation';
 import { useJellyfinSyncStatus } from '../features/jellyfin/jellyfinSyncStatus';
 import { useToastStore } from '../store/toastStore';
@@ -32,8 +32,11 @@ const JellyfinMark = () => (
 /** SEENIT-JELLYFIN-003 : même raccourci que Plex, présent dès qu'un serveur Jellyfin est associé. */
 export function JellyfinSyncIndicator() {
   const uid = auth.currentUser?.uid;
-  const subscribe = useCallback((listener: () => void) => subscribeUserScopedStorageField(uid, JELLYFIN_HINT_FIELD, listener), [uid]);
-  const hint = JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(uid ? readJellyfinHint(uid) : null))) as ReturnType<typeof readJellyfinHint>;
+  const subscribe = useCallback((listener: () => void) => {
+    const stops = [JELLYFIN_HINT_FIELD, JELLYFIN_FAILURE_FIELD].map(field => subscribeUserScopedStorageField(uid, field, listener));
+    return () => stops.forEach(stop => stop());
+  }, [uid]);
+  const [hint, failure] = JSON.parse(useSyncExternalStore(subscribe, () => JSON.stringify(uid ? [readJellyfinHint(uid), readJellyfinFailure(uid)] : [null, null]))) as [ReturnType<typeof readJellyfinHint>, ReturnType<typeof readJellyfinFailure>];
   const status = useJellyfinSyncStatus(state => state.status);
   const paused = useJellyfinSyncStatus(state => state.pausedUid) === uid;
   const [open, setOpen] = useState(false);
@@ -43,7 +46,7 @@ export function JellyfinSyncIndicator() {
   useEffect(() => cancelPress, []);
   if (!uid || !hint?.connected) return null;
 
-  const { busy, percent, dot, message } = describeJellyfinShortcut(status?.uid === uid ? status : null, hint.lastSync, paused, Date.now());
+  const { busy, percent, dot, message } = describeJellyfinShortcut(status?.uid === uid ? status : null, failure, hint.lastSync, paused, Date.now());
   const quickSync = () => { longPressed.current = true; useToastStore.getState().showToast('Synchro rapide lancée', 'info'); void startJellyfinSync(true); };
   const launch = (delta: boolean) => { setOpen(false); void startJellyfinSync(delta); };
   const ring = (

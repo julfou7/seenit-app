@@ -1,5 +1,5 @@
 import { PLEX_AUTO_SYNC_INTERVAL_MS, PLEX_AUTO_SYNC_RETRY_MS } from '../plex/plexAutoSync.ts';
-import { lastAutoSyncRun, writeAutoSyncRun } from '../../lib/autoSyncThrottle.ts';
+import { lastAutoSyncRun } from '../../lib/autoSyncThrottle.ts';
 import { readUserScopedJson, writeUserScopedJson } from '../../lib/userIsolation.ts';
 
 /** Ce que l'appareil retient du compte, pour ne pas relire Firestore à chaque ouverture. */
@@ -8,6 +8,12 @@ export interface JellyfinHint { connected: boolean; checkedAt: number; lastSync:
 export const JELLYFIN_HINT_FIELD = 'jellyfin_account_v1';
 export const readJellyfinHint = (uid: string): JellyfinHint | null => readUserScopedJson<JellyfinHint | null>(uid, JELLYFIN_HINT_FIELD, null);
 export const writeJellyfinHint = (uid: string, hint: JellyfinHint): void => { writeUserScopedJson(uid, JELLYFIN_HINT_FIELD, hint); };
+
+/** Dernière synchro sans succès, gardée entre deux ouvertures comme le dernier rapport de Plex. `null` après une réussite. */
+export interface JellyfinSyncFailure { message: string; unreachable: boolean }
+export const JELLYFIN_FAILURE_FIELD = 'jellyfin_last_failure_v1';
+export const readJellyfinFailure = (uid: string): JellyfinSyncFailure | null => readUserScopedJson<JellyfinSyncFailure | null>(uid, JELLYFIN_FAILURE_FIELD, null);
+export const writeJellyfinFailure = (uid: string, failure: JellyfinSyncFailure | null): void => { writeUserScopedJson(uid, JELLYFIN_FAILURE_FIELD, failure); };
 
 const DISCOVERY_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
@@ -24,12 +30,11 @@ export function isJellyfinAutoSyncDue(hint: JellyfinHint | null, lastAttempt: nu
 
 const lastRuns = new Map<string, number>();
 
-/** Silencieuse en cas d'échec : un serveur de la maison est souvent hors de portée. */
+/** L'essai n'est mémorisé qu'à son vrai départ : fermer l'app pendant l'attente de Plex ne le consomme pas. */
 export async function runDueJellyfinSync(uid: string): Promise<void> {
   const now = Date.now();
   if (!isJellyfinAutoSyncDue(readJellyfinHint(uid), lastAutoSyncRun(uid, 'jellyfin', lastRuns.get(uid)), now)) return;
   lastRuns.set(uid, now);
-  writeAutoSyncRun(uid, 'jellyfin', now);
   const { performJellyfinSync } = await import('./jellyfinSyncEngine');
-  await performJellyfinSync({ delta: true, silent: true });
+  await performJellyfinSync({ delta: true, automatic: true });
 }

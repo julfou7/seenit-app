@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.396",
+  "applicationVersion": "1.4.397",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -1992,6 +1992,10 @@
         {
           "file": "tests/jellyfinSync.test.ts",
           "contains": "SEENIT-JELLYFIN-002 dates .NET et identifiants externes mal formés"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-JELLYFIN-002 au lancement, mêmes règles que Plex"
         }
       ]
     },
@@ -2009,7 +2013,7 @@
         },
         {
           "file": "tests/jellyfinSync.test.ts",
-          "contains": "SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état sans alarmer quand le serveur est hors de portée"
+          "contains": "SEENIT-JELLYFIN-003 le raccourci de l’accueil dit l’état avec les mêmes couleurs que Plex"
         }
       ]
     },

@@ -1,3 +1,4 @@
+import type { JellyfinSyncFailure } from './jellyfinAutoSync.ts';
 import type { JellyfinSyncStatus } from './jellyfinSyncStatus.ts';
 
 const FRESH_MS = 24 * 60 * 60 * 1000;
@@ -11,11 +12,11 @@ function lastSyncLabel(lastSync: number | null, now: number): string {
 }
 
 /** SEENIT-JELLYFIN-003 : ce que disent l'anneau, le point et la fenêtre du raccourci Jellyfin de l'accueil. */
-export function describeJellyfinShortcut(status: JellyfinSyncStatus | null, lastSync: number | null, paused: boolean, now: number): {
+export function describeJellyfinShortcut(status: JellyfinSyncStatus | null, failure: JellyfinSyncFailure | null, lastSync: number | null, paused: boolean, now: number): {
   busy: boolean; percent: number | undefined; dot: 'ok' | 'warn' | 'error' | undefined; message: string;
 } {
   if (status?.busy) return { busy: true, percent: status.percent, dot: undefined, message: paused ? 'En pause' : status.message };
-  // Serveur de la maison hors de portée : normal en déplacement, donc pas un état d'alerte tant que la synchro est récente.
-  const dot = status?.reconnect ? 'error' : lastSync && now - lastSync < FRESH_MS ? 'ok' : 'warn';
-  return { busy: false, percent: undefined, dot, message: status?.message ?? lastSyncLabel(lastSync, now) };
+  // Mêmes couleurs que Plex : rouge pour une erreur, ambre pour un serveur injoignable.
+  const dot = failure ? failure.unreachable ? 'warn' : 'error' : lastSync && now - lastSync < FRESH_MS ? 'ok' : 'warn';
+  return { busy: false, percent: undefined, dot, message: failure?.message ?? status?.message ?? lastSyncLabel(lastSync, now) };
 }
