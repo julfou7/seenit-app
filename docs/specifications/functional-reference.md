@@ -261,7 +261,9 @@ Sous 1024 px, ou dans l'APK, le shell mobile s'applique sans aucune différence.
 
 Le retour terrain221 impose des titres de section homogènes16–18px non rognés dans les trois panneaux, une réserve basse incluant la zone système, aucun badge dans les anciennes séries et des titres longs lisibles. La frise affiche les heures locales de visionnage réellement connues, jamais « ce soir » à la place d’une heure. Les rappels réagissent immédiatement avec confirmation/échec explicite.
 
-Dans l'en-tête, l'anneau de synchronisation reste visible dès que Plex est connecté ; son point dit l'état de
+Pendant que SeenIt actualise les séries (nouveaux épisodes, dates), le logo TMDB dans un anneau vert apparaît dans
+l'en-tête, avec ou sans Plex ; la toucher montre la série en cours et l'avancement (`SEENIT-UX-027`).
+Dans l'en-tête, l'anneau de synchronisation Plex reste visible dès que Plex est connecté ; son point dit l'état de
 la dernière synchro (vert < 24 h, orange au-delà, rouge en échec, aucun pendant une synchro). Le toucher ouvre
 le panneau de synchro : progression, serveurs et pause pendant une synchro, sinon **Synchro rapide** (delta)
 et **Complète** (full). Un appui long de 480 ms lance directement la synchro rapide. Ces déclenchements manuels sont

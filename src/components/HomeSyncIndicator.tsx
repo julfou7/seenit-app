@@ -25,7 +25,6 @@ export function HomeSyncIndicator() {
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
   const activePlex = useSyncStore(state => state.plexSyncStatus);
-  const details = useSyncStore(state => state.syncStatus);
   const uid = auth.currentUser?.uid;
   const [lastReport, setLastReport] = useState<PlexSyncStatus | null>(null);
   useEffect(() => { const refresh = () => setLastReport(readUserScopedJson<PlexSyncStatus | null>(uid, 'plex_last_sync_report_v1', null)); refresh(); return subscribeUserScopedStorageField(uid, 'plex_last_sync_report_v1', refresh); }, [uid]);
@@ -41,17 +40,16 @@ export function HomeSyncIndicator() {
     window.addEventListener('storage', refreshFromStorage);
     return () => { window.removeEventListener(PLEX_CREDENTIALS_CHANGED_EVENT, refresh); window.removeEventListener('storage', refreshFromStorage); };
   }, [uid, activePlex]);
-  const plex = ownedActivePlex || (plexConnected && !details && lastReport?.progress?.uid === uid ? lastReport : null);
+  const plex = ownedActivePlex || (plexConnected && lastReport?.progress?.uid === uid ? lastReport : null);
   const pausedUid = useSyncStore(state => state.plexPauseUid);
   const [open, setOpen] = useState(false);
-  const message = plex?.message || (details ? `Actualisation de ${details.current}` : 'Synchronisation terminée');
+  const message = plex?.message || 'Synchronisation terminée';
   const progress = plex?.progress?.uid === auth.currentUser?.uid ? plex.progress : undefined;
   const paused = pausedUid === auth.currentUser?.uid;
-  const label = plex ? 'Synchro Plex' : 'Métadonnées des séries';
   // SEENIT-PLEX-012 : vrai % (collecte publiée par le backend puis étapes de l'app) ; sans total, aucun %.
   const counts = /\((\d+)\/(\d+)\)/.exec(plex?.message || '');
-  const total = progress ? undefined : counts ? Number(counts[2]) : details?.total;
-  const completed = progress ? undefined : counts ? Number(counts[1]) : details ? details.total - details.pending : undefined;
+  const total = progress ? undefined : counts ? Number(counts[2]) : undefined;
+  const completed = progress ? undefined : counts ? Number(counts[1]) : undefined;
   const settled = isPlexSyncTerminal(progress?.phase, message);
   const canPause = canPausePlexSync(ownedActivePlex, uid);
   const successful = progress ? progress.phase === 'done' : /terminé|à jour/i.test(message);
@@ -63,25 +61,24 @@ export function HomeSyncIndicator() {
   const failed = !busy && (lastReport?.progress?.phase === 'error' || /erreur|expir/i.test(lastReport?.message || ''));
   const incomplete = !busy && lastReport?.progress?.phase === 'incomplete';
   const dot = busy || !plexConnected ? undefined : failed ? 'error' : incomplete ? 'warn' : lastSync && Date.now() - lastSync < PLEX_FRESH_MS ? 'ok' : 'warn';
-  const idle = plexConnected && !busy && !details;
+  const idle = plexConnected && !busy;
   const launch = async (delta: boolean) => {
     try { await startPlexSync(delta); } catch { showToast('Synchro Plex impossible pour le moment.', 'error'); }
   };
   const quickSync = () => { showToast('Synchro rapide lancée', 'info'); void launch(true); };
   const cancelPress = () => { if (pressTimer.current) { clearTimeout(pressTimer.current); pressTimer.current = null; } };
   useEffect(() => cancelPress, []);
-  if (!plex && !details && !open && !plexConnected) return null;
-  const ringBusy = busy || Boolean(details);
-  const ring = <span className={`home-sync-ring${ringBusy && percent === undefined && !settled ? ' home-sync-ring--waiting' : ''}`} role="progressbar" aria-label="Progression de la synchronisation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={message} style={{ '--sync-progress': `${!ringBusy || successful ? 100 : percent ?? (settled ? 0 : 25)}%` } as React.CSSProperties}><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 2H12l7.5 10L12 22H4.5L12 12 4.5 2z" /></svg></span>{dot && <i className="home-sync-dot" data-tone={dot} />}</span>;
+  if (!plex && !open && !plexConnected) return null;
+  const ring = <span className={`home-sync-ring${busy && percent === undefined && !settled ? ' home-sync-ring--waiting' : ''}`} role="progressbar" aria-label="Progression de la synchronisation" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={message} style={{ '--sync-progress': `${!busy || successful ? 100 : percent ?? (settled ? 0 : 25)}%` } as React.CSSProperties}><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 2H12l7.5 10L12 22H4.5L12 12 4.5 2z" /></svg></span>{dot && <i className="home-sync-dot" data-tone={dot} />}</span>;
   return <>
-    <button type="button" className="home-sync-button" aria-label={`Détails de la synchronisation ${plex || plexConnected ? 'Plex' : 'des métadonnées'}${idle ? ' · appui long : synchro rapide' : ''}`} title={idle ? 'Synchro rapide : changements récents · Complète : tous les serveurs · appui long : synchro rapide' : message}
+    <button type="button" className="home-sync-button" aria-label={`Détails de la synchronisation Plex${idle ? ' · appui long : synchro rapide' : ''}`} title={idle ? 'Synchro rapide : changements récents · Complète : tous les serveurs · appui long : synchro rapide' : message}
       onClick={() => { if (longPressed.current) { longPressed.current = false; return; } setOpen(true); }}
       onPointerDown={() => { longPressed.current = false; cancelPress(); if (!idle) return; pressTimer.current = setTimeout(() => { pressTimer.current = null; longPressed.current = true; quickSync(); }, LONG_PRESS_MS); }}
       onPointerUp={cancelPress} onPointerLeave={cancelPress} onPointerCancel={cancelPress}
       onContextMenu={event => { if (!idle) return; event.preventDefault(); cancelPress(); longPressed.current = true; quickSync(); }}>{ring}</button>
-    {open && <DialogLayer label={label} onDismiss={() => setOpen(false)} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }} className="home-sync-dialog fixed inset-0 flex items-center justify-center bg-black/65 p-4">
+    {open && <DialogLayer label="Synchro Plex" onDismiss={() => setOpen(false)} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }} className="home-sync-dialog fixed inset-0 flex items-center justify-center bg-black/65 p-4">
       <section className="home-sync-sheet">
-        <header>{ring}<div><h2>{label}{percent !== undefined ? ` · ${percent} %` : ''}</h2></div><button type="button" data-dialog-initial-focus aria-label="Fermer la synchronisation" onClick={() => setOpen(false)}><X size={20} /></button></header>
+        <header>{ring}<div><h2>Synchro Plex{percent !== undefined ? ` · ${percent} %` : ''}</h2></div><button type="button" data-dialog-initial-focus aria-label="Fermer la synchronisation" onClick={() => setOpen(false)}><X size={20} /></button></header>
         <p role="status" className="home-sync-sheet__status">{paused ? 'En pause · la collecte en cours termine avant la pause' : idle && !lastReport ? (lastSync ? `Dernière synchro ${new Intl.RelativeTimeFormat('fr-FR', { numeric: 'auto' }).format(-Math.max(1, Math.round((Date.now() - lastSync) / 3_600_000)), 'hour')}` : 'Aucune synchro Plex pour l’instant') : message}</p>
         {progress && busy && <div className="home-sync-sheet__progress"><div className="home-sync-sheet__bar" role="presentation"><span style={{width:`${percent ?? 0}%`}} /></div>{stepCount && <small>{stepCount}</small>}</div>}
         {progress && progress.servers.length > 0 && <ul className="home-sync-sheet__servers" aria-label="Serveurs Plex">{progress.servers.map((server, index) => {
@@ -98,7 +95,6 @@ export function HomeSyncIndicator() {
           <button type="button" className="home-sync-sheet__secondary" onClick={() => { setOpen(false); void launch(false); }}>Complète</button>
         </div>}
         {canPause && <button type="button" className="home-sync-sheet__pause" onClick={() => { if (canPausePlexSync(useSyncStore.getState().plexSyncStatus, auth.currentUser?.uid)) useSyncStore.getState().setPlexPauseUid(paused ? null : auth.currentUser?.uid || null); }}>{paused ? 'Reprendre' : 'Mettre en pause'}</button>}
-        {details && plex && <p>Actualisation des séries : {details.current} · {details.pending} en attente</p>}
       </section>
     </DialogLayer>}
   </>;

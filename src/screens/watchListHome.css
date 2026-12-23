@@ -202,5 +202,10 @@
 .home-sync-ring--jellyfin { --sync-color:#00a4dc; }
 .home-sync-sheet__bar--jellyfin span { background:#00a4dc; }
 .home-sync-sheet > p.home-sync-sheet__status--wrap { white-space:normal; }
+/* Mise à jour des séries (SEENIT-UX-027) : vert TMDB, ni l'or de Plex ni le bleu de Jellyfin. */
+.home-sync-ring--metadata { --sync-color:#90cea1; }.home-sync-ring--metadata img { width:20px; height:auto; }.home-sync-sheet .home-sync-ring--metadata { width:48px; height:48px; }.home-sync-sheet .home-sync-ring--metadata > span { width:42px; height:42px; }.home-sync-sheet .home-sync-ring--metadata img { width:30px; }
+.home-sync-sheet__bar--metadata span { background:#90cea1; }.home-sync-sheet__bar--metadata + small { color:#90cea1; }
 /* Deux raccourcis de synchro (Jellyfin et Plex) : l'en-tête tient sur un téléphone de 360 px. */
 @media (max-width:420px) { .home-header__top:has(.home-sync-button--jellyfin + .home-sync-button) { gap:6px; }.home-header__top:has(.home-sync-button--jellyfin + .home-sync-button) .home-header__tools { gap:2px; } }
+/* Avec la mise à jour des séries en plus d'un autre raccourci, l'en-tête tient toujours à 360 px. */
+@media (max-width:420px) { .home-header__top:has(.home-sync-button--metadata + .home-sync-button) { gap:6px; }.home-header__top:has(.home-sync-button--metadata + .home-sync-button) .home-header__tools { gap:2px; }.home-header__top:has(.home-sync-button--metadata + .home-sync-button) .home-sync-button { width:36px; }.home-header__top:has(.home-sync-button--metadata + .home-sync-button) .home-wordmark img { width:116px; } }

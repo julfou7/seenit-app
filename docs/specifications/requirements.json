@@ -4818,6 +4818,24 @@
       ]
     },
     {
+      "id": "SEENIT-UX-027",
+      "title": "Mise à jour des séries : indicateur propre, distinct de Plex et de Jellyfin",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/metadataSyncIndicator.test.ts",
+          "contains": "SEENIT-UX-027 #1228 la mise à jour des séries dit la série en cours et un vrai avancement"
+        },
+        {
+          "file": "tests/metadataSyncIndicator.test.ts",
+          "contains": "SEENIT-UX-027 #1228 retour de Ludo : le raccourci Plex ne montre plus la mise à jour des séries"
+        }
+      ]
+    },
+    {
       "id": "SEENIT-UX-026",
       "title": "PWA grand écran : barre latérale et écrans adaptés à partir de 1024 px, jamais sur l’APK",
       "targets": [
