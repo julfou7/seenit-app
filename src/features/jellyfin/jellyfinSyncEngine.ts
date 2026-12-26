@@ -103,13 +103,16 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
     // Sans synchro complète réussie, il n'y a pas de point de départ : tout est lu.
     const isDelta = delta && account.playCursor !== null;
     const since = isDelta ? (account.playCursor as number) - JELLYFIN_DELTA_OVERLAP_MS : null;
+    // Avant la 1.4.402, la lecture d'un titre déjà vu était notée traitée sans être comptée : une rapide relit tout, une fois.
+    const catchUp = isDelta && !account.rewatchesRead;
     // Avancement de la seule synchro complète : une rapide n'a pas de total connu, donc pas de pourcentage.
     const share = (from: number, to: number, done: number, total: number) => isDelta || total <= 0 ? undefined : Math.round(from + (to - from) * Math.min(1, done / total));
     const progress = (label: string, from: number, to: number) => (done: number, total: number) => publish(`${label} (${done.toLocaleString('fr-FR')}/${total.toLocaleString('fr-FR')})`, share(from, to, done, total));
-    const collected = await collectJellyfinPlayed(read, account.userId, since, progress('Lecture des titres vus', 0, 65));
+    const collected = await collectJellyfinPlayed(read, account.userId, catchUp ? null : since, progress('Lecture des titres vus', 0, 65));
     const known = new Set(account.recentPlays);
-    const played = isDelta ? collected.filter(item => !known.has(jellyfinPlayKey(item))) : collected;
-    const cursor = { lastSyncTimestamp: startedAt, ...planJellyfinCursor(collected, account.playCursor, startedAt) };
+    const isHandled = (item: JellyfinItem) => known.has(jellyfinPlayKey(item)) || item.playedAt === null || (since !== null && item.playedAt < since);
+    const played = !isDelta ? collected : catchUp ? collected.map(item => isHandled(item) ? { ...item, handled: true } : item) : collected.filter(item => !known.has(jellyfinPlayKey(item)));
+    const cursor = { lastSyncTimestamp: startedAt, rewatchesRead: true as const, ...planJellyfinCursor(collected, account.playCursor, startedAt) };
     assertUser();
 
     if (isDelta && played.length === 0) {
@@ -131,6 +134,7 @@ async function runJellyfinSync(uid: string, delta: boolean, automatic: boolean):
     const inLibrary = (item: JellyfinItem) => item.ids.tmdbId !== null && library.has(`${item.mediaType}:${item.ids.tmdbId}`);
     for (const item of playedItems) {
       if (inLibrary(item)) resolved.set(identityOf(item), item.ids.tmdbId);
+      else if (item.handled && item.ids.tmdbId !== null) continue;
       else if (item.mediaType === 'movie' || (item.season !== null && item.episodes.length > 0)) pending.set(identityOf(item), item);
     }
     let recognized = 0;

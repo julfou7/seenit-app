@@ -21,6 +21,8 @@ export interface JellyfinAccount {
   lastSyncTimestamp: number | null;
   playCursor: number | null;
   recentPlays: string[];
+  /** Les lectures déjà traitées avant la 1.4.402 ont été relues pour y trouver les revisionnages (#1234). */
+  rewatchesRead: boolean;
 }
 
 export class JellyfinDisconnectedError extends Error {
@@ -41,6 +43,7 @@ export function readJellyfinAccount(data: DocumentData | undefined): JellyfinAcc
     userId: asText(data?.userId), username: asText(data?.username), accessTokenId: asText(data?.accessTokenId),
     lastSyncTimestamp: asTime(data?.lastSyncTimestamp), playCursor: asTime(data?.playCursor),
     recentPlays: Array.isArray(data?.recentPlays) ? data.recentPlays.filter((key: unknown): key is string => typeof key === 'string') : [],
+    rewatchesRead: data?.rewatchesRead === true,
   };
 }
 
@@ -99,7 +102,7 @@ export async function assertJellyfinAccount(transaction: Pick<Transaction, 'get'
   if (readJellyfinAccount(snapshot.exists() ? snapshot.data() : undefined)?.accessTokenId !== account.accessTokenId) throw new JellyfinDisconnectedError();
 }
 
-export async function commitJellyfinCursor(uid: string, account: JellyfinAccount, values: { lastSyncTimestamp: number; playCursor: number; recentPlays: string[] }): Promise<void> {
+export async function commitJellyfinCursor(uid: string, account: JellyfinAccount, values: { lastSyncTimestamp: number; playCursor: number; recentPlays: string[]; rewatchesRead: true }): Promise<void> {
   await runTransaction(db, async transaction => {
     await assertJellyfinAccount(transaction, uid, account);
     transaction.update(accountRef(uid), values);

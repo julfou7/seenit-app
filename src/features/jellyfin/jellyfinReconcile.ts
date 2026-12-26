@@ -90,6 +90,8 @@ export function planJellyfinSync(input: {
         if (replayed) { commit(id, replayed); report(replayed, key, `${subtitleOf(key)} • Revu`); }
         continue;
       }
+      // Dé-vu ou supprimé dans SeenIt depuis : la relecture ne le ramène pas.
+      if (item.handled) continue;
       if (!show) {
         const title = titleOf(item.mediaType, tmdbId);
         if (!title) continue;

@@ -1416,7 +1416,8 @@ pour le cache des sagas et univers.
     ou relancé, reste vu dans SeenIt. Seul l'utilisateur le retire, dans SeenIt. Plex garde sa règle (`SEENIT-PLEX-006`).
   - **Complète et rapide.** La complète lit tous les titres vus. La rapide lit
     les lectures depuis 48 h avant la dernière connue et ignore celles déjà traitées : un retrait fait dans SeenIt tient.
-    Sans nouveauté, elle ne relit pas la bibliothèque.
+    Sans nouveauté, elle ne relit pas la bibliothèque. La première rapide après la 1.4.401 relit tout une fois
+    (`rewatchesRead`) : une lecture déjà traitée y ajoute un revisionnage manqué, sans jamais ramener un titre retiré.
   - **Automatique** avec les règles de Plex (`SEENIT-PLEX-012`, #1226) : à l'ouverture, au retour sur l'app ou au
     minuteur, au plus toutes les 6 h après une réussite, même faite sur un autre appareil, et 1 h après un essai. Au
     lancement elle passe après Plex ; tant qu'elle attend, l'essai n'est pas compté. Sa fin et une vraie erreur sont
