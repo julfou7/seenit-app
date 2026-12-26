@@ -14,6 +14,8 @@ export interface JellyfinItem {
   /** Un fichier double (S01E01-E02) couvre plusieurs épisodes. */
   episodes: number[];
   playedAt: number | null;
+  /** Lecture déjà traitée par une synchro passée : elle peut dater ou recompter un Vu, jamais en créer un. */
+  handled?: boolean;
 }
 
 export type JellyfinRead = (path: string, query: Record<string, string | number | boolean>) => Promise<Record<string, unknown>>;

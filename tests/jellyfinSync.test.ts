@@ -183,6 +183,27 @@ test('SEENIT-PROFILE-008 #1234 un film ou un épisode revu dans Jellyfin ajoute 
   assert.equal(JSON.stringify(showsOf(ports)), before);
 });
 
+test('SEENIT-PROFILE-008 #1234 retour de Ludo : la synchro rapide rattrape un film revu avant la mise à jour, sans ramener un titre retiré', async () => {
+  const at = NOW - 90 * 24 * HOUR, again = NOW - 20 * HOUR, older = NOW - 10 * 24 * HOUR;
+  const library = [movie('m1', 'Matrix', { Tmdb: '603' }, played(again)), movie('m2', 'Inception', { Imdb: 'tt1375666' }, played(older)), darkSeries, episode('e1', 1, 1, played(older)), episode('e2', 1, 2, played(again))];
+  const server = fakeServer(library);
+  const seen = (watchedAt: number) => ({ watchedAt, watchedTimeKnown: true, source: 'jellyfin' });
+  // La 1.4.400 a déjà lu ces lectures : curseur avancé, clés notées traitées, revisionnages ignorés.
+  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: {
+    [SETTINGS]: connected({ playCursor: again, recentPlays: [`m1@${again}`, `e2@${again}`] }),
+    [`${SHOWS}m`]: { title: 'Matrix', tmdbId: 603, mediaType: 'movie', status: 'completed', seenEpisodes: ['movie'], episodeRecords: { movie: seen(at) } },
+    [`${SHOWS}d`]: { title: 'Dark', tmdbId: 70523, mediaType: 'tv', status: 'watching', seenEpisodes: ['1x1'], episodeRecords: { '1x1': seen(at) } },
+  } });
+  assert.equal((await jellyfin.performJellyfinSync({ delta: true })).changed, 2, 'Matrix et Dark 1x1');
+  assert.equal(showOf(ports, 'Matrix')?.episodeRecords.movie.watchedAt, again);
+  assert.deepEqual([showOf(ports, 'Dark')?.seenEpisodes, showOf(ports, 'Dark')?.episodeRecords['1x1'].watchedAt], [['1x1'], older], 'le 1x2 retiré dans SeenIt reste retiré');
+  assert.equal(showOf(ports, 'Inception'), undefined, 'une fiche supprimée ne revient pas');
+  assert.equal(ports.docs[SETTINGS].rewatchesRead, true);
+  const reads = ports.libraryReads;
+  assert.equal((await jellyfin.performJellyfinSync({ delta: true })).changed, 0);
+  assert.equal(ports.libraryReads, reads, 'relecture faite une seule fois');
+});
+
 test('SEENIT-JELLYFIN-002 un « non vu » dans Jellyfin ne retire jamais un Vu de SeenIt', async () => {
   const at = NOW - 72 * HOUR;
   const library = [movie('m1', 'Matrix', { Tmdb: '603' }, played(at)), darkSeries, episode('e1', 1, 1, played(at)), episode('e2', 1, 2, played(at))];
