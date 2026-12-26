@@ -19,6 +19,10 @@ export interface HistoryRowMenu {
   timeKnown: boolean;
   onSaveDate: (date: string, time: string) => void | Promise<void>;
   onRewatch: () => void | Promise<void>;
+  /** Compte une fois de plus le film ou l'épisode, maintenant (SEENIT-PROFILE-008). */
+  onAddViewing: () => void | Promise<void>;
+  /** Le titre a d'autres visionnages : retirer celui-ci le laisse vu. */
+  repeated: boolean;
   onOpenSeries?: () => void;
   onUnseen: () => void | Promise<void>;
 }
@@ -92,11 +96,13 @@ export function HistoryEntryRow({ title, episodeTitle, code, date, clock, today,
         className="absolute w-[min(320px,calc(100vw-24px))] rounded-[20px] bg-[#18181C] p-1.5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12),0_18px_40px_rgba(0,0,0,0.6)] animate-in fade-in zoom-in-95 duration-150 motion-reduce:animate-none">
         {view === 'actions' ? <>
           <button type="button" role="menuitem" data-dialog-initial-focus disabled={pending} className={item} onClick={openDate}><strong className="text-[15px] font-bold text-zinc-100">Changer la date ou l’heure</strong><small className="text-[12.5px] text-zinc-400">{actions.whenLabel}</small></button>
-          <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onRewatch)}><strong className="text-[15px] font-bold text-zinc-100">Revoir</strong><small className="text-[12.5px] text-zinc-400">Ajoute un nouveau visionnage</small></button>
+          <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onRewatch)}><strong className="text-[15px] font-bold text-zinc-100">Revoir</strong><small className="text-[12.5px] text-zinc-400">Ouvre le lecteur</small></button>
+          <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onAddViewing)}><strong className="text-[15px] font-bold text-zinc-100">Ajouter un visionnage</strong><small className="text-[12.5px] text-zinc-400">Revu maintenant · la date se change ensuite</small></button>
           {actions.onOpenSeries && <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onOpenSeries!)}><strong className="text-[15px] font-bold text-zinc-100">Ouvrir la série</strong><small className="seenit-media-title text-[12.5px] font-bold">{title}</small></button>}
           <div role="separator" className="my-1 h-px bg-white/10" />
           {/* Plus de confirmation : le visionnage se retire et le toast propose Annuler (date exacte restaurée). */}
-          <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onUnseen)}><strong className="text-[15px] font-bold text-rose-300">Marquer non vu</strong><small className="text-[12.5px] text-zinc-400">Annulable quelques secondes</small></button>
+          <button type="button" role="menuitem" disabled={pending} className={item} onClick={() => void run(actions.onUnseen)}>{actions.repeated ? <><strong className="text-[15px] font-bold text-rose-300">Retirer ce visionnage</strong><small className="text-[12.5px] text-zinc-400">Le titre garde ses autres visionnages</small></>
+            : <><strong className="text-[15px] font-bold text-rose-300">Marquer non vu</strong><small className="text-[12.5px] text-zinc-400">Annulable quelques secondes</small></>}</button>
         </> : <div className="p-2 flex flex-col gap-3" role="group" aria-label="Vu le…">
           <div className="flex items-center gap-1"><button type="button" aria-label="Retour aux actions" className="w-11 h-11 -ml-1 grid place-items-center rounded-full text-zinc-300" onClick={() => setView('actions')}><ChevronLeft size={20} /></button><strong className="text-[15px] font-bold text-zinc-100">Vu le…</strong></div>
           <div className="flex flex-wrap gap-1.5">

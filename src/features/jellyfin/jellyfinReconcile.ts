@@ -1,5 +1,6 @@
 import type { Show } from '../../types.ts';
 import { VIEWING_SOURCE_JELLYFIN } from '../history/viewingSource.ts';
+import { isSettledPlay, withSyncedPlay } from '../history/pastViewings.ts';
 import { withPlexDate } from '../plex/plexDating.ts';
 import { isPlexEpisodeAlreadyWatched, isPlexMovieAlreadyWatched } from '../plex/plexIdentity.ts';
 import type { JellyfinItem } from './jellyfinCollect.ts';
@@ -41,7 +42,8 @@ const subtitleOf = (key: string): string => {
 
 /**
  * SEENIT-JELLYFIN-002 : applique les lectures Jellyfin à la bibliothèque, sans rien écrire. Un Vu existant n'est jamais
- * réécrit (seule une date non prouvée est complétée) ni retiré : Jellyfin ne fait qu'ajouter (#1229).
+ * réécrit (seule une date non prouvée est complétée) ni retiré : Jellyfin ne fait qu'ajouter (#1229). Une lecture plus
+ * récente d'un titre déjà vu ajoute un visionnage (#1234).
  */
 export function planJellyfinSync(input: {
   shows: readonly Show[];
@@ -79,10 +81,13 @@ export function planJellyfinSync(input: {
       playedKeys.add(`${id}:${key}`);
       let show = byTitle.get(id);
       const [season, episode] = key === 'movie' ? [0, 0] : key.split('x').map(Number);
+      if (show && isSettledPlay(show, key, item.playedAt)) { plan.alreadyWatched += 1; continue; }
       if (show && (key === 'movie' ? isPlexMovieAlreadyWatched(show) : isPlexEpisodeAlreadyWatched(show, season, episode))) {
         plan.alreadyWatched += 1;
         const dated = withPlexDate(show, key, item.playedAt, VIEWING_SOURCE_JELLYFIN);
-        if (dated) { plan.dated += 1; commit(id, dated); }
+        if (dated) { plan.dated += 1; commit(id, dated); continue; }
+        const replayed = withSyncedPlay(show, key, item.playedAt, VIEWING_SOURCE_JELLYFIN);
+        if (replayed) { commit(id, replayed); report(replayed, key, `${subtitleOf(key)} • Revu`); }
         continue;
       }
       if (!show) {

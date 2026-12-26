@@ -154,7 +154,7 @@ test('SEENIT-JELLYFIN-002 synchro complète : films et épisodes vus importés a
 test('SEENIT-JELLYFIN-002 un Vu SeenIt ou Plex n’est jamais réécrit ; seule une date non prouvée est complétée', async () => {
   const at = NOW - 72 * HOUR;
   const { fetchImpl } = fakeServer([darkSeries, episode('e1', 1, 1, played(at)), episode('e2', 1, 2, played(at)), episode('e3', 1, 3, played(at))]);
-  const records = { '1x1': { watchedAt: 5, source: 'seenit' }, '1x2': { watchedAt: 6, source: 'plex', plexImported: true, watchedTimeKnown: true }, '1x3': { watchedAt: 7, source: 'tvtime' } };
+  const records = { '1x1': { watchedAt: at + 5 * HOUR, source: 'seenit' }, '1x2': { watchedAt: at + 30 * HOUR, source: 'plex', plexImported: true, watchedTimeKnown: true }, '1x3': { watchedAt: 7, source: 'tvtime' } };
   const { ports, jellyfin } = await jellyfinHarness({ fetch: fetchImpl, tmdb: TMDB, docs: {
     [SETTINGS]: connected(), [`${SHOWS}d`]: { title: 'Dark', tmdbId: 70523, mediaType: 'tv', status: 'watching', seenEpisodes: ['1x1', '1x2', '1x3'], episodeRecords: records },
   } });
@@ -164,6 +164,23 @@ test('SEENIT-JELLYFIN-002 un Vu SeenIt ou Plex n’est jamais réécrit ; seule 
   assert.deepEqual(after['1x2'], records['1x2']);
   assert.deepEqual(after['1x3'], { watchedAt: at, watchedTimeKnown: true, source: 'jellyfin' }, 'datée, sans devenir propriété de Jellyfin');
   assert.deepEqual(ports.tmdbCalls, [], 'titre déjà suivi : aucun appel TMDB');
+});
+
+test('SEENIT-PROFILE-008 #1234 un film ou un épisode revu dans Jellyfin ajoute un visionnage, une seule fois', async () => {
+  const at = NOW - 90 * 24 * HOUR, again = NOW - 20 * HOUR;
+  const library = [movie('m1', 'Matrix', { Tmdb: '603' }, played(at)), darkSeries, episode('e1', 1, 1, played(at))];
+  const server = fakeServer(library);
+  const { ports, jellyfin } = await jellyfinHarness({ fetch: server.fetchImpl, tmdb: TMDB, docs: { [SETTINGS]: connected() } });
+  await jellyfin.performJellyfinSync({ delta: false });
+  library.forEach(item => { if (item.UserData) item.UserData = { ...played(again), PlayCount: 2 }; });
+  assert.equal((await jellyfin.performJellyfinSync({ delta: true })).changed, 2);
+  for (const [title, key] of [['Matrix', 'movie'], ['Dark', '1x1']]) {
+    const show = showOf(ports, title) as Doc & { pastViewings: Record<string, Array<{ watchedAt: number; source: string }>> };
+    assert.deepEqual([show.seenEpisodes, show.episodeRecords[key].watchedAt, show.pastViewings[key].map(viewing => [viewing.watchedAt, viewing.source])], [[key], again, [[at, 'jellyfin']]]);
+  }
+  const before = JSON.stringify(showsOf(ports));
+  for (const delta of [true, false]) assert.equal((await jellyfin.performJellyfinSync({ delta })).changed, 0);
+  assert.equal(JSON.stringify(showsOf(ports)), before);
 });
 
 test('SEENIT-JELLYFIN-002 un « non vu » dans Jellyfin ne retire jamais un Vu de SeenIt', async () => {

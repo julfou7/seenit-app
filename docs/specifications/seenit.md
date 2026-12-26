@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.400**
+Version applicative : **1.4.401**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -684,7 +684,7 @@ points d'entrée créent `watching` sans épisode est suivi par
 | `completed` | Un épisode repasse non vu | `watching` | Désarchive si nécessaire et désigne le premier épisode restant. |
 | `plan_to_watch` ou `watching` | Abandonner | `dropped` | Conserve progression, note, favori et métadonnées. |
 | `dropped` | Reprendre | `plan_to_watch` si aucune progression, sinon `watching` | Conserve la progression existante et recalcule l'état actif. |
-| `completed` / archivée | Revoir | `watching` | Réinitialise la progression, désarchive et positionne le prochain épisode sur S1E1. |
+| `completed` / archivée | Revoir | `watching` | Réinitialise la progression, garde les visionnages faits (`SEENIT-PROFILE-008`), désarchive et positionne le prochain épisode sur S1E1. |
 | Série terminée/annulée et complète | Calcul automatique | `completed` + `isArchived=true` | L'archive automatique exige l'état TMDB final et aucune progression restante. |
 | Série `completed` / archivée automatiquement | La synchronisation trouve un épisode déjà diffusé et non vu | `watching`, archive automatique levée | Progression conservée ; archive manuelle respectée ; épisode seulement annoncé sans effet (`SEENIT-DATA-008`). |
 | Sans progression | Retirer du suivi | Non suivie | Supprime la fiche après confirmation ; une synchronisation externe ne le déduit pas d'une absence ambiguë. |
@@ -1410,7 +1410,8 @@ pour le cache des sagas et univers.
     jamais par son titre ni par l'identifiant de l'épisode. Un titre sans identifiant est compté « non reconnu » ; un
     épisode sans numéro est écarté. Un fichier double marque ses deux épisodes. Une panne TMDB arrête la synchro.
   - **Progression.** Le Vu créé porte l'origine `jellyfin` et la date de lecture du serveur. Un Vu existant n'est jamais
-    réécrit ; seule une date non prouvée est complétée, sans que Jellyfin en devienne propriétaire. **Jellyfin ne
+    réécrit ; seule une date non prouvée est complétée, sans que Jellyfin en devienne propriétaire. Une lecture plus
+    récente ajoute un visionnage (`SEENIT-PROFILE-008`). **Jellyfin ne
     retire jamais un Vu** (retour de Ludo du 23/12, #1229) : un titre « non vu » dans Jellyfin, remis à zéro, réajouté
     ou relancé, reste vu dans SeenIt. Seul l'utilisateur le retire, dans SeenIt. Plex garde sa règle (`SEENIT-PLEX-006`).
   - **Complète et rapide.** La complète lit tous les titres vus. La rapide lit
@@ -2093,6 +2094,24 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   même clé) et ne prend l'instant de l'import qu'à défaut. Un film importé est un
   Vu complet : clé `movie` (jamais `1x1`) et enregistrement `tvtime` ; un film déjà présent reçoit la clé et
   l'enregistrement manquants, plus jamais un simple `status: 'completed'`. Un enregistrement existant n'est pas écrasé.
+- **SEENIT-PROFILE-008** — Films et épisodes revus (retour de Ludo, choix « Oui, films et épisodes » de Julian du 26/12,
+  #1234). `episodeRecords[clé]` garde le visionnage courant, le plus récent ; les autres vivent dans
+  `pastViewings[clé]` de la fiche, hors progression. Aucune migration : le champ n'existe que pour un titre revu.
+  - **Plex et Jellyfin.** Une lecture datée d'un titre déjà vu, plus récente que le visionnage courant, ajoute un
+    visionnage et s'annonce « Revu ». Deux dates à 12 h d'écart ou moins (36 h si l'heure est inconnue) sont la même
+    séance : une synchro relancée ou deux lecteurs n'ajoutent rien. Une lecture plus ancienne que le Vu est ambiguë
+    (Vu marqué après coup) : elle ne compte qu'entre deux lignes de l'historique Plex. Chez Plex, seule une ligne
+    d'historique de lecture prouve un revisionnage, jamais `lastViewedAt` ni une datation seule. Jellyfin ne donne que la
+    dernière lecture : ses revisionnages d'avant ne se retrouvent pas. Un visionnage courant venu d'ailleurs que Plex
+    n'appartient plus à Plex (`SEENIT-PLEX-006`).
+  - **À la main.** « Ajouter un visionnage », dans le menu de l'historique, compte le titre une fois de plus, à l'instant ;
+    la date se change ensuite. Une ligne parmi plusieurs se retire seule (« Retirer ce visionnage ») et le titre reste
+    vu. Une lecture synchronisée retirée ou redatée reste connue (`removed`) et ne revient pas. Tout s'annule.
+  - **« Revoir la série »** remet la progression à zéro et garde les visionnages faits. Une ancienne lecture ne remet
+    pas un épisode vu ; une nouvelle, si.
+  - **Chiffres.** Chaque visionnage daté compte dans l'historique et le temps de visionnage ; un film ou un épisode revu
+    ne compte qu'une fois par période dans les nombres de films et d'épisodes. « Remettre dans À voir » efface tout ;
+    « non vu » depuis une fiche ne retire que le visionnage courant.
 - **SEENIT-UX-023** — Statut de diffusion de la fiche série (régression de la refonte des fiches, #942). La
   pastille de statut ouvre la rangée de pastilles : En diffusion et la date du prochain épisode quand il appartient
   à la saison en cours, Renouvelée et la saison suivante datée (ou annoncée), En cours sans date annoncée, En
@@ -2138,8 +2157,8 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   une progression retirée. La pastille est un repère vu, l’heure reste dans le libellé accessible ;
   un tap ouvre l'épisode ou le film ; la pastille, l'appui long ou le clavier ouvrent un menu ancré
   sous la ligne, encadrée d'or (maquette « 9 · Historique : actions » validée le 07/11, plus de feuille
-  du bas) : Changer la date ou l'heure (avec la date courante, « Aujourd'hui à 07:41 »), Revoir,
-  Ouvrir la série, puis, séparé et en rose, Marquer non vu. La date se change dans le menu
+  du bas) : Changer la date ou l'heure (avec la date courante, « Aujourd'hui à 07:41 »), Revoir
+  (ouvre le lecteur), Ajouter un visionnage (`SEENIT-PROFILE-008`), Ouvrir la série, puis, séparé et en rose, Marquer non vu. La date se change dans le menu
   (Aujourd'hui, Hier, Avant-hier, Autre jour ; heure par pas de 15 min, vide = inconnue) et
   Enregistrer propose Annuler. Marquer non vu n'ouvre plus de confirmation : la ligne disparaît et le
   toast d'épisode « Retiré de l'historique » propose Annuler, qui restaure la date exacte ; la

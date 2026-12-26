@@ -161,12 +161,19 @@ export function mergePlexProgressMutation(
     }
   }
 
+  // Visionnages passés : seules les clés changées par cette synchro sont écrites (#1234).
+  const nextPast: NonNullable<Show['pastViewings']> = { ...(current.pastViewings || {}) };
+  for (const [key, viewings] of Object.entries(candidate.pastViewings || {})) {
+    if (JSON.stringify(viewings) !== JSON.stringify(baseline.pastViewings?.[key])) nextPast[key] = viewings;
+  }
+
   const merged: Show = {
     ...(current as Show),
     ...Object.fromEntries(Object.entries(candidate).filter(([key, value]) =>
       JSON.stringify(value) !== JSON.stringify((baseline as Record<string, unknown>)[key]))),
     seenEpisodes: nextSeen,
     episodeRecords: nextRecords,
+    ...(Object.keys(nextPast).length > 0 ? { pastViewings: nextPast } : {}),
     lastWatchedAt: recomputeLastWatchedAt(nextRecords),
     updatedAt: Math.max(Number(current.updatedAt) || 0, Number(candidate.updatedAt) || 0)
   };

@@ -1,4 +1,4 @@
-import { VIEWING_SOURCE_SEENIT } from '../features/history/viewingSource';
+import { VIEWING_SOURCE_SEENIT } from '../features/history/viewingSource'; import { archiveViewings } from '../features/history/pastViewings';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { type Show } from '../types';
 import { seenToggleUndoPatch } from '../features/shows/seenToggleUndo';
@@ -99,7 +99,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
   );
   const [providersFailed, setProvidersFailed] = useState(false); // #397 : panne ≠ absence confirmée
   const [originBroadcaster, setOriginBroadcaster] = useState<unknown>(null); // #965 : lot de diffuseurs lu par originalBroadcasterRow, comme les cartes
-  const [providers, setProviders] = useState<any>(() => {
+  const [providers, setProviders] = useState<import('./mediaDetail/detailUi').FrenchProviders | null>(() => {
     if (!effectiveTmdbId) return null;
     return tmdb.peekWatchProviders(Number(effectiveTmdbId), requestedMediaType)?.results?.FR || null;
   });
@@ -486,8 +486,8 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
       }
     };
     fetchDetails();
-    const markProvidersFailed = () => { if (isCurrentRequest()) { setProviders((current: unknown) => current ?? {}); setProvidersFailed(true); } }; // #397 : panne ≠ « aucun diffuseur »
-    tmdb.getWatchProviders(Number(effectiveTmdbId), targetMediaType).then(res => { if (!res.ok) return markProvidersFailed(); if (isCurrentRequest()) { setProviders(res.value.results?.FR || []); setOriginBroadcaster(res.value); setProvidersFailed(false); } }).catch(markProvidersFailed);
+    const markProvidersFailed = () => { if (isCurrentRequest()) { setProviders(current => current ?? {}); setProvidersFailed(true); } }; // #397 : panne ≠ « aucun diffuseur »
+    tmdb.getWatchProviders(Number(effectiveTmdbId), targetMediaType).then(res => { if (!res.ok) return markProvidersFailed(); if (isCurrentRequest()) { setProviders((res.value.results?.FR || {}) as import('./mediaDetail/detailUi').FrenchProviders); setOriginBroadcaster(res.value); setProvidersFailed(false); } }).catch(markProvidersFailed);
     return () => { isMounted = false; };
   }, [effectiveTmdbId, requestedMediaKey, requestedMediaType, detailsRevalidation]);
 
@@ -748,7 +748,7 @@ export function ShowDetailScreen({ showId, tmdbId: externalTmdbId, mediaType: ex
   const rewatchShow = async () => {
     if (!show?.id) return;
     const now = Date.now();
-    await updateShow(show.id, { seenEpisodes: [], episodeRecords: {}, status: 'watching', isArchived: false, archiveSource: undefined, lastWatchedAt: now, nextEpisodeToWatch: { season_number: 1, episode_number: 1, air_date: null, name: null }, updatedAt: now });
+    await updateShow(show.id, { seenEpisodes: [], episodeRecords: {}, pastViewings: archiveViewings(show), status: 'watching', isArchived: false, archiveSource: undefined, lastWatchedAt: now, nextEpisodeToWatch: { season_number: 1, episode_number: 1, air_date: null, name: null }, updatedAt: now });
     setExpandedSeason(1);
     showToast(`« ${show.title} » réinitialisée : reprise à la saison 1 !`, 'success');
   };

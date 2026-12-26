@@ -382,8 +382,8 @@ annulation.
 - Films et épisodes ont la même ligne (minimum 76 px), vignette still/backdrop 92×52, titre or, code/date et titre d’épisode, pastille SeenIt or 26 px. Un film n’affiche ni année ni mention Film. Le tap ouvre
   l'épisode exact ou le film ; la pastille, l'appui long ou le clavier ouvrent un menu ancré sous la ligne
   (encadrée d'or, sans feuille du bas) : Changer la date ou l'heure (« Aujourd'hui à 07:41 », réglée dans
-  le menu : Aujourd'hui / Hier / Avant-hier / Autre jour, heure par pas de 15 min ou vide), Revoir, Ouvrir
-  la série, puis Marquer non vu en rose, sans confirmation : la ligne disparaît et le toast « Retiré de
+  le menu : Aujourd'hui / Hier / Avant-hier / Autre jour, heure par pas de 15 min ou vide), Revoir (ouvre
+  le lecteur), Ajouter un visionnage (compte le titre une fois de plus, `SEENIT-PROFILE-008`), Ouvrir la série, puis Marquer non vu en rose, sans confirmation : la ligne disparaît et le toast « Retiré de
   l'historique » propose Annuler, qui restaure la date exacte.
 - La liste affiche dix entrées puis Voir plus avec le nombre restant (dix maximum par lot). Les heures connues sont conservées dans les libellés accessibles et l’édition.
 - Le fil Actualités, désormais dans la feuille Notifications, affiche les événements non lus de séries encore présentes : nouvelle saison,
@@ -869,7 +869,8 @@ swipes de suppression/abandon sur les cartes.
 - Une série complète devient `completed`; si TMDB la déclare Ended/Canceled elle peut être archivée
   automatiquement.
 - Abandonner conserve l'historique ; Reprendre le conserve et recalcule l'état actif.
-- Revoir réinitialise la progression et propose S1E1 comme prochain épisode.
+- Revoir réinitialise la progression, garde les visionnages déjà faits dans l'historique et le temps de visionnage
+  (`SEENIT-PROFILE-008`) et propose S1E1 comme prochain épisode.
 - Une série terminée, archivée ou `completed` est revérifiée auprès de TMDB au plus tous les 14 jours (12 par
   passage). Si un épisode **déjà diffusé** reste à voir (nouvelle saison), elle repasse en `watching` et son
   archive **automatique** est levée : « Revoir la série » laisse place à la continuation, la progression est

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "applicationVersion": "1.4.400",
+  "applicationVersion": "1.4.401",
   "specification": "docs/specifications/seenit.md",
   "requirements": [
     {
@@ -4770,6 +4770,44 @@
         {
           "file": "tests/viewingSource.test.ts",
           "contains": "SEENIT-PROFILE-007 chaque écriture de Vu pose son origine"
+        }
+      ]
+    },
+    {
+      "id": "SEENIT-PROFILE-008",
+      "title": "Films et épisodes revus : chaque visionnage compte",
+      "targets": [
+        "pwa",
+        "apk"
+      ],
+      "tests": [
+        {
+          "file": "tests/pastViewings.test.ts",
+          "contains": "SEENIT-PROFILE-008 une lecture synchronisée d’un titre déjà vu ajoute un visionnage, sauf si c’est la même séance"
+        },
+        {
+          "file": "tests/pastViewings.test.ts",
+          "contains": "SEENIT-PROFILE-008 ajouter, redater et retirer un visionnage à la main ; une lecture retirée ne revient pas"
+        },
+        {
+          "file": "tests/pastViewings.test.ts",
+          "contains": "SEENIT-PROFILE-008 « Revoir la série » garde les visionnages faits et attend une vraie nouvelle lecture"
+        },
+        {
+          "file": "tests/pastViewings.test.ts",
+          "contains": "SEENIT-PROFILE-008 un film revu compte deux fois en temps et une fois en nombre de films"
+        },
+        {
+          "file": "tests/pastViewings.test.ts",
+          "contains": "SEENIT-PROFILE-008 la fusion n’écrit que les visionnages ajoutés par la synchro"
+        },
+        {
+          "file": "tests/jellyfinSync.test.ts",
+          "contains": "SEENIT-PROFILE-008 #1234 un film ou un épisode revu dans Jellyfin ajoute un visionnage, une seule fois"
+        },
+        {
+          "file": "tests/plexProductionEntryPoint.test.ts",
+          "contains": "SEENIT-PROFILE-008 #1234 chaque lecture de l’historique Plex d’un film déjà vu devient un visionnage, une seule fois"
         }
       ]
     },

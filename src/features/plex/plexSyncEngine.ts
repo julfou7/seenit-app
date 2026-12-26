@@ -1,4 +1,5 @@
-import { VIEWING_SOURCE_PLEX } from '../history/viewingSource';
+import { VIEWING_SOURCE_PLEX } from '../history/viewingSource'; import { isSettledPlay } from '../history/pastViewings'; import { buildPlexReplay, isPlexPlayEvent } from './plexReplay';
+import { describeUnresolvedPlexItem, type UnresolvedPlexItem } from './plexUnresolvedItem';
 import { describePlexDatingSkip, readPlexAccountProgress, summarizePlexDatingSkips, withPlexDate } from './plexDating';
 import { writeUserScopedJson } from '../../lib/userIsolation';
 import { loadPlexCloudState, persistPlexCloudState } from './plexCloudState';
@@ -29,8 +30,6 @@ import { resolveSeenItApiCandidates, resolveSeenItApiUrl } from '../../lib/seeni
 import {
   buildPlexParentShowIdentityItem,
   buildResolvedPlexIdentity,
-  extractPlexExternalIds,
-  getPlexMetadataLookupKey,
   getStrongPlexSourceIdentity,
   isPlexEpisodeAlreadyWatched,
   isPlexMovieAlreadyWatched,
@@ -367,7 +366,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       let alreadyWatchedCount = 0;
       let unresolvedCount = 0;
       let retryableUnresolvedCount = 0, datingOnlySkipped = 0; // v1.4.305 : datations seules sans Vu à dater, jamais à retenter.
-      let repairedCount = 0, datedCount = 0; const notDated: string[] = [];
+      let repairedCount = 0, datedCount = 0, replayedCount = 0; const notDated: string[] = [];
       let unwatchedCount = 0;
       let watchlistUnresolvedItemCount = 0;
       const syncedItems: PlexSyncResult['syncedItems'] = [];
@@ -386,36 +385,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         syncedItems.push(syncedItem);
       };
 
-      type UnresolvedPlexItem = { parentIndex?: unknown; index?: unknown; grandparentTitle?: string; parentTitle?: string; title?: string; year?: unknown; source?: string; sourceIdentity?: string; [key: string]: unknown };
-      const recordUnresolvedItem = (item: UnresolvedPlexItem, mediaType: 'movie' | 'episode' | 'watchlist') => {
-        const seasonNumber = item.parentIndex !== undefined ? Number(item.parentIndex) : undefined;
-        const episodeNumber = item.index !== undefined ? Number(item.index) : undefined;
-        const title = mediaType === 'episode'
-          ? item.grandparentTitle || item.parentTitle || item.title || 'Série inconnue'
-          : item.title || item.grandparentTitle || 'Média inconnu';
-        const episodeSuffix = mediaType === 'episode' && seasonNumber !== undefined && episodeNumber !== undefined
-          ? ` S${seasonNumber}E${episodeNumber}`
-          : '';
-        const yearSuffix = item.year ? ` (${item.year})` : '';
-        const typeLabel = mediaType === 'movie' ? 'Film' : mediaType === 'episode' ? 'Épisode' : 'Watchlist';
-        const ids = extractPlexExternalIds(item);
-        const lookupKey = getPlexMetadataLookupKey(item);
-        const historyKey = typeof item.historyKey === 'string' ? item.historyKey.trim() : '';
-        const reference = item.sourceIdentity ||
-          (ids.tmdbId ? `tmdb:${ids.tmdbId}` : null) ||
-          (ids.imdbId ? `imdb:${ids.imdbId}` : null) ||
-          (ids.tvdbId ? `tvdb:${ids.tvdbId}` : null) ||
-          (ids.plexGuid ? `plex:${ids.plexGuid}` : null) ||
-          (lookupKey ? `metadata:${lookupKey}` : null) ||
-          (historyKey ? `history:${historyKey}` : null) ||
-          'aucune';
-
-        unresolvedItems.push({
-          label: `${typeLabel} « ${title}${episodeSuffix}${yearSuffix} »`,
-          source: item.source || 'source inconnue',
-          reference
-        });
-      };
+      const recordUnresolvedItem = (item: UnresolvedPlexItem, mediaType: 'movie' | 'episode' | 'watchlist') => { unresolvedItems.push(describeUnresolvedPlexItem(item, mediaType)); };
 
       const skipAlreadyWatchedEpisode = (
         candidate: Show | undefined,
@@ -426,6 +396,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         if (!candidate) return false;
 
         const current = mutatedShows[candidate.id] || candidate;
+        if (isSettledPlay(current, `${seasonNumber}x${episodeNumber}`, provenViewedAt)) { alreadyWatchedCount++; return true; }
         if (!isPlexEpisodeAlreadyWatched(current, seasonNumber, episodeNumber)) return false;
 
         alreadyWatchedCount++;
@@ -444,13 +415,20 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
       // #954 : un Vu déjà connu mais sans date prouvée reçoit la date réelle de la lecture Plex.
       const datePlexWatched = (candidate: Show, key: string, provenViewedAt: number | null) => {
         const current = mutatedShows[candidate.id] || candidate, dated = withPlexDate(current, key, provenViewedAt);
-        if (dated) { mutatedShows[candidate.id] = dated; datedCount++; } else notDated.push(describePlexDatingSkip(`${candidate.title}${key === 'movie' ? '' : ` ${key}`}`, current.episodeRecords?.[key], provenViewedAt));
+        if (dated) { mutatedShows[candidate.id] = dated; datedCount++; } else if (!countPlexReplay(current, key, provenViewedAt)) notDated.push(describePlexDatingSkip(`${candidate.title}${key === 'movie' ? '' : ` ${key}`}`, current.episodeRecords?.[key], provenViewedAt));
       };
 
+      let playEvent = false; // SEENIT-PROFILE-008 : une ligne d'historique Plex d'un titre déjà vu ajoute un visionnage.
+      const countPlexReplay = (current: Show, key: string, provenViewedAt: number | null): boolean => {
+        const replay = playEvent ? buildPlexReplay(current, key, provenViewedAt) : null; if (!replay) return false;
+        mutatedShows[replay.show.id] = replay.show; replayedCount++; syncCount++; if (replay.isMovie) moviesCount++; else episodesCount++;
+        queueSyncedItem(replay.identity, replay.synced); return true;
+      };
       const skipAlreadyWatchedMovie = (candidate: Show | undefined, provenViewedAt: number | null = null): boolean => {
         if (!candidate) return false;
 
         const current = mutatedShows[candidate.id] || candidate;
+        if (isSettledPlay(current, 'movie', provenViewedAt)) { alreadyWatchedCount++; return true; }
         if (!isPlexMovieAlreadyWatched(current)) return false;
 
         alreadyWatchedCount++;
@@ -486,7 +464,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
         const viewedTimestamp = rawViewed ? (Number(rawViewed) < 10000000000 ? Number(rawViewed) * 1000 : Number(rawViewed)) : Date.now();
         // #954 : seule une date de lecture renvoyée par Plex date un Vu déjà connu ; jamais « maintenant ».
         const provenViewedAt = rawViewed && item.viewedAtKnown !== false ? viewedTimestamp : null;
-        const isEpisode = type === 'episode' || !!item.grandparentTitle || !!item.parentTitle || pGuidStr.includes('/episode/');
+        playEvent = isPlexPlayEvent(item); const isEpisode = type === 'episode' || !!item.grandparentTitle || !!item.parentTitle || pGuidStr.includes('/episode/');
         const resolutionIdentityItem = isEpisode ? buildPlexParentShowIdentityItem(item) : item;
         const guidTmdbId = extractTmdbIdFromPlex(resolutionIdentityItem);
 
@@ -1053,7 +1031,7 @@ export async function performPlexSync(options: { delta?: boolean; silent?: boole
 
       appLogger.success(
         'plex',
-        `[Plex Sync] Bilan : ${syncCount} changement(s), ${alreadyWatchedCount} déjà vu(s) ignoré(s), ${unresolvedCount} non résolu(s), ${repairedCount} index vu(s) réparé(s) sans notification, ${datedCount} Vu daté(s) par Plex.${datingOnlySkipped ? ` ${datingOnlySkipped} datation(s) seule(s) sans Vu SeenIt à dater.` : ''}${summarizePlexDatingSkips(notDated)}`
+        `[Plex Sync] Bilan : ${syncCount} changement(s), ${alreadyWatchedCount} déjà vu(s) ignoré(s), ${unresolvedCount} non résolu(s), ${repairedCount} index vu(s) réparé(s) sans notification, ${datedCount} Vu daté(s) par Plex.${replayedCount ? ` ${replayedCount} revisionnage(s) ajouté(s).` : ''}${datingOnlySkipped ? ` ${datingOnlySkipped} datation(s) seule(s) sans Vu SeenIt à dater.` : ''}${summarizePlexDatingSkips(notDated)}`
       );
       if (progress.account) appLogger.warn('plex', `[Plex Sync] Historique du compte : ${progress.account.history} visionnage(s), ${progress.account.datedCount} daté(s), mode ${progress.account.mode}${progress.account.datingOnly ? `, ${progress.account.datingOnly} sur un serveur où le média n’est pas vu (datation seule)` : ''}${progress.account.activity ? `, ${progress.account.activity} lu(s) dans le seul fil Activité` : ''}${progress.account.dateError ? ` — ${progress.account.dateError}` : ''}`); // #954 : écrit après le détail de résolution pour rester dans le journal (150 lignes)
       if (unresolvedItems.length > 0) {

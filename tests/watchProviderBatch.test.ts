@@ -212,7 +212,7 @@ test('SEENIT-PROVIDER-002 retour v1.4.302 : la fiche montre le même diffuseur d
   // Terrain du 12/11 : la carte du Gang des souris vertes affichait Canal+, la fiche « Pas encore disponible en streaming ».
   const core = readFileSync('src/screens/ShowDetailScreenCore.tsx', 'utf8');
   assert.match(core, /setProviders\(cachedProviders\?\.results\?\.FR \|\| null\); setOriginBroadcaster\(cachedProviders \?\? null\);/);
-  assert.match(core, /setProviders\(res\.value\.results\?\.FR \|\| \[\]\); setOriginBroadcaster\(res\.value\);/);
+  assert.match(core, /setProviders\(\(res\.value\.results\?\.FR \|\| \{\}\) as import\('\.\/mediaDetail\/detailUi'\)\.FrenchProviders\); setOriginBroadcaster\(res\.value\);/);
   assert.match(readFileSync('src/screens/ShowDetailView.tsx', 'utf8'), /origin=\{originalBroadcasterRow\(originBroadcaster, tmdbDetails\?\.homepage\)\}/);
   const card = readFileSync('src/screens/mediaDetail/detailUi.tsx', 'utf8');
   assert.match(card, /Diffuseur d’origine en France/);
@@ -226,9 +226,9 @@ test('#397 Où regarder distingue chargement, vide confirmé et panne de la sour
   // Chargement : providers === null tant que la source n'a pas répondu.
   assert.match(view, /loading=\{plexMediaInfo === null \|\| providers === null\}/);
   // Vide confirmé : un tableau vide, jamais marqué en panne.
-  assert.match(core, /if \(isCurrentRequest\(\)\) \{ setProviders\(res\.value\.results\?\.FR \|\| \[\]\); setOriginBroadcaster\(res\.value\); setProvidersFailed\(false\); \}/);
+  assert.match(core, /if \(isCurrentRequest\(\)\) \{ setProviders\(\(res\.value\.results\?\.FR \|\| \{\}\) as import\('\.\/mediaDetail\/detailUi'\)\.FrenchProviders\); setOriginBroadcaster\(res\.value\); setProvidersFailed\(false\); \}/);
   // Panne (réponse en échec ou rejet) : la recherche se termine et l'échec est porté à part.
-  assert.match(core, /const markProvidersFailed = \(\) => \{ if \(isCurrentRequest\(\)\) \{ setProviders\(\(current: unknown\) => current \?\? \{\}\); setProvidersFailed\(true\); \} \};/);
+  assert.match(core, /const markProvidersFailed = \(\) => \{ if \(isCurrentRequest\(\)\) \{ setProviders\(current => current \?\? \{\}\); setProvidersFailed\(true\); \} \};/);
   assert.match(core, /\.then\(res => \{ if \(!res\.ok\) return markProvidersFailed\(\);[^\n]*\}\)\.catch\(markProvidersFailed\);/);
   assert.match(view, /failed=\{providersFailed\}/);
   assert.match(card, /\(failed\n\s*\? <p role="status" data-providers-failed=""[^>]*>Diffuseurs indisponibles pour le moment\. Réessaie plus tard\.<\/p>\n\s*: emptyLabel && <p/);
