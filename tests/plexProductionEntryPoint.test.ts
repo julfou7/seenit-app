@@ -296,3 +296,36 @@ test('SEENIT-PLEX-012 #1220 une rapide n’attend un serveur éteint qu’une fo
     globalThis.fetch = realFetch;
   }
 });
+
+test('SEENIT-PROFILE-008 #1234 chaque lecture de l’historique Plex d’un film déjà vu devient un visionnage, une seule fois', async () => {
+  const seconds = (ms: number) => Math.floor(ms / 1000);
+  const FIRST = Date.parse('2025-02-01T20:00:00Z'), SECOND = Date.parse('2026-03-10T21:00:00Z'), THIRD = Date.parse('2026-12-25T21:30:00Z');
+  const play = (at: number) => ({ type: 'movie', title: 'Matrix', ratingKey: '30', guid: movie.guid, Guid: movie.Guid, viewedAt: seconds(at), accountID: 1 });
+  globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (url.origin === PMS && url.pathname === '/status/sessions/history/all') return Promise.resolve(page(url, [play(THIRD), play(SECOND), play(FIRST)]));
+    // `lastViewedAt` d'une bibliothèque : l'instant d'un marquage, jamais un revisionnage.
+    if (url.origin === PMS && url.pathname === '/library/sections/2/all' && url.searchParams.get('X-Plex-Container-Size') !== '0') return Promise.resolve(page(url, [{ ...movie, viewCount: 3, lastViewedAt: seconds(THIRD + 3 * DAY) }]));
+    return plexRouter(input, init);
+  }) as typeof fetch;
+  const server = await startProductionServer();
+  try {
+    const { ports, module } = await engineHarness(`http://127.0.0.1:${server.port}/api/plex/history`);
+    const path = 'users/user-a/shows/matrix';
+    ports.docs[path] = { ...ports.docs[path], episodeRecords: { movie: { watchedAt: SECOND, watchedTimeKnown: true, source: 'plex', plexImported: true, rating: 9 } } };
+    const run = async () => {
+      ports.docs['users/user-a/settings/plex'] = { authToken: 'plex-token', lastSyncTimestamp: 0 };
+      const result = await module.exports.performPlexSync({ delta: false, ignoreCooldown: true, silent: true });
+      assert.equal(result.success, true, `${result.error || ''} ${ports.logs.join(' | ')}`);
+      return JSON.parse(JSON.stringify(ports.docs[path])) as { status: string; seenEpisodes: string[]; lastWatchedAt: number; episodeRecords: Record<string, unknown>; pastViewings: Record<string, Array<{ watchedAt: number }>> };
+    };
+    const after = await run();
+    assert.deepEqual(after.episodeRecords.movie, { watchedAt: THIRD, watchedTimeKnown: true, source: 'plex', plexImported: true, rating: 9 }, 'le plus récent devient le visionnage courant');
+    assert.deepEqual(after.pastViewings.movie.map(viewing => viewing.watchedAt), [SECOND, FIRST]);
+    assert.deepEqual([after.seenEpisodes, after.status, after.lastWatchedAt], [['movie'], 'completed', THIRD]);
+    assert.deepEqual((await run()).pastViewings, after.pastViewings, 'une seconde synchro complète n’ajoute rien');
+  } finally {
+    server.close();
+    globalThis.fetch = realFetch;
+  }
+});

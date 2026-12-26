@@ -1,6 +1,6 @@
 import type { Show } from '../../types.ts';
 import { historyLocalDayKey } from '../history/historyPresentation.ts';
-import { PROFILE_MONTH_LABELS, type ProfileViewing } from './profileYearStats.ts';
+import { PROFILE_MONTH_LABELS, createTitleCounter, type ProfileViewing } from './profileYearStats.ts';
 
 /** « Mon année » (SEENIT-PROFILE-004) : calendrier, records, année en séries, films ou séries, top. */
 const DAY_MS = 86_400_000;
@@ -60,10 +60,12 @@ export interface ProfileYearRecords {
 export function buildProfileYearRecords(viewings: readonly ProfileViewing[], year: number): ProfileYearRecords {
   const list = inYear(viewings, year);
   const months = new Map<number, { minutes: number; films: number; episodes: number }>();
+  const isNewTitle = createTitleCounter();
   for (const viewing of list) {
     const month = new Date(viewing.watchedAt).getMonth();
     const entry = months.get(month) || { minutes: 0, films: 0, episodes: 0 };
-    entry.minutes += viewing.minutes; if (viewing.mediaType === 'movie') entry.films++; else entry.episodes++;
+    entry.minutes += viewing.minutes;
+    if (isNewTitle(viewing, month)) { if (viewing.mediaType === 'movie') entry.films++; else entry.episodes++; }
     months.set(month, entry);
   }
   const bestMonth = [...months.entries()].sort((a, b) => b[1].minutes - a[1].minutes || a[0] - b[0])[0];
@@ -93,11 +95,12 @@ export interface ProfileSeriesMonth { month: number; showId: string; title: stri
 export function buildYearInSeries(viewings: readonly ProfileViewing[], shows: readonly Show[], year: number, now: number): ProfileSeriesMonth[] {
   const series = inYear(viewings, year).filter(viewing => viewing.mediaType === 'tv');
   const months = new Map<number, Map<string, { title: string; posterPath: string | null; minutes: number; episodes: number }>>();
+  const isNewTitle = createTitleCounter();
   for (const viewing of series) {
     const month = new Date(viewing.watchedAt).getMonth();
     const bucket = months.get(month) || new Map();
     const entry = bucket.get(viewing.showId) || { title: viewing.title, posterPath: viewing.posterPath, minutes: 0, episodes: 0 };
-    entry.minutes += viewing.minutes; entry.episodes++; bucket.set(viewing.showId, entry); months.set(month, bucket);
+    entry.minutes += viewing.minutes; if (isNewTitle(viewing, month)) entry.episodes++; bucket.set(viewing.showId, entry); months.set(month, bucket);
   }
   const allByShow = new Map<string, number[]>();
   for (const viewing of viewings) if (viewing.mediaType === 'tv') (allByShow.get(viewing.showId) || allByShow.set(viewing.showId, []).get(viewing.showId)!).push(viewing.watchedAt);
@@ -157,11 +160,12 @@ export interface ProfileTopSeries { showId: string; title: string; posterPath: s
 export function buildTopSeries(viewings: readonly ProfileViewing[], year: number): ProfileTopSeries[] {
   const totals = new Map<string, Omit<ProfileTopSeries, 'share' | 'relative'>>();
   let seriesMinutes = 0;
+  const isNewTitle = createTitleCounter();
   for (const viewing of inYear(viewings, year)) {
     if (viewing.mediaType !== 'tv') continue;
     seriesMinutes += viewing.minutes;
     const entry = totals.get(viewing.showId) || { showId: viewing.showId, title: viewing.title, posterPath: viewing.posterPath, minutes: 0, episodes: 0 };
-    entry.minutes += viewing.minutes; entry.episodes++; totals.set(viewing.showId, entry);
+    entry.minutes += viewing.minutes; if (isNewTitle(viewing)) entry.episodes++; totals.set(viewing.showId, entry);
   }
   const top = [...totals.values()].sort((a, b) => b.minutes - a.minutes || a.title.localeCompare(b.title)).slice(0, 5);
   const best = Math.max(1, top[0]?.minutes || 0);
@@ -173,7 +177,9 @@ export function buildYearHeadline(viewings: readonly ProfileViewing[], year: num
   const list = inYear(viewings, year);
   const top = buildTopSeries(viewings, year);
   const minutes = list.reduce((total, viewing) => total + viewing.minutes, 0);
-  const episodes = list.filter(viewing => viewing.mediaType === 'tv').length, films = list.length - episodes;
+  const isNewTitle = createTitleCounter();
+  const titles = list.filter(viewing => isNewTitle(viewing));
+  const episodes = titles.filter(viewing => viewing.mediaType === 'tv').length, films = titles.length - episodes;
   const days = new Set(list.map(viewing => historyLocalDayKey(viewing.watchedAt))).size;
   const summary = [`${Math.round(minutes / 60).toLocaleString('fr-FR')} h`, plural(episodes, 'épisode'), plural(films, 'film'), plural(days, 'journée')].join(' · ');
   return { lead: top[0]?.title ?? null, second: top[1]?.title ?? null, summary };

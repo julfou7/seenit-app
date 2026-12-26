@@ -66,6 +66,9 @@ export interface WhereToWatchProvider {
   plexCoverage?: string | null;
 }
 
+/** Offres TMDB pour la France, par type d'accès. */
+export interface FrenchProviders { link?: string; flatrate?: WhereToWatchProvider[]; ads?: WhereToWatchProvider[]; free?: WhereToWatchProvider[] }
+
 /**
  * « Où regarder » en lignes du prototype (logo 44 px, nom, mention, action). Le titre reste affiché
  * pendant le chargement et l'actualisation Plex garde sa cible de 44 px (SEENIT-PERF-001).

@@ -43,6 +43,18 @@ export interface UpcomingEpisodePointer extends Partial<SeasonProgressEvidence> 
 /** Prochain épisode à voir : toujours un épisode précis, saison et numéro connus (#1176). */
 export type NextEpisodeToWatchPointer = UpcomingEpisodePointer & { season_number: number; episode_number: number };
 
+export interface PastViewing {
+  watchedAt: number;
+  watchedTimeKnown?: boolean;
+  source?: 'tvtime' | 'seenit' | 'plex' | 'jellyfin';
+  runtime?: number;
+  episodeTitle?: string;
+  /** Date de la fiche faute de mieux : affichée dans l'historique, jamais comptée. */
+  undated?: boolean;
+  /** Lecture synchronisée puis retirée ou redatée : gardée pour ne pas revenir. */
+  removed?: boolean;
+}
+
 export interface Show {
   id: string; // Document ID from Firestore
   userId: string;
@@ -67,6 +79,8 @@ export interface Show {
   createdAt: number;
   seenEpisodes: string[];
   episodeRecords: Record<string, { rating?: number; emotion?: string; watchedAt?: number; [key: string]: unknown }>;
+  /** Visionnages antérieurs d'un film (`movie`) ou d'un épisode (`SxE`) revu, hors progression (#1234). */
+  pastViewings?: Record<string, PastViewing[]>;
   detailsSyncedAt?: number;
   plexSlug?: string;
   plexGuid?: string;

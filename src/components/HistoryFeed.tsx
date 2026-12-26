@@ -15,6 +15,7 @@ import {
   scheduleWatchProviderCardEnrichment,
 } from '../features/providers/watchProviderRequestPolicy';
 import { openPlexWatchUrl } from '../features/plex/plexLinks';
+import { addManualViewing, pastViewingEntries, pastViewingsOf, redateViewing, removeViewing, type ViewingPatch } from '../features/history/pastViewings';
 import { viewingSourceOf } from '../features/history/viewingSource';
 import { readWatchProviderCache } from '../features/providers/watchProviderCache';
 import { getProviderLinkPresentation } from '../features/providers/providerLink';
@@ -45,7 +46,14 @@ interface HistoryItem {
   /** Lecteur d'où vient la date de lecture (SEENIT-JELLYFIN-002). */
   player: 'Plex' | 'Jellyfin' | null;
   runtime?: number;
+  /** Date d'un visionnage passé d'un titre revu ; null pour celui de la progression (SEENIT-PROFILE-008). */
+  pastAt: number | null;
+  /** Le titre a d'autres visionnages que celui-ci. */
+  repeated: boolean;
 }
+
+/** Clé de progression : `movie` ou `SxE`. */
+const itemEpisodeKey = (item: HistoryItem) => item.mediaType === 'movie' ? 'movie' : `${item.season}x${item.episode}`;
 
 interface EpisodeHistoryMetadata {
   kind: 'episode';
@@ -146,6 +154,7 @@ function HistoryRowItem({
   onUnseen,
   onSaveDate,
   onRewatch,
+  onAddViewing,
 }: {
   item: HistoryItem;
   row: TimelineRow<HistoryItem>;
@@ -156,6 +165,7 @@ function HistoryRowItem({
   onUnseen: (item: HistoryItem) => void | Promise<void>;
   onSaveDate: (item: HistoryItem, date: string, time: string) => void | Promise<void>;
   onRewatch: (item: HistoryItem, show: Show, providerName?: string | null) => void | Promise<void>;
+  onAddViewing: (item: HistoryItem) => void | Promise<void>;
 }) {
   const forcePlex = item.plexImported;
   const { cardRef, providerName } = usePassiveWatchProvider({
@@ -199,6 +209,8 @@ function HistoryRowItem({
     watchedAt: item.watchedAt, timeKnown: item.watchedTimeKnown,
     onSaveDate: (date, time) => onSaveDate(item, date, time),
     onRewatch: () => onRewatch(item, show, effectiveProviderName),
+    onAddViewing: () => onAddViewing(item),
+    repeated: item.repeated,
     onOpenSeries: item.mediaType === 'tv' ? () => onShowClick?.(item.showId, 'tv') : undefined,
     onUnseen: () => onUnseen(item),
   };
@@ -241,6 +253,19 @@ export const HistoryFeed = memo(function HistoryFeed({
     for (const show of shows) {
       if (!show.id) continue;
 
+      // Un titre revu garde une ligne par visionnage, même pendant qu'une série est revue depuis le début.
+      for (const { key, viewing } of pastViewingEntries(show)) {
+        const match = /^(\d+)x(\d+)$/.exec(key);
+        if (!match && key !== 'movie') continue;
+        items.push({
+          key: `${show.id}:${key}@${viewing.watchedAt}`, showId: show.id, tmdbId: show.tmdbId, showTitle: show.title,
+          mediaType: match ? 'tv' : 'movie', season: Number(match?.[1] || 0), episode: Number(match?.[2] || 0),
+          episodeTitle: match ? viewing.episodeTitle : 'Film', watchedAt: viewing.watchedAt, watchedTimeKnown: viewing.watchedTimeKnown !== false,
+          plexImported: viewing.source === 'plex', player: playerOf({ source: viewing.source }), runtime: asPositiveNumber(viewing.runtime),
+          pastAt: viewing.watchedAt, repeated: true,
+        });
+      }
+
       if (isMovieShow(show)) {
         const record = getRecord(show, 'movie');
         if (!isMovieWatched(show)) continue;
@@ -260,6 +285,7 @@ export const HistoryFeed = memo(function HistoryFeed({
           plexImported: isPlexRecord(record),
           player: playerOf(record),
           runtime: asPositiveNumber(record?.runtime),
+          pastAt: null, repeated: pastViewingsOf(show, 'movie').length > 0,
         });
         continue;
       }
@@ -286,6 +312,7 @@ export const HistoryFeed = memo(function HistoryFeed({
           plexImported: isPlexRecord(record),
           player: playerOf(record),
           runtime: asPositiveNumber(record?.runtime),
+          pastAt: null, repeated: pastViewingsOf(show, epKey).length > 0,
         });
       }
 
@@ -388,6 +415,28 @@ export const HistoryFeed = memo(function HistoryFeed({
     }
   }, [showToast]);
 
+  /** Écrit des visionnages ajoutés, retirés ou redatés, avec Annuler sur l'état exact d'avant. */
+  const commitViewings = useCallback(async (target: Show, patch: ViewingPatch, message: Parameters<typeof showToast>[0], tone: 'success' | 'info') => {
+    const previous = { episodeRecords: target.episodeRecords || {}, pastViewings: target.pastViewings || {}, lastWatchedAt: target.lastWatchedAt || null };
+    const write = (values: Partial<Show>) => updateShow(target.id, { ...values, updatedAt: Date.now(), isSynced: false });
+    try {
+      await write({ ...patch, lastWatchedAt: historyLastWatchedAt(patch.episodeRecords, target.seenEpisodes || []) ?? target.lastWatchedAt ?? null });
+    } catch {
+      showToast('Le visionnage n’a pas pu être enregistré. Réessaie.', 'error');
+      return;
+    }
+    scrollAllCarouselsToStart();
+    showToast(message, tone, target, async () => { await write(previous); scrollAllCarouselsToStart(); });
+  }, [showToast, updateShow]);
+
+  const viewingToast = (item: HistoryItem, show: Show, action: string) =>
+    ({ title: item.showTitle, subtitle: item.mediaType === 'movie' ? undefined : `S${item.season} | E${item.episode}`, action, posterPath: show.posterPath || undefined });
+
+  const handleAddViewing = useCallback(async (item: HistoryItem) => {
+    const targetShow = shows.find(show => show.id === item.showId);
+    if (targetShow) await commitViewings(targetShow, addManualViewing(targetShow, itemEpisodeKey(item), Date.now()), viewingToast(item, targetShow, 'Visionnage ajouté'), 'success');
+  }, [commitViewings, shows]);
+
   const handleSaveWatchDate = useCallback(async (editingItem: HistoryItem, editDate: string, editTime: string) => {
     const parsed = parseHistoryLocalDateTime(editDate, editTime);
     if (!parsed) {
@@ -396,46 +445,18 @@ export const HistoryFeed = memo(function HistoryFeed({
     }
     const targetShow = shows.find(show => show.id === editingItem.showId);
     if (!targetShow) return;
-    const epKey = editingItem.mediaType === 'movie' ? 'movie' : `${editingItem.season}x${editingItem.episode}`;
-    const previousRecords = { ...(targetShow.episodeRecords || {}) };
-    const previousLastWatchedAt = targetShow.lastWatchedAt || null;
-    const previousRecord = editingItem.mediaType === 'movie' ? asRecord(previousRecords.movie) || {}
-      : historyEpisodeEntries(targetShow).find(entry => entry.key === epKey)?.record || {};
-    const nextRecords = {
-      ...historyRecordsWithoutTarget(materializeHistoryRecords(targetShow), epKey),
-      [epKey]: {
-        ...previousRecord,
-        watchedAt: parsed.watchedAt,
-        watchedTimeKnown: parsed.timeKnown,
-      },
-    };
-    const nextLastWatchedAt = historyLastWatchedAt(nextRecords, targetShow.seenEpisodes || [epKey]);
-    await updateShow(targetShow.id, {
-      episodeRecords: nextRecords,
-      lastWatchedAt: nextLastWatchedAt,
-      updatedAt: Date.now(),
-      isSynced: false,
-    });
-    scrollAllCarouselsToStart();
-    showToast(
-      parsed.timeKnown ? 'Date et heure de visionnage mises à jour' : 'Date de visionnage mise à jour',
-      'success',
-      targetShow,
-      async () => {
-        await updateShow(targetShow.id, {
-          episodeRecords: previousRecords,
-          lastWatchedAt: previousLastWatchedAt,
-          updatedAt: Date.now(),
-          isSynced: false,
-        });
-        scrollAllCarouselsToStart();
-      }
-    );
-  }, [showToast, shows, updateShow]);
+    const patch = redateViewing(targetShow, itemEpisodeKey(editingItem), editingItem.pastAt, parsed.watchedAt, parsed.timeKnown);
+    if (patch) await commitViewings(targetShow, patch, parsed.timeKnown ? 'Date et heure de visionnage mises à jour' : 'Date de visionnage mise à jour', 'success');
+  }, [commitViewings, showToast, shows]);
 
   const handleConfirmUnseen = useCallback(async (item: HistoryItem) => {
     const targetShow = shows.find(show => show.id === item.showId);
     if (!targetShow) return;
+    const removed = removeViewing(targetShow, itemEpisodeKey(item), item.pastAt);
+    if (removed || item.pastAt !== null) {
+      if (removed) await commitViewings(targetShow, removed, viewingToast(item, targetShow, 'Retiré de l’historique'), 'info');
+      return;
+    }
 
     const isMovie = item.mediaType === 'movie' || targetShow.mediaType === 'movie';
     const epKey = isMovie ? 'movie' : `${item.season}x${item.episode}`;
@@ -533,7 +554,7 @@ export const HistoryFeed = memo(function HistoryFeed({
             const item = row.item, show = showsById.get(item.showId);
             return show ? <HistoryRowItem key={row.key} item={item} row={row} metadata={metadataByKey[getMetadataKey(item)]} show={show}
               onShowClick={onShowClick} onEpisodeClick={onEpisodeClick} onUnseen={handleConfirmUnseen}
-              onSaveDate={handleSaveWatchDate} onRewatch={handleRewatch} /> : null;
+              onSaveDate={handleSaveWatchDate} onRewatch={handleRewatch} onAddViewing={handleAddViewing} /> : null;
           })}</div>
         </section>;
       })}

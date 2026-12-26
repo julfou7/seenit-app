@@ -1,5 +1,6 @@
-import type { Show } from '../../types.ts';
+import type { PastViewing, Show } from '../../types.ts';
 import { historyEpisodeEntries } from '../history/historyRecords.ts';
+import { pastViewingEntries } from '../history/pastViewings.ts';
 import { historyLocalDayKey, resolveHistoryTimestamp } from '../history/historyPresentation.ts';
 import { getProfilePlatformName } from './profileAnalyticsSnapshot.ts';
 import { viewingSourceOf } from '../history/viewingSource.ts';
@@ -29,6 +30,8 @@ export interface ProfileViewing {
   title: string;
   posterPath: string | null;
   mediaType: 'tv' | 'movie';
+  /** Film ou épisode précis : un titre revu compte son temps à chaque fois, mais une seule fois comme titre vu. */
+  titleKey?: string;
   season: number;
   platform: string;
   watchedAt: number;
@@ -71,6 +74,7 @@ export function countUndatedProfileViewings(shows: readonly Show[]): number {
   let undated = 0;
   for (const show of shows) {
     if (!show?.id) continue;
+    undated += pastViewingEntries(show).filter(({ viewing }) => viewing.undated).length;
     if (show.mediaType === 'movie') {
       if (!show.seenEpisodes?.includes('movie') && show.status !== 'completed') continue;
       if (!resolveViewingTime(show, asRecord(show.episodeRecords?.movie))) undated++;
@@ -91,47 +95,49 @@ const playerNameOf = (record: unknown): 'Plex' | 'Jellyfin' | null => {
   return source === 'plex' ? 'Plex' : source === 'jellyfin' ? 'Jellyfin' : null;
 };
 
-/** Un visionnage daté par épisode ou film vu, uniquement sur preuve de date. */
+/** Vrai la première fois qu'un titre apparaît dans une période (`scope`) : les nombres de titres vus restent sans doublon. */
+export function createTitleCounter(): (viewing: ProfileViewing, scope?: string | number) => boolean {
+  const counted = new Set<string>();
+  return (viewing, scope = '') => {
+    if (!viewing.titleKey) return true;
+    const id = `${scope}|${viewing.titleKey}`;
+    return counted.has(id) ? false : Boolean(counted.add(id));
+  };
+}
+
+/** Tous les visionnages datés, revisionnages compris (SEENIT-PROFILE-008), uniquement sur preuve de date. */
 export function collectProfileViewings(shows: readonly Show[]): ProfileViewing[] {
   const viewings: ProfileViewing[] = [];
   for (const show of shows) {
     if (!show?.id) continue;
     const platform = getProfilePlatformName(show);
-    const base = { showId: show.id, title: show.title || '', posterPath: show.posterPath || null };
-    if (show.mediaType === 'movie') {
+    const mediaType = show.mediaType === 'movie' ? 'movie' as const : 'tv' as const;
+    const push = (key: string, record: Record<string, unknown> | PastViewing | null, timing: ReturnType<typeof resolveViewingTime>) => {
+      if (!timing) return;
+      const player = playerNameOf(record), source = viewingSourceOf(record);
+      viewings.push({
+        showId: show.id, title: show.title || '', posterPath: show.posterPath || null,
+        mediaType,
+        titleKey: `${show.id}:${key}`,
+        season: mediaType === 'movie' ? 0 : Number(key.split('x')[0]),
+        platform: player ?? platform,
+        ...timing,
+        plexTime: player !== null,
+        ...(source === 'jellyfin' ? { jellyfin: true } : {}),
+        ...(source === 'tvtime' ? { imported: true } : {}),
+        minutes: asPositiveNumber(record?.runtime) || (mediaType === 'movie' ? MOVIE_MINUTES : EPISODE_MINUTES),
+      });
+    };
+    for (const { key, viewing } of pastViewingEntries(show)) {
+      if (!viewing.undated) push(key, viewing, { watchedAt: viewing.watchedAt, timeKnown: viewing.watchedTimeKnown !== false });
+    }
+    if (mediaType === 'movie') {
       if (!show.seenEpisodes?.includes('movie') && show.status !== 'completed') continue;
       const record = asRecord(show.episodeRecords?.movie);
-      const timing = resolveViewingTime(show, record);
-      if (!timing) continue;
-      viewings.push({
-        ...base,
-        mediaType: 'movie',
-        season: 0,
-        platform: playerNameOf(record) ?? platform,
-        ...timing,
-        plexTime: playerNameOf(record) !== null,
-        ...(viewingSourceOf(record) === 'jellyfin' ? { jellyfin: true } : {}),
-        ...(viewingSourceOf(record) === 'tvtime' ? { imported: true } : {}),
-        minutes: asPositiveNumber(record?.runtime) || MOVIE_MINUTES,
-      });
+      push('movie', record, resolveViewingTime(show, record));
       continue;
     }
-    for (const { key, record } of historyEpisodeEntries(show)) {
-      const season = Number(key.split('x')[0]);
-      const timing = resolveViewingTime(show, record);
-      if (!timing) continue;
-      viewings.push({
-        ...base,
-        mediaType: 'tv',
-        season,
-        platform: playerNameOf(record) ?? platform,
-        ...timing,
-        plexTime: playerNameOf(record) !== null,
-        ...(viewingSourceOf(record) === 'jellyfin' ? { jellyfin: true } : {}),
-        ...(viewingSourceOf(record) === 'tvtime' ? { imported: true } : {}),
-        minutes: asPositiveNumber(record?.runtime) || EPISODE_MINUTES,
-      });
-    }
+    for (const { key, record } of historyEpisodeEntries(show)) push(key, record, resolveViewingTime(show, record));
   }
   return viewings;
 }
@@ -396,12 +402,14 @@ function buildPeriodStats(inYear: readonly ProfileViewing[], monthCount: number,
   const monthFilms = new Array<number>(monthCount).fill(0);
   const platformMinutes = new Map<string, number>();
   const dayKeys = new Set<string>();
+  const isNewTitle = createTitleCounter();
   let minutes = 0, episodes = 0, films = 0, seriesMinutes = 0, filmMinutes = 0;
   for (const viewing of inYear) {
     minutes += viewing.minutes;
     const month = new Date(viewing.watchedAt).getMonth();
-    if (viewing.mediaType === 'tv') { episodes++; seriesMinutes += viewing.minutes; if (month < monthCount) monthEpisodes[month]++; }
-    else { films++; filmMinutes += viewing.minutes; if (month < monthCount) monthFilms[month]++; }
+    const newTitle = isNewTitle(viewing) ? 1 : 0, newInMonth = month < monthCount && isNewTitle(viewing, month) ? 1 : 0;
+    if (viewing.mediaType === 'tv') { episodes += newTitle; seriesMinutes += viewing.minutes; if (newInMonth) monthEpisodes[month]++; }
+    else { films += newTitle; filmMinutes += viewing.minutes; if (newInMonth) monthFilms[month]++; }
     if (month < monthCount) months[month] += viewing.minutes;
     platformMinutes.set(viewing.platform, (platformMinutes.get(viewing.platform) || 0) + viewing.minutes);
     dayKeys.add(historyLocalDayKey(viewing.watchedAt));

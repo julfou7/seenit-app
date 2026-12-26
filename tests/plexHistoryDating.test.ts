@@ -332,7 +332,7 @@ test('SEENIT-PLEX-005 retour v1.4.300 : un film présent mais non vu chez un ami
 test('SEENIT-PLEX-005 retour v1.4.301 : un Vu Plex créé note si son heure est prouvée, et le bilan dit pourquoi un Vu reste sans date', () => {
   const engine = read('src/features/plex/plexSyncEngine.ts');
   assert.equal((engine.match(/plexImported: true, watchedTimeKnown: provenViewedAt !== null,/g) || []).length, 4, 'les quatre créations de Vu Plex');
-  assert.match(engine, /\$\{datedCount\} Vu daté\(s\) par Plex\.\$\{datingOnlySkipped \? [^\n]*\}\$\{summarizePlexDatingSkips\(notDated\)\}/);
+  assert.match(engine, /\$\{datedCount\} Vu daté\(s\) par Plex\.\$\{replayedCount \? [^\n]*\}\$\{datingOnlySkipped \? [^\n]*\}\$\{summarizePlexDatingSkips\(notDated\)\}/);
   assert.equal(describePlexDatingSkip('Coco', { watchedAt: 9, watchedTimeKnown: true, plexImported: true }, VIEWED), 'Coco : heure déjà prouvée (plex)');
   assert.equal(describePlexDatingSkip('Le Robot sauvage', { watchedAt: 9, source: 'seenit' }, VIEWED), 'Le Robot sauvage : Vu SeenIt');
   assert.equal(describePlexDatingSkip('Mario', undefined, null), 'Mario : sans date Plex prouvée');

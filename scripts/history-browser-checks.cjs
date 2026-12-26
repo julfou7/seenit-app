@@ -66,6 +66,19 @@ async function testHistoryHarness(client, root) {
     await check(client, 'window.__history16d.writes.length===3 && document.querySelectorAll("[data-history-row]").length===3 && window.__history16d.writes[2].updates.seenEpisodes.length===1', 'retrait de la clé legacy exacte');
     await evaluate(client, 'document.getElementById("history-undo").click()');
     await check(client, 'document.querySelectorAll("[data-history-row]").length===4 && window.__history16d.writes.length===4', 'Annuler restaure le visionnage');
+    // SEENIT-PROFILE-008 (#1234) : ajouter un visionnage crée une ligne, chacune se retire seule, puis tout s'annule.
+    const pick = label => evaluate(client, `[...document.querySelectorAll("[data-history-menu] button")].find(button=>button.textContent.startsWith(${JSON.stringify(label)})).click()`);
+    await evaluate(client, `${open}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
+    await pick('Ajouter un visionnage');
+    await check(client, 'document.querySelectorAll("[data-history-row]").length===5 && window.__history16d.writes.length===5 && window.__history16d.writes[4].updates.pastViewings["5x14"].length===1 && !("seenEpisodes" in window.__history16d.writes[4].updates)', 'le visionnage ajouté a sa ligne, la progression ne change pas');
+    await evaluate(client, `${open}.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true}))`);
+    await check(client, 'document.querySelector("[data-history-menu]")?.innerText.includes("Retirer ce visionnage")', 'un visionnage parmi d’autres se retire seul');
+    await delay(200);
+    fs.writeFileSync(path.join(root, 'quality-reports', `history-rewatch-${width}.png`), Buffer.from((await client.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    await pick('Retirer ce visionnage');
+    await check(client, 'document.querySelectorAll("[data-history-row]").length===4 && window.__history16d.writes.length===6 && !("seenEpisodes" in window.__history16d.writes[5].updates)', 'la ligne disparaît, le titre reste vu');
+    await evaluate(client, 'document.getElementById("history-undo").click()');
+    await check(client, 'document.querySelectorAll("[data-history-row]").length===4 && window.__history16d.writes.length===7', 'Annuler rend l’état exact d’avant l’ajout');
     await evaluate(client, 'document.querySelectorAll("[data-history-row] .history-entry__open")[1].click()');
     await check(client, 'window.__history16d.movieOpens[0]==="movie:movie"', 'tap film exact');
     await evaluate(client, 'window.scrollTo(0,0)');

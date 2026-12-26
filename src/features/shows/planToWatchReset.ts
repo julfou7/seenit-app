@@ -6,9 +6,9 @@ import type { Show } from '../../types';
  * visionnages orphelins comptés par l'historique et les stats mais absents de la
  * progression. L'annulation restaure les deux.
  */
-export function planToWatchReset(show: Pick<Show, 'status' | 'seenEpisodes' | 'episodeRecords' | 'isArchived'>, now = Date.now()) {
+export function planToWatchReset(show: Pick<Show, 'status' | 'seenEpisodes' | 'episodeRecords' | 'pastViewings' | 'isArchived'>, now = Date.now()) {
   return {
-    updates: { status: 'plan_to_watch' as const, seenEpisodes: [] as string[], episodeRecords: {} as Show['episodeRecords'], isArchived: false, updatedAt: now },
-    rollback: { status: show.status, seenEpisodes: show.seenEpisodes || [], episodeRecords: show.episodeRecords || {}, isArchived: show.isArchived }
+    updates: { status: 'plan_to_watch' as const, seenEpisodes: [] as string[], episodeRecords: {} as Show['episodeRecords'], pastViewings: {} as NonNullable<Show['pastViewings']>, isArchived: false, updatedAt: now },
+    rollback: { status: show.status, seenEpisodes: show.seenEpisodes || [], episodeRecords: show.episodeRecords || {}, pastViewings: show.pastViewings || {}, isArchived: show.isArchived }
   };
 }
