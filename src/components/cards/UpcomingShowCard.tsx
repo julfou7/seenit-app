@@ -12,6 +12,7 @@ import { usePassiveWatchProvider } from '../../hooks/usePassiveWatchProvider';
 import { SeriesEpisodeCard, type SeriesCardAction } from './SeriesEpisodeCard';
 import { buildMovieCollectionProgress, type CollectionPart } from '../../features/watchlist/movieCollectionProgress';
 import { loadMovieCollection } from '../../features/watchlist/movieCollectionLoader';
+import { resolveNextEpisodeToAir } from '../../features/shows/nextAirPointer';
 import { appLogger } from '../../store/logStore';
 
 export interface UpcomingEpisodeInfo {
@@ -51,20 +52,16 @@ export function getUpcomingEpisodeInfo(s: Show): UpcomingEpisodeInfo | null {
 
   const candidates: UpcomingEpisodeInfo[] = [];
 
-  // Check nextEpisodeToAir
-  if (s.nextEpisodeToAir?.air_date) {
-    if (s.nextEpisodeToAir.air_date >= todayStr) {
-      const diffDays = getCalendarDaysDiff(s.nextEpisodeToAir.air_date);
-      if (diffDays <= 365) {
-        candidates.push({
-          season_number: s.nextEpisodeToAir.season_number,
-          episode_number: s.nextEpisodeToAir.episode_number,
-          name: s.nextEpisodeToAir.name,
-          air_date: s.nextEpisodeToAir.air_date,
-          still_path: s.nextEpisodeToAir.still_path,
-        });
-      }
-    }
+  // #1237 : l'épisode enregistré, ou la prochaine date connue de la saison s'il est passé ou déjà vu.
+  const nextToAir = resolveNextEpisodeToAir(s, todayStr);
+  if (nextToAir && getCalendarDaysDiff(nextToAir.air_date) <= 365) {
+    candidates.push({
+      season_number: nextToAir.season_number,
+      episode_number: nextToAir.episode_number,
+      name: nextToAir.name ?? undefined,
+      air_date: nextToAir.air_date,
+      still_path: nextToAir.still_path,
+    });
   }
 
   // Check nextEpisodeToWatch

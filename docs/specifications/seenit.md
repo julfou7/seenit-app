@@ -1,7 +1,7 @@
 # SeenIt — Spécification fonctionnelle et technique vivante
 
 Dernière mise à jour : 23 octobre 2026
-Version applicative : **1.4.402**
+Version applicative : **1.4.403**
 Plateformes : **PWA Web** et **APK Android Capacitor**
 Statut : source de vérité active ; les audits datés restent des archives de décision.
 
@@ -2001,6 +2001,9 @@ implémentées restent suivis par #178 à #181 et #15 ; ce document ne vaut pas 
   garde sa place jusqu'à la fin du geste. Une série passée de Nouveautés à Continuer par un Vu revient
   dans Nouveautés dès que ce Vu est annulé, sans relancer l'app.
   À venir groupe Aujourd’hui, Cette semaine (sept jours suivants), Plus tard selon le calendrier local.
+  Quand le prochain épisode enregistré est passé ou déjà vu, À venir, « Bientôt disponible » et les rappels lisent la
+  prochaine date connue de la saison (`USR-2026-12-29-001`, #1237) : une série vue à jour ne disparaît jamais entre
+  deux sorties datées. Une série synchronisée le jour d'une sortie est relue une seule fois le lendemain.
   L’historique mixte est paginé par dix. Les sections vides disparaissent et les états chargement,
   cache hors ligne et synchronisation restent explicites. Les films affichent six billets puis Voir en liste, avec pagination par douze ; toucher le tampon Vu annule le marquage.
 - **SEENIT-PROFILE-001** — Moi en page unique ([dossier](../design/refonte-moi-films-explorer-2026-11-11.md), #942).

@@ -275,6 +275,9 @@ leurs bibliothèques en parallèle, ne se relance plus d'elle-même et s'arrête
 Un toucher en dehors du panneau le ferme (v1.4.302). Son bilan liste les Vus déjà connus restés sans date Plex, avec la
 raison (sans date Plex prouvée, Vu SeenIt, déjà daté).
 
+À venir montre le prochain épisode daté et non vu de chaque série suivie, y compris entre deux épisodes d'une
+saison en cours (#1237).
+
 L’écran comporte trois panneaux indépendants **À regarder**, **À venir** et **Historique**. Le scroll
 ne change jamais d’onglet ; aucun swipe ne navigue entre panneaux. Le header `seenit●` conserve l’état
 de synchronisation, ouvre l'écran **Actualités** (icône journal, compteur des nouveautés non lues, #1211) et
