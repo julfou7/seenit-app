@@ -1,4 +1,5 @@
 import type { SeasonProgressEvidence, Show } from '../../types.ts';
+import { resolveNextEpisodeToAir, seenEpisodeKeys } from '../shows/nextAirPointer.ts';
 import { resolveWatchCardResume } from './watchCardResume.ts';
 
 /**
@@ -42,7 +43,6 @@ export const COMING_BACK_RETURN_HORIZON_DAYS = 120;
 /** Huit cartes : avec les retours lointains et le rattrapage, cinq coupaient déjà une série à jour (27/11). */
 export const COMING_BACK_LIMIT = 8;
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const KIND_ORDER: Record<ComingBackKind, number> = { return: 0, finale: 1, premiere: 2 };
 
 function utcDay(date: string): number {
@@ -53,13 +53,6 @@ function utcDay(date: string): number {
 /** Jours calendaires entre aujourd'hui et la sortie, sans dépendre de l'heure ni du changement d'heure. */
 export function comingBackDays(airDate: string, today: string): number {
   return Math.round((utcDay(airDate) - utcDay(today)) / 86_400_000);
-}
-
-function seenKeys(show: Show): Set<string> {
-  return new Set((show.seenEpisodes || []).flatMap(key => {
-    const match = /^(?:s\s*)?(\d+)\s*(?:x|e)\s*(\d+)$/i.exec(key.trim());
-    return match ? [`${Number(match[1])}x${Number(match[2])}`] : [];
-  }));
 }
 
 function seenInSeason(seen: Set<string>, season: number): number {
@@ -74,15 +67,6 @@ function provenSeasonTotal(evidence: Partial<SeasonProgressEvidence> | null | un
   if (typeof evidence.episode_count === 'number' && evidence.episode_count > 0) return evidence.episode_count;
   const known = Number(evidence.known_episodes_in_season);
   return evidence.season_total_unknown === false && known > 0 ? known : null;
-}
-
-function validPointer(show: Show): ComingBackEpisode | null {
-  const pointer = show.nextEpisodeToAir;
-  const season = Number(pointer?.season_number);
-  const episode = Number(pointer?.episode_number);
-  if (!pointer || !Number.isInteger(season) || season < 1 || !Number.isInteger(episode) || episode < 1) return null;
-  if (typeof pointer.air_date !== 'string' || !ISO_DATE.test(pointer.air_date)) return null;
-  return { season_number: season, episode_number: episode, air_date: pointer.air_date, name: pointer.name, still_path: pointer.still_path };
 }
 
 /**
@@ -118,12 +102,12 @@ function returnReason(seen: Set<string>, previous: number): string {
 /** Classe une série de la liste, ou null si elle n'a rien à faire dans « Ça revient ». */
 export function classifyComingBack(show: Show, today: string): ComingBackItem | null {
   if (show.mediaType === 'movie' || show.isArchived || show.status === 'dropped') return null;
-  const episode = validPointer(show);
+  const episode: ComingBackEpisode | null = resolveNextEpisodeToAir(show, today);
   if (!episode) return null;
   const days = comingBackDays(episode.air_date, today);
   if (days < 1 || days > COMING_BACK_RETURN_HORIZON_DAYS) return null;
   const near = days <= COMING_BACK_HORIZON_DAYS;
-  const seen = seenKeys(show);
+  const seen = seenEpisodeKeys(show);
   const { season_number: season, episode_number: number } = episode;
 
   if (season === 1 && number === 1 && seen.size === 0) {

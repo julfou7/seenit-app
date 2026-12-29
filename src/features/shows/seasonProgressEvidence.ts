@@ -35,12 +35,15 @@ interface SeasonEvidence { season_number: number; episode_count?: number; episod
 
 /** A release boundary bypasses the 12h worker cooldown, without a new polling loop. */
 export function hasSeasonReleaseDue(show: Pick<Show, 'seasonProgress' | 'nextEpisodeToAir' | 'lastSyncedAt'>, now = Date.now()): boolean {
-  const dates = [show.nextEpisodeToAir?.air_date, ...Object.values(show.seasonProgress || {}).flatMap(proof => Object.values(proof.episode_air_dates || {}))];
-  return dates.some(date => {
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    const release = new Date(date + 'T00:00:00').getTime();
-    return release <= now && release > (show.lastSyncedAt || 0);
-  });
+  const midnight = (date: unknown): number => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(date + 'T00:00:00').getTime() : NaN;
+  const isDue = (boundary: number) => boundary <= now && boundary > (show.lastSyncedAt || 0);
+  // #1237 : synchronisée le jour de la sortie, la série garde l'épisode du jour comme prochain épisode. Elle est
+  // relue une fois le lendemain, sinon elle attendrait la sortie suivante pour retrouver sa place dans À venir.
+  const pointerExpiry = new Date(midnight(show.nextEpisodeToAir?.air_date));
+  pointerExpiry.setDate(pointerExpiry.getDate() + 1);
+  return isDue(pointerExpiry.getTime())
+    || [show.nextEpisodeToAir?.air_date, ...Object.values(show.seasonProgress || {}).flatMap(proof => Object.values(proof.episode_air_dates || {}))]
+      .some(date => isDue(midnight(date)));
 }
 
 /** Métadonnées publiques compactes conservées lorsque seasonsCache est supprimé. */

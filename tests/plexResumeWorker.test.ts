@@ -74,6 +74,15 @@ test('SEENIT-UX-014 le vrai worker franchit une sortie sans attendre douze heure
  assert.equal(h.ports.detailsReads,2,'la sortie connue court-circuite le cooldown au retour foreground');
  h.ports.shows[0].lastSyncedAt=h.clock.now;
  h.focus();await h.advance(5000);assert.equal(h.ports.detailsReads,2,'pas de nouvelle requête après acquittement de la frontière');
+ // #1237 : relue le jour de la sortie, la série l'est encore une seule fois le lendemain, avant le délai de douze heures.
+ await h.advance(new Date('2026-10-24T20:00:00').getTime()-h.clock.now);
+ h.ports.shows[0].lastSyncedAt=h.clock.now;const readsOnReleaseDay=h.ports.detailsReads;
+ await h.advance(new Date('2026-10-24T23:58:00').getTime()-h.clock.now);h.focus();await h.advance(5000);
+ assert.equal(h.ports.detailsReads,readsOnReleaseDay,'rien à relire le jour même');
+ await h.advance(new Date('2026-10-25T00:00:10').getTime()-h.clock.now);h.focus();await h.advance(5000);
+ assert.equal(h.ports.detailsReads,readsOnReleaseDay+1,'le lendemain, le prochain épisode périmé est relu');
+ h.ports.shows[0].lastSyncedAt=h.clock.now;
+ await h.advance(120_000);h.focus();await h.advance(5000);assert.equal(h.ports.detailsReads,readsOnReleaseDay+1,'une seule relecture, jamais de boucle');
  h.ports.cleanup();
 });
 
